@@ -1,0 +1,129 @@
+'use strict'
+const el = id => document.getElementById(id)
+const show = (id,value) => { el(id).textContent = value }
+function element(tag,text='',className='') {
+  const node = document.createElement(tag)
+  node.textContent = text
+  node.className = className
+  return node
+}
+function download(name,data,type) {
+  const a = document.createElement('a')
+  const url = URL.createObjectURL(new Blob([data],{type:type+';charset=utf-8'}))
+  a.href = url
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url),2000)
+}
+async function copyText(button,text) {
+  try {
+    await navigator.clipboard.writeText(text)
+    button.textContent = 'Copied'
+  } catch { button.textContent = 'Select and copy manually' }
+}
+const HUD = (() => {
+  let log = [], samples = [], stats = {}, levels = [], timeouts = 0
+  let session, turn, end, started, timer
+  const ms = n => Math.round(n)+' ms'
+  const canvas = el('levels'), pen = canvas.getContext('2d')
+  function level(value) {
+    if (value == null) levels = []
+    else levels.push(Math.min(52,Math.max(0,value*360)))
+    if (levels.length > 80) levels.shift()
+    pen.clearRect(0,0,500,56)
+    pen.fillStyle = '#712ab4'
+    levels.forEach((h,i) => pen.fillRect(494-(levels.length-i-1)*6,28-h/2,3,h))
+  }
+  function detail(values) {
+    Object.assign(stats,values)
+    show('stats',JSON.stringify(stats,null,2))
+  }
+  // Only measured fields are shareable. Never serialize arbitrary messages.
+  function record(event,d={}) {
+    if (!/^[a-zA-Z. _-]{1,40}$/.test(event)) return
+    const row = {event,session,turn:d.turn ?? turn,ms:performance.now()}
+    for (const k of ['clause','frame','offset','revision','ttfa_ms','cutoff_ms','cut','commit','visible','audible','skew',
+      'queueDepth','staleSamples','input_tokens','output_tokens','cost','stt_ms','llm_ms','tts_ms','sequence']) {
+      if (Number.isFinite(d[k]) || typeof d[k] === 'boolean') row[k] = d[k]
+    }
+    if (event.startsWith('scene.')) row.scene = [session,row.turn,d.clause].join('/')
+    for (const k of ['lang','detected','source','provider','route','mode']) {
+      if (typeof d[k] === 'string' && /^[\w .-]{1,40}$/.test(d[k])) row[k] = d[k]
+    }
+    if (event === 'scene.paint') detail({lastPaintSkewMs:d.skew})
+    if (event === 'packet.drop' || event === 'scene.drop') detail({[event]:(stats[event] || 0)+1})
+    log.push(row)
+  }
+  function reset(id,replay) {
+    session = id
+    log = []
+    samples = []
+    stats = {}
+    timeouts = turn = 0
+    level(null)
+    begin(0)
+    show('cut','—')
+    show('timing','Waiting for audio timing')
+    detail({input:replay?'Replay':'Microphone',staleSamples:null,queueDepth:null})
+    record('session.open',{mode:stats.input})
+  }
+  function begin(t) {
+    turn = t
+    end = started = null
+    clearTimeout(timer)
+    show('ttfa','—')
+    summary()
+  }
+  function summary() {
+    const a = samples.slice().sort((x,y) => x-y)
+    function quantile(p) {
+      if (!a.length) return '—'
+      const i = p*(a.length-1), j = Math.floor(i)
+      return ms(a[j]+(i-j)*(a[Math.ceil(i)]-a[j]))
+    }
+    show('summary','Recent output timestamps · '+a.length+'/20 · p50 '+quantile(.5)+' · p95 '+quantile(.95)+' · timeouts '+timeouts)
+  }
+  function seconds(d) { return (d.frame+(d.offset ?? 0))/16000 }
+  function output(ctx,d) {
+    const ts = ctx.getOutputTimestamp?.()
+    return ts?.performanceTime && Number.isFinite(seconds(d)) ?
+      ts.performanceTime+1000*(seconds(d)-ts.contextTime) : null
+  }
+  function speechEnd(ctx,d) {
+    end = {sec:seconds(d),at:performance.now()-1000*(ctx.currentTime-seconds(d))}
+    timer = setTimeout(() => {
+      if (started != null) return
+      timeouts++
+      end = null
+      show('ttfa','Timeout')
+      record('reply.timeout')
+      summary()
+    },15000)
+  }
+  function first(ctx,d) {
+    const audible = output(ctx,d)
+    if (!end || started != null) return audible
+    started = performance.now()
+    clearTimeout(timer)
+    const source = audible == null ? 'buffer estimate' : 'output timestamp'
+    const n = audible == null ? 1000*(seconds(d)-end.sec+ctx.baseLatency+(ctx.outputLatency || 0)) : audible-end.at
+    if (Number.isFinite(n) && n >= 0) {
+      show('ttfa',ms(n)+(audible == null ? ' est.' : ' output'))
+      show('timing','TTFA · '+source+' from VAD end (browser clock)')
+      record('first',{...d,audible,ttfa_ms:n,source})
+      if (audible != null) {
+        samples.push(n)
+        if (samples.length > 20) samples.shift()
+        summary()
+      }
+    }
+    return audible
+  }
+  function cutoff(d) {
+    const verified = d.verified === true && Number.isFinite(d.cutoff_ms) && d.cutoff_ms >= 0
+    show('cut',verified ? ms(d.cutoff_ms)+' verified' : '—')
+    if (verified) record('cutoff',d)
+  }
+  el('save').onclick = () => download('session.json',JSON.stringify({clock:'performance.now (ms)',log},null,2),'application/json')
+  return {reset,begin,record,level,detail,speechEnd,first,cutoff,stop(){clearTimeout(timer);level(null)}}
+})()
