@@ -1,0 +1,399 @@
+{
+  "schema_version": 1,
+  "candidate_sha": null,
+  "seed": 42,
+  "snr_db": 10,
+  "sample_rate_hz": 16000,
+  "channels": 1,
+  "format": "PCM16",
+  "measurement_source": null,
+  "noise": {
+    "path": "noise.wav",
+    "sha256": null,
+    "bytes": null,
+    "duration_s": null,
+    "consent_scope": null
+  },
+  "clips": [
+    {
+      "id": "01",
+      "lang": "hi",
+      "topic": "graph",
+      "clean_path": "clean/01.wav",
+      "mixed_path": "mixed/01.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "id": "02",
+      "lang": "mr",
+      "topic": "graph",
+      "clean_path": "clean/02.wav",
+      "mixed_path": "mixed/02.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "on",
+        "off"
+      ]
+    },
+    {
+      "id": "03",
+      "lang": "hi",
+      "topic": "graph",
+      "clean_path": "clean/03.wav",
+      "mixed_path": "mixed/03.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "id": "04",
+      "lang": "mr",
+      "topic": "complexity",
+      "clean_path": "clean/04.wav",
+      "mixed_path": "mixed/04.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "on",
+        "off"
+      ]
+    },
+    {
+      "id": "05",
+      "lang": "hi",
+      "topic": "complexity",
+      "clean_path": "clean/05.wav",
+      "mixed_path": "mixed/05.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "id": "06",
+      "lang": "mr",
+      "topic": "circuits",
+      "clean_path": "clean/06.wav",
+      "mixed_path": "mixed/06.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "on",
+        "off"
+      ]
+    },
+    {
+      "id": "07",
+      "lang": "hi",
+      "topic": "circuits",
+      "clean_path": "clean/07.wav",
+      "mixed_path": "mixed/07.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "id": "08",
+      "lang": "mr",
+      "topic": "circuits",
+      "clean_path": "clean/08.wav",
+      "mixed_path": "mixed/08.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "on",
+        "off"
+      ]
+    },
+    {
+      "id": "09",
+      "lang": "hi",
+      "topic": "circuits",
+      "clean_path": "clean/09.wav",
+      "mixed_path": "mixed/09.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "id": "10",
+      "lang": "mr",
+      "topic": "circuits",
+      "clean_path": "clean/10.wav",
+      "mixed_path": "mixed/10.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "on",
+        "off"
+      ]
+    },
+    {
+      "id": "11",
+      "lang": "hi",
+      "topic": "algebra",
+      "clean_path": "clean/11.wav",
+      "mixed_path": "mixed/11.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "id": "12",
+      "lang": "mr",
+      "topic": "algebra",
+      "clean_path": "clean/12.wav",
+      "mixed_path": "mixed/12.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "on",
+        "off"
+      ]
+    },
+    {
+      "id": "13",
+      "lang": "hi",
+      "topic": "calculus",
+      "clean_path": "clean/13.wav",
+      "mixed_path": "mixed/13.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "id": "14",
+      "lang": "mr",
+      "topic": "calculus",
+      "clean_path": "clean/14.wav",
+      "mixed_path": "mixed/14.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "on",
+        "off"
+      ]
+    },
+    {
+      "id": "15",
+      "lang": "hi",
+      "topic": "calculus",
+      "clean_path": "clean/15.wav",
+      "mixed_path": "mixed/15.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "id": "16",
+      "lang": "mr",
+      "topic": "signals",
+      "clean_path": "clean/16.wav",
+      "mixed_path": "mixed/16.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "on",
+        "off"
+      ]
+    },
+    {
+      "id": "17",
+      "lang": "hi",
+      "topic": "signals",
+      "clean_path": "clean/17.wav",
+      "mixed_path": "mixed/17.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "id": "18",
+      "lang": "mr",
+      "topic": "probability",
+      "clean_path": "clean/18.wav",
+      "mixed_path": "mixed/18.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "on",
+        "off"
+      ]
+    },
+    {
+      "id": "19",
+      "lang": "hi",
+      "topic": "ml",
+      "clean_path": "clean/19.wav",
+      "mixed_path": "mixed/19.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "id": "20",
+      "lang": "mr",
+      "topic": "ml",
+      "clean_path": "clean/20.wav",
+      "mixed_path": "mixed/20.wav",
+      "speaker_id": null,
+      "split": "evaluation",
+      "consent_scope": null,
+      "clean_sha256": null,
+      "mixed_sha256": null,
+      "clean_bytes": null,
+      "mixed_bytes": null,
+      "duration_s": null,
+      "condition_order": [
+        "on",
+        "off"
+      ]
+    }
+  ]
+}
