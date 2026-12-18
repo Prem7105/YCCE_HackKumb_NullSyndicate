@@ -1565,6 +1565,8 @@ class VoiceConnection:
     async def learning_reply(self, turn, lang, config, *, next_question=False):
         state = self.state
         active = state.viva if state.mode in {"viva", "teach_back"} else None
+        if active and any(item.get("turn") == turn for item in active["attempts"]):
+            return
         if state.mode == "teach_back" and (active is None or active["status"] != "pending"):
             # Member 3's teach_back result proposes a transfer question; Core
             # owns activation, answer grading, and receipt-confirmed progress.
@@ -1629,7 +1631,7 @@ class VoiceConnection:
                 active["status"] = "unresolved"
             await self.speak_local(
                 turn, lang, grade.feedback,
-                correction=(grade.resolved_concept or active.get("transfer_misconception"))
+                correction=(active.get("transfer_misconception") or grade.resolved_concept)
                 if outcome in {"independent", "assisted"} else None,
             )
             return

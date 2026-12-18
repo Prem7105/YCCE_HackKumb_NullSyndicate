@@ -28,6 +28,38 @@ def member3_modules(*, payload=None, grade=None, snapshot=None):
 
 
 class LearningBoundaryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_published_transfer_grades_once_and_corrects_only_after_receipt(self):
+        try:
+            from learning import Answer, LearningSnapshot, teach_back
+            from providers.core import viva_question_payload
+        except ImportError:
+            self.skipTest("Requires the integrated Indic learning adapter")
+        proposal = teach_back(LearningSnapshot(("ohms_law",), "hi-IN"),
+                              Answer("Current increases when resistance increases at fixed voltage"))
+        self.assertIsNotNone(proposal.question)
+        connection = app.VoiceConnection(None, {}, None)
+        state = connection.state
+        state.mode = "teach_back"
+        state.start_turn(1)
+        payload = viva_question_payload(proposal.question)
+        payload["transfer_misconception"] = proposal.misconception
+        state.open_question(payload, 1, 1)
+        state.start_turn(2)
+        state.question = "Current decreases when resistance increases at fixed voltage"
+        connection.speak_local = AsyncMock()
+        await connection.learning_reply(2, "hi-IN", ("sarvam", "model", "key", None))
+        await connection.learning_reply(2, "hi-IN", ("sarvam", "model", "key", None))
+        self.assertEqual(len(state.viva["attempts"]), 1)
+        self.assertEqual(state.viva["status"], "independent")
+        self.assertNotIn(proposal.misconception, state.snapshot()["corrected_misconceptions"])
+        details = connection.speak_local.await_args_list[0].kwargs
+        clause = state.new_clause(2, "Correct.", correction=details["correction"])
+        clause.sent_samples, clause.end_sent = 1, True
+        for event, frame in (("playback.start", 1), ("playback.complete", 2)):
+            state.receipt(PlaybackReceipt(event=event, session=state.id, turn=2,
+                                          clause=clause.clause, frame=frame, offset=0))
+        self.assertIn(proposal.misconception, state.snapshot()["corrected_misconceptions"])
+
     async def test_legacy_tutor_question_activates_only_after_receipt(self):
         question = object()
 
