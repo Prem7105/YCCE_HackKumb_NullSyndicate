@@ -46,10 +46,12 @@ class ProviderProtocolTests(unittest.IsolatedAsyncioTestCase):
                                  "session": "learner-session", "turn": 4, "revision": 2,
                                  "status": "applied", "terms": ["impedance"],
                              }})
-            socket.emit("transcript.final", utterance_idx=0, text="impedance काय?", language="mr-IN")
+            raw_final = "  impedance काय? ₹  "
+            socket.emit("transcript.final", utterance_idx=0, text=raw_final, language="mr-IN")
             result = await asyncio.wait_for(anext(events), 1)
             self.assertEqual(result["utterance_id"], "1:0")
             self.assertEqual(result["language"], "mr-IN")
+            self.assertEqual(result["text"], raw_final)
             self.assertNotIn("turn", result)
 
     async def test_unverified_vocabulary_is_never_reported_as_applied(self):
@@ -165,6 +167,7 @@ class ActualCoreTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(await connection.await_config(result, connection.epoch, revision))
             ack = next(event for event in connection.control if event["kind"] == "ack")
             self.assertEqual((ack["revision"], ack["terms"], ack["topic"]), (1, ["impedance"], "Circuits"))
+            self.assertEqual(ack["session"], connection.state.id)
         finally:
             reader.cancel()
             await asyncio.gather(reader, return_exceptions=True)
@@ -236,6 +239,37 @@ class ActualCoreTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(state.receipt(PlaybackReceipt(event=kind, session=state.id, turn=1,
                                                           clause=clause.clause, frame=16)))
         self.assertEqual(state.history()[-1]["content"], end["text"])
+
+    async def test_registered_chat_and_speech_use_core_ids_and_report_usage(self):
+        from app import VoiceConnection
+
+        headers = {"Api-Subscription-Key": "fake"}
+        http, socket = FakeHTTP(), FakeSocket()
+        http.sarvam("Voltage is potential difference.")
+        http.packet({"choices": [], "usage": {"prompt_tokens": 10, "completion_tokens": 3, "total_tokens": 13}})
+        http.finish()
+        socket.audio()
+        socket.final()
+        connection = VoiceConnection(None, headers, http)
+        self.addAsyncCleanup(connection.state.close)
+        state = connection.state
+        state.start_turn(7)
+        state.question = "What is voltage?"
+        attempts = []
+        config = ("sarvam", "sarvam-105b-conversations", "", None)
+        chat = CoreChat(http, headers, config, session_id=state.id, turn_id=7, on_attempt=attempts.append)
+        with patch("app.chat_factory", return_value=chat), patch(
+            "app.speech_factory", return_value=CoreSpeech(headers, connector=socket.connect)
+        ):
+            await connection.stream_tutor(7, "en-IN", config)
+        self.assertEqual([packet["kind"] for packet in connection.media], ["pcm", "playback.end"])
+        for packet in connection.media:
+            self.assertEqual((packet["session"], packet["turn"], packet["clause"]), (state.id, 7, 1))
+        self.assertFalse(state.completed)
+        self.assertEqual(state.usage.providers["sarvam"]["total_tokens"], 13)
+        self.assertEqual(len(attempts), 1)
+        self.assertEqual((attempts[0]["session_id"], attempts[0]["turn_id"], attempts[0]["status"]),
+                         (state.id, 7, "ok"))
 
     def test_visual_adapter_leaves_trusted_calculation_to_core(self):
         from math_engine import calculate
