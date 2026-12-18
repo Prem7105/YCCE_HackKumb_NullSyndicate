@@ -39,8 +39,8 @@ def normalize_terms(terms: Iterable[str]) -> tuple[str, ...]:
         if not isinstance(term, str):
             raise ValueError("Each keyterm must be a string")
         term = term.strip()
-        if len(term) > 64:
-            raise ValueError("Each keyterm must be at most 64 characters")
+        if len(term) > 64 or any(not char.isprintable() for char in term):
+            raise ValueError("Each keyterm must have at most 64 printable characters")
         if term:
             distinct.setdefault(term.casefold(), term)
         if len(distinct) > 50:
@@ -299,7 +299,7 @@ class SaarasSTT:
             else:
                 # The provider did not confirm these terms. Reset this stream
                 # before another uncorrelated acknowledgement can arrive.
-                raise STTError("keyterms_not_acknowledged", turn=stream.turn)
+                self._retire(stream, STTError("keyterms_not_acknowledged", turn=stream.turn))
         elif kind == "error":
             error = self._provider_error(event, stream)
             if event.get("is_fatal"):

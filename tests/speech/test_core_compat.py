@@ -28,7 +28,7 @@ class ProviderProtocolTests(unittest.IsolatedAsyncioTestCase):
         await provider.connect()
         async with aclosing(provider.events()) as events:
             self.assertEqual((await anext(events))["event"], "session.begin")
-            await provider.update_terms(["impedance"])
+            await provider.update_terms(["impedance"], session="learner-session", turn=4, revision=2)
             self.assertEqual(await asyncio.wait_for(socket.sent.get(), 1),
                              {"event": "config.update", "keyterms": ["impedance"]})
             next_event = asyncio.create_task(anext(events))
@@ -42,12 +42,65 @@ class ProviderProtocolTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(next_event.done())
             socket.emit("config.updated", applied=["keyterms"])
             self.assertEqual(await asyncio.wait_for(next_event, 1),
-                             {"event": "config.updated", "applied": ["keyterms"]})
+                             {"event": "config.updated", "applied": ["keyterms"], "vocabulary": {
+                                 "session": "learner-session", "turn": 4, "revision": 2,
+                                 "status": "applied", "terms": ["impedance"],
+                             }})
             socket.emit("transcript.final", utterance_idx=0, text="impedance काय?", language="mr-IN")
             result = await asyncio.wait_for(anext(events), 1)
             self.assertEqual(result["utterance_id"], "1:0")
             self.assertEqual(result["language"], "mr-IN")
             self.assertNotIn("turn", result)
+
+    async def test_unverified_vocabulary_is_never_reported_as_applied(self):
+        for raw, status in (({"event": "config.updated", "applied": []}, "unsupported"),
+                            ({"event": "error", "code": "invalid_config", "is_fatal": False}, "rejected"),
+                            (None, "timeout")):
+            with self.subTest(status=status):
+                socket = STTSocket()
+
+                async def connect(*args, **kwargs):
+                    return socket
+
+                provider = CoreRecognition({"Api-Subscription-Key": "fake"}, connector=connect,
+                                           config_timeout=0.06)
+                self.addAsyncCleanup(provider.close)
+                await provider.connect()
+                async with aclosing(provider.events()) as events:
+                    await anext(events)
+                    await provider.update_terms(["bandwidth"], session="s1", turn=2, revision=3)
+                    await asyncio.wait_for(socket.sent.get(), 1)
+                    socket.emit("config.updated", applied=["keyterms"])
+                    self.assertEqual((await asyncio.wait_for(anext(events), 1))["vocabulary"]["terms"],
+                                     ["bandwidth"])
+                    await provider.update_terms([], session="s1", turn=3, revision=4)
+                    await asyncio.wait_for(socket.sent.get(), 1)
+                    if raw is not None:
+                        socket.emit(raw["event"], **{key: value for key, value in raw.items() if key != "event"})
+                    result = await asyncio.wait_for(anext(events), 1)
+                    self.assertEqual(result["event"], "error")
+                    self.assertEqual(result["vocabulary"], {
+                        "session": "s1", "turn": 3, "revision": 4, "status": status, "terms": None,
+                    })
+                    self.assertEqual(provider.stt.confirmed_terms, ("bandwidth",))
+
+    async def test_confirmed_empty_vocabulary_is_distinct_from_failure(self):
+        socket = STTSocket()
+
+        async def connect(*args, **kwargs):
+            return socket
+
+        provider = CoreRecognition({"Api-Subscription-Key": "fake"}, connector=connect)
+        self.addAsyncCleanup(provider.close)
+        await provider.connect()
+        async with aclosing(provider.events()) as events:
+            await anext(events)
+            await provider.update_terms([], revision=1)
+            await asyncio.wait_for(socket.sent.get(), 1)
+            socket.emit("config.updated", applied=["keyterms"])
+            result = await asyncio.wait_for(anext(events), 1)
+            self.assertEqual(result["vocabulary"], {"session": None, "turn": None, "revision": 1,
+                                                    "status": "applied", "terms": []})
 
     async def test_core_chat_budget_deltas_and_usage_shape(self):
         http = FakeHTTP()

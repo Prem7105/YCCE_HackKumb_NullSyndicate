@@ -53,21 +53,31 @@ class CoreRecognition:
     async def ping(self):
         await self._command(self.stt.ping)
 
-    async def update_terms(self, terms):
+    async def update_terms(self, terms, *, session=None, turn=None, revision=None):
+        """Send one update, then report verified terms and request context via events()."""
         if self._config is not None and not self._config.done():
             raise ValueError("A vocabulary update is already pending")
         # Core awaits config.updated on the event iterator. Keep its mic loop
         # free while the transport serializes and confirms the update.
-        self._config = asyncio.create_task(self._update(terms.copy()))
+        context = {"session": session, "turn": turn, "revision": revision}
+        self._config = asyncio.create_task(self._update(terms.copy(), context))
 
-    async def _update(self, terms):
+    async def _update(self, terms, context):
         try:
             event = await self.stt.update_terms(terms)
         except ValueError:
             event = {"event": "error", "code": "invalid_config", "is_fatal": False}
         except STTError as error:
             event = self._error_event(error)
-        self._events.put_nowait(event)
+        code = event.get("code")
+        applied = event["event"] == "config.updated"
+        status = "applied" if applied else {
+            "invalid_config": "rejected", "keyterms_not_acknowledged": "unsupported",
+            "config_timeout": "timeout",
+        }.get(code, "failed")
+        self._events.put_nowait({**event, "vocabulary": {
+            **context, "status": status, "terms": list(self.stt.confirmed_terms) if applied else None,
+        }})
 
     @staticmethod
     def _error_event(error):
