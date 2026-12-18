@@ -32,6 +32,7 @@
 <div class="shell">
 <header class="app-header">
   <button class="plain" id="topicButton"><span class="crumb">STEM</span> <span>/</span> <b id="topic">Open lesson</b> <i class="caret" aria-hidden="true"></i></button>
+  <button type="button" class="plain live-meter" title="Speech end to first rendered audio and session LLM tokens. Open for per-question details.">Render — · — tokens</button>
   <div class="row header-meta"><b id="status" role="status">Offline</b><time id="timer">00:00</time>
     <button class="plain" id="settings" aria-label="Session settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></button>
   </div>
@@ -72,7 +73,7 @@
   </details>
   <section id="lesson" class="lesson-panel" aria-label="Lesson" tabindex="-1">
     <div class="row lesson-head"><strong id="step">VOICE LESSON</strong><span class="lesson-tools"><b id="paused" hidden>Ⅱ Paused</b><button class="plain" id="lessonExpand" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span>Full view</span></button></span></div>
-    <p class="lesson-eyebrow">Your space to understand.</p>
+    <p class="lesson-eyebrow">STEM only · Science, technology, engineering and maths</p>
     <h1 id="title">What would you like to learn?</h1>
     <div id="card"><p>Ask in Hindi, Marathi or a mix of English and either language. Interrupt anytime to ask about a step.</p></div>
     <div class="lesson-guide" role="note" aria-label="How to use Aaroh">
@@ -127,6 +128,12 @@
   </details>
   <h2>Session details</h2>
   <p id="summary">No replies yet</p><p id="timing"></p>
+  <section class="turn-report" aria-label="Live latency and model tokens">
+    <strong>Session · 0 questions · 0 calls</strong>
+    <p>In — · Out — · Total —</p>
+    <small>Render measures speech end to the first rendered audio frame. Latest 64 questions. The redacted JSON includes all questions and calls. A dash means pending or unavailable. Reported subtotals exclude missing counts. Local answers use zero model tokens. Cached and reasoning counts are reported separately.</small>
+    <ol></ol>
+  </section>
   <details><summary>Timing, drops and usage</summary><pre id="stats"></pre></details>
   <p>Output timestamps map rendered samples to browser time. Estimates include audio buffers. Neither verifies acoustic latency.</p>
   <button id="save">Save redacted JSON trace</button> <button id="saveVisual">Save visual evidence</button>

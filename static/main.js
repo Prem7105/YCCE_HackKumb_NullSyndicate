@@ -334,6 +334,7 @@ function receive(s,d) {
       s.partial = logLine(s,'You',d.text,s.final ? '' : 'partial',s.partial)
       show('detected',d.detected || 'Unknown')
       if (d.lang) { show('language',d.lang); Notes.lang(d.lang) }
+      if (s.final && d.text.trim()) HUD.question(d.text)
       if (s.final && d.text.trim()) Notes.add({turn:s.turn,prompt:d.text})
       if (s.final && s.end != null) HUD.detail({finalDelayMs:Math.round(performance.now()-s.end)})
       break
@@ -351,6 +352,7 @@ function receive(s,d) {
         if (typeof d.state.topic === 'string' && d.state.topic.trim()) show('topic',d.state.topic.slice(0,160))
         updateLearning(s,d.state)
         HUD.usage(d.state.usage)
+        HUD.ledger(d.state.token_ledger)
         for (const row of Array.isArray(d.state.completed) ? d.state.completed : []) {
           if (row.turn === s.turn && row.text && !s.reported.has(row.clause)) {
             logLine(s,'Aaroh (completed)',row.text)
@@ -376,6 +378,8 @@ function receive(s,d) {
       if (d.metrics && (d.metrics.turn == null || d.metrics.turn === s.turn)) {
         const metrics = Object.fromEntries(Object.entries(d.metrics).filter(([key,value]) => Number.isFinite(value)))
         HUD.detail(metrics)
+        HUD.stage(d.event,d.metrics)
+        if (d.metrics.token_turn) HUD.ledger([d.metrics.token_turn])
         if (d.metrics.usage) HUD.usage(d.metrics.usage)
         const stage = {'stt.final':'sttFinalServerMs','llm.first_clause':'llmFirstClauseServerMs','pcm.received':'ttsFirstPcmServerMs'}[d.event]
         if (stage && Number.isFinite(d.metrics.since_speech_end_ms)) HUD.detail({[stage]:d.metrics.since_speech_end_ms,serverTimingSource:'Milliseconds since speech end, server clock'})
@@ -562,6 +566,7 @@ function worklet(s,d) {
     s.texts.clear()
     s.reported.clear()
     HUD.begin(s.turn)
+    HUD.measure('detection_ms',d.detectionDelayMs ?? (d.detectionDelaySamples / 16))
     HUD.record('vad.speech_start',d)
     Visuals.reset(s.id,s.turn,true)
     if (cut) {
@@ -852,7 +857,8 @@ el('hint').onclick = () => {
 }
 for (const id of ['settings','topicButton','details']) el(id).onclick = () => {
   el('panel').showModal()
-  el(id === 'details' ? 'summary' : 'subject').scrollIntoView({block:'nearest'})
+  HUD.renderUsage()
+  el(id === 'details' ? 'summary' : 'subject').scrollIntoView({block:id === 'details' ? 'start' : 'nearest'})
 }
 document.addEventListener('keydown',e => {
   if (!e.altKey || e.repeat || e.target?.closest?.('input, textarea, select, [contenteditable]')) return

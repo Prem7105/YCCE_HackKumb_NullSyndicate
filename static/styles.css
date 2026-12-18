@@ -679,3 +679,20 @@ body:has(#go:not([hidden])) #levels{display:none}
 @media print{
  #preview[open]{margin:0;inset:auto;height:auto;max-height:none}
 }
+
+.blush .app-header .live-meter {
+  min-height:44px; padding:6px 14px; border:1px solid #b8d4f2; border-radius:24px;
+  color:#174a95; background:#eff7ff; font:600 14px/1.4 var(--font-ui);
+  font-variant-numeric:tabular-nums; margin-left:auto;
+}
+.blush .live-meter + .header-meta { margin-left:0 }
+.blush .turn-report { margin:12px 0; font-size:15px; font-variant-numeric:tabular-nums }
+.blush .turn-report ol { padding:0; list-style:none; max-height:40vh; overflow:auto }
+.blush .turn-report li { margin:8px 0; padding:12px; border-radius:14px; background:#eff7ff; overflow-wrap:anywhere }
+.blush .turn-report small { display:block; color:#475569; line-height:1.5 }
+.blush .turn-report b { color:#174a95 }
+@media(max-width:760px){
+  .blush .app-header .live-meter { order:3; width:100% }
+  .blush .live-meter + .header-meta { margin-left:auto }
+}
+.blush .live-meter { max-width:100%; overflow-wrap:anywhere }

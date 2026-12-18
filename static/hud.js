@@ -26,6 +26,90 @@ const HUD = (() => {
   let session, turn, end, started, timer
   const ms = n => Math.round(n)+' ms'
   const canvas = el('levels'), pen = canvas.getContext('2d')
+  // One entry per question. A snapshot replaces its earlier copy (including retries).
+  const turns = new Map(), prompts = new Map()
+  function question(text) {
+    // Never include the spoken question in session.json.
+    prompts.set(turn, text.slice(0,120))
+    if (prompts.size > 64) prompts.delete(prompts.keys().next().value)
+    renderUsage()
+  }
+  const fields = ['input_tokens','output_tokens','total_tokens','cached_tokens','reasoning_tokens']
+  const count = n => Number.isSafeInteger(n) && n >= 0 ? n : null
+  const display = n => n == null ? '—' : n.toLocaleString('en-IN')
+  const duration = n => Number.isFinite(n) ? ms(n) : '—'
+  const label = s => typeof s === 'string' && /^[a-zA-Z0-9._:/-]{1,100}$/.test(s) ? s : '—'
+  const meter = document.querySelector('.live-meter')
+  const report = document.querySelector('.turn-report')
+  meter.onclick = () => el('details').click()
+  function sumUsage(rows) {
+    const calls = rows.flatMap(r => r.calls)
+    const complete = rows.length && rows.every(r => r.reported)
+    return Object.fromEntries(fields.map(k => [k,complete && calls.every(c => c[k] != null)
+      ? calls.reduce((sum,c) => sum+c[k],0) : null]))
+  }
+  function ledger(rows) {
+    if (!Array.isArray(rows)) return
+    for (const r of rows) {
+      if (r?.session_id !== session || !count(r.turn_id) || r.turn_id > turn) continue
+      const row = turns.get(r.turn_id)
+      if (!row || (row.reported && r.completion_status === 'pending')) continue
+      if (row.calls.length && !Array.isArray(r.attempts)) continue
+      row.route = label(r.route)
+      row.status = label(r.completion_status)
+      row.calls = (Array.isArray(r.attempts) ? r.attempts : []).filter(a => a && typeof a === 'object').map(a => ({
+        provider:label(a.provider),model:label(a.model),status:label(a.status),retry:a.retry === true,
+        ...Object.fromEntries(fields.map(k => [k,count(a.usage?.[k])]))
+      }))
+      row.reported = row.status !== 'pending' && (row.calls.length > 0 || (r.local_bypass === true && Array.isArray(r.attempts)))
+    }
+    renderUsage()
+  }
+  function measure(key,value) {
+    const row = turns.get(turn)
+    if (!row || row[key] != null || !Number.isFinite(value) || value < 0) return
+    row[key] = Math.round(value*100)/100
+    renderUsage()
+  }
+  function stage(name,metrics) {
+    const key = {'stt.final':'stt_final_ms','llm.first_token':'first_token_ms',
+      'llm.first_clause':'first_clause_ms','pcm.received':'server_pcm_ms'}[name]
+    if (key) measure(key,metrics.since_speech_end_ms)
+    if (name === 'tts.first_pcm') measure('tts_first_chunk_ms',metrics.elapsed_ms)
+  }
+  function fileUsage() {
+    const rows = [...turns.values()]
+    return {session,totals:sumUsage(rows),call_count:rows.reduce((n,r)=>n+r.calls.length,0),
+      questions:rows.map(r => ({...r,tokens:sumUsage([r])}))}
+  }
+  function renderUsage() {
+    const rows = [...turns.values()], latest = turns.get(turn), totals = sumUsage(rows)
+    const known = rows.flatMap(r => r.calls).map(c => c.total_tokens).filter(n => n != null)
+    const shown = totals.total_tokens == null && known.length
+      ? display(known.reduce((a,b) => a+b,0))+' reported' : display(totals.total_tokens)
+    meter.textContent = 'Render '+duration(latest?.render_ms)+' · '+shown+' tokens'
+    report.querySelector('strong').textContent = 'Session · '+rows.length+' questions · '+rows.reduce((n,r)=>n+r.calls.length,0)+' calls'
+    const tokens = u => 'In '+display(u.input_tokens)+' · Out '+display(u.output_tokens)+' · Total '+display(u.total_tokens)
+    report.querySelector('p').textContent = tokens(totals)+' · Cached '+display(totals.cached_tokens)+' · Reasoning '+display(totals.reasoning_tokens)
+    const list = report.querySelector('ol')
+    if (!el('panel').open) return
+    const items = rows.slice(-64).reverse().map(r => {
+      const li = element('li')
+      li.append(element('b','Q'+r.turn+' · '+r.route+' · '+r.status),
+        element('div',prompts.get(r.turn) || ''),
+        element('div',tokens(sumUsage([r]))),
+        element('small','From speech end · STT final '+duration(r.stt_final_ms)+' · First token '+duration(r.first_token_ms)+
+          ' · First clause '+duration(r.first_clause_ms)+' · Server PCM '+duration(r.server_pcm_ms)),
+        element('small','Render '+duration(r.render_ms)+' · Output estimate '+duration(r.output_estimate_ms)+
+          ' · TTS request to PCM '+duration(r.tts_first_chunk_ms)),
+        element('small','VAD detection '+duration(r.detection_ms)+' · Software cut '+duration(r.software_cut_ms)+' · Cut estimate '+duration(r.cut_estimate_ms)))
+      for (const [i,c] of r.calls.entries()) li.append(element('div',
+        '#'+(i+1)+' '+c.provider+' / '+c.model+(c.retry?' · retry':'')+' · '+c.status+' · '+tokens(c)+
+        ' · Cached '+display(c.cached_tokens)+' · Reasoning '+display(c.reasoning_tokens)))
+      return li
+    })
+    list.replaceChildren(...items)
+  }
   function level(value) {
     if (value == null) levels = []
     else levels.push(Math.min(52,Math.max(0,value*360)))
@@ -89,6 +173,8 @@ const HUD = (() => {
     record('usage.counters',{...counters,source:'server counters'})
   }
   function reset(id,replay) {
+    prompts.clear()
+    turns.clear()
     session = id
     log = []
     samples = []
@@ -106,6 +192,9 @@ const HUD = (() => {
   function begin(t) {
     if (end && started == null) { interruptions++; record('reply.interrupted') }
     turn = t
+    if (turn) turns.set(turn,{turn,route:'—',status:'pending',calls:[],reported:false})
+    renderUsage()
+    show('cut','—')
     end = started = null
     clearTimeout(timer)
     show('ttfa','—')
@@ -143,9 +232,11 @@ const HUD = (() => {
     if (!end || started != null) return audible
     started = performance.now()
     clearTimeout(timer)
+    measure('render_ms',1000*(seconds(d)-end.sec))
     const source = audible == null ? 'buffer estimate' : 'output timestamp'
-    const n = audible == null ? 1000*(seconds(d)-end.sec+ctx.baseLatency+(ctx.outputLatency || 0)) : audible-end.at
+    const n = audible == null ? 1000*(seconds(d)-end.sec+ctx.baseLatency+ctx.outputLatency) : audible-end.at
     if (Number.isFinite(n) && n >= 0) {
+      measure('output_estimate_ms',n)
       show('ttfa',ms(n)+(audible == null ? ' est.' : ' output'))
       show('timing','TTFA · '+source+' from VAD end (browser clock)')
       record('first',{...d,audible,ttfa_ms:n,source})
@@ -173,8 +264,11 @@ const HUD = (() => {
         Number.isSafeInteger(d.candidateOnsetFrame) ? d.acceptedOnsetFrame-d.candidateOnsetFrame : null
       const detectionDelayMs = detectionSamples != null && detectionSamples >= 0 ? detectionSamples/16 : null
       const acceptedOnsetToSilenceMs = Math.max(0,d.interrupted.firstSilentSample-d.acceptedOnsetFrame)/16
-      const cutoffEstimateMs = acceptedOnsetToSilenceMs+1000*((ctx.baseLatency || 0)+(ctx.outputLatency || 0))
+      measure('detection_ms',detectionDelayMs)
+      measure('software_cut_ms',acceptedOnsetToSilenceMs)
+      const cutoffEstimateMs = acceptedOnsetToSilenceMs+1000*(ctx.baseLatency+ctx.outputLatency)
       if (Number.isFinite(cutoffEstimateMs)) {
+        measure('cut_estimate_ms',cutoffEstimateMs)
         show('cut',ms(cutoffEstimateMs)+' est. from accepted onset')
         detail({detectionDelayMs,acceptedOnsetToSilenceMs,cutoffEstimateMs,
           cutoffSource:'Output buffer estimate from accepted VAD onset; includes browser latency estimate',
@@ -184,7 +278,7 @@ const HUD = (() => {
       }
     }
   }
-  el('save').onclick = () => download('session.json',JSON.stringify({clock:'performance.now (ms)',log},null,2),'application/json')
+  el('save').onclick = () => download('session.json',JSON.stringify({clock:'performance.now (ms)',log,usage:fileUsage()},null,2),'application/json')
   el('saveVisual').onclick = () => {
     // Member 05's visual_sync.py consumes a normalized event array on a single browser clock.
     const kinds = {'vad.speech_start':'vad.speech_start','cutoff':'vad.cutoff','visual.expected':'visual.expected','playback.start':'playback.start','playback.cut':'playback.cut','server.playback.cut':'playback.cut','playback.complete':'playback.complete','scene.paint':'visual.paint'}
@@ -199,5 +293,5 @@ const HUD = (() => {
     }))
     download('visual-evidence.json',JSON.stringify(events,null,2),'application/json')
   }
-  return {reset,begin,record,level,detail,usage,speechEnd,first,cutoff,cancelReply,stop(){clearTimeout(timer);level(null)}}
+  return {question,ledger,renderUsage,measure,stage,reset,begin,record,level,detail,usage,speechEnd,first,cutoff,cancelReply,stop(){clearTimeout(timer);level(null)}}
 })()

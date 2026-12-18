@@ -29,7 +29,8 @@ async def tutor(ui, headers, http, turn, lang, history, *, chat=None, tts=None,
     Optionally pass is_current(turn) as a second check against the session's
     active turn. The browser still filters already-sent packets by turn ID.
     """
-    system = f"""Teach STEM in conversational {_LANGUAGES[lang]}.
+    from stem_scope import SCOPE_RULE
+    system = SCOPE_RULE + f"""Teach STEM in conversational {_LANGUAGES[lang]}.
 Keep English technical terms in English. Start with the answer or a useful question.
 Use at most two short sentences by default. Explain further when the learner asks.
 Say numbers, units and math operators as you would aloud. Use plain speech only.

@@ -36,6 +36,7 @@ class ClauseState:
     thread_id: str | None = None
     sources: tuple[dict, ...] = ()
     lesson_calculation: bool = False
+    transient: bool = False
 
 @dataclass
 class Usage:
@@ -520,7 +521,7 @@ class Session:
 
     @staticmethod
     def record_completed(history, clause):
-        if clause.text:
+        if clause.text and not clause.transient:
             history.append({
                 "turn": clause.turn, "clause": clause.clause, "question": clause.question,
                 "text": clause.text, "formula": clause.formula, "topic": clause.topic,
@@ -584,7 +585,8 @@ class Session:
         if event.event == "playback.start" and clause.status == "pending":
             clause.start = frame
             clause.status = "started"
-            self.reviewed_sources = list(clause.sources)
+            if not clause.transient:
+                self.reviewed_sources = list(clause.sources)
             if self.first_playback_clause is None:
                 self.first_playback_clause = clause.clause
             if clause.viva_hint_id is not None and self.viva and self.viva["id"] == clause.viva_hint_id:
@@ -618,6 +620,8 @@ class Session:
         if event.samples is not None and event.samples != clause.sent_samples:
             return False
         clause.status = "complete"
+        if clause.transient:
+            return True
         self.record_completed(self.completed, clause)
         if clause.scene is not None:
             self.completed_scene = clause.scene

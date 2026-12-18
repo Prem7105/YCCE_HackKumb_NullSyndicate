@@ -40,6 +40,7 @@ from router import (
     programming_language, topic_navigation,
 )
 from session import Session
+import stem_scope
 from visual_state import (
     ALGORITHM_CODE, ALGORITHM_COMPLEXITY, SceneError, SearchCursor, build_scene, describe_scene, validate_scene,
 )
@@ -960,10 +961,25 @@ class VoiceConnection:
         except Exception:
             usage = None
         self.state.finish_attempt(turn, attempt, status, usage)
+        self.publish_calls(turn)
+
+    def publish_calls(self, turn):
+        # Include finalized calls while audio is still streaming. Leave
+        # the evaluation ledger's pending-turn semantics unchanged.
+        row = self.state.ledger.get(turn)
+        if row is None or row.completion_status != "pending":
+            return
+        calls = [a for a in row.attempts or () if "_started" not in a]
+        if calls:
+            self.mark("usage.calls", token_turn={
+                "session_id": row.session, "turn_id": turn, "route": row.route,
+                "completion_status": "pending", "attempts": calls,
+            })
 
     def provider_attempt_sink(self, turn, attempt):
         def capture(record):
             self.state.capture_provider_attempt(turn, attempt, record)
+            self.publish_calls(turn)
         return capture
 
     def make_chat(self, config, *, turn, retry, attempt):
@@ -1765,7 +1781,7 @@ class VoiceConnection:
                 attempt["model"] = config[1]
         self.mark("llm.started", turn, provider=provider.name)
         instruction = (
-            f"Teach STEM in {REPLY_LANGUAGES.get(lang, lang)}, with English technical terms. "
+            stem_scope.SCOPE_RULE + f"Teach STEM in {REPLY_LANGUAGES.get(lang, lang)}, with English technical terms. "
             "Use this requested reply language even if earlier answers used another language. "
             "Do not announce language preferences or say you are ready to teach. "
             "Previous language promises are obsolete: answer the actual STEM question directly in the requested language. "
@@ -2800,6 +2816,12 @@ class VoiceConnection:
                 state.question, variables, mode=state.mode,
             )
             classification_ms = (perf_counter() - classification_started) * 1000
+            if not stem_scope.allowed(state, intent):
+                state.ledger_route(turn, "scope.stem", local_bypass=True)
+                usage.bypass += 1
+                await self.speak_local(turn, lang, stem_scope.REDIRECT.get(lang, stem_scope.REDIRECT["en-IN"]),
+                                       transient=True)
+                return
             context_started = perf_counter()
             decision, intent = self.resolve_lesson(lang, intent)
             context_ms = (perf_counter() - context_started) * 1000
@@ -3022,7 +3044,11 @@ class VoiceConnection:
             state.finish_ledger(turn, completion_status)
             self._persist_turn(turn, completion_status)
             if state.usage is usage:
-                self.mark("usage.updated", turn, usage=usage.snapshot())
+                # A cancelled call may finish after the next turn. Correlate by
+                # ledger ID without sending old media or changing the active turn.
+                row = state.ledger.get(turn)
+                self.mark("usage.updated", turn if state.current(turn) else None,
+                          usage=usage.snapshot(), token_turn=row.export() if row else None)
 
     def _persist_start(self):
         if self.store is None:

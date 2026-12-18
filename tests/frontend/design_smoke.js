@@ -384,6 +384,41 @@ async function browserChecks(opts) {
         }.toString()+')()')
         assert(r,'diagnostic lost or private content exported')
       })
+      await check('render timing and per-call session export',async()=>{
+        const r=await evaluate('('+function(){
+          const original=download
+          let data
+          try {
+            download=(_,text)=>{data=JSON.parse(text)}
+            HUD.reset('fixture',false)
+            HUD.begin(1)
+            HUD.question('private question')
+            HUD.speechEnd({currentTime:1},{frame:16000})
+            HUD.first({baseLatency:.01,outputLatency:.03},{frame:17600})
+            HUD.stage('stt.final',{since_speech_end_ms:42})
+            const call={provider:'fixture',model:'test',status:'ok',usage:{input_tokens:8,output_tokens:2,total_tokens:10}}
+            const row={session_id:'fixture',turn_id:1,completion_status:'ok',route:'chat',
+              attempts:[call,{...call,retry:true}]}
+            HUD.ledger([row,row])
+            HUD.begin(2)
+            HUD.ledger([{...row,turn_id:2,local_bypass:true,attempts:[]}])
+            el('save').click()
+            const [first,second]=data.usage.questions
+            const ok=first.render_ms===100 && first.output_estimate_ms===140 && first.stt_final_ms===42 &&
+              data.usage.totals.total_tokens===20 && first.calls.length===2 && first.calls[1].retry &&
+              second.tokens.total_tokens===0 && !JSON.stringify(data).includes('private question')
+            HUD.begin(3)
+            HUD.ledger([{...row,turn_id:3,attempts:[{...call,usage:{input_tokens:3}}]}])
+            el('save').click()
+            const partial=data.usage.totals.total_tokens===null && data.usage.totals.input_tokens===19
+            HUD.reset('new',false)
+            HUD.ledger([row])
+            el('save').click()
+            return ok && partial && data.usage.questions.length===0
+          } finally { download=original }
+        }.toString()+')()')
+        assert(r,'incorrect latency, duplicate counts, unknown totals or session leak')
+      })
       await check('speaker updates, mute state and failure announcements',async()=>{
         const r=await evaluate('('+function(){
           const s={terms:[],start:null},track={enabled:true}
