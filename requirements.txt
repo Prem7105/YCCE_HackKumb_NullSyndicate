@@ -3,3 +3,6 @@ uvicorn==0.52.1
 websockets==16.0
 httpx[socks]==0.28.1
 numpy>=1.26,<3
+pydantic==2.14.4
+sympy==1.14.0
+Pint==0.25.2

@@ -1,0 +1,375 @@
+"""Deterministic verification of bounded, explicitly supplied relations."""
+import re
+from dataclasses import dataclass
+
+import pint
+import sympy as sp
+from sympy.matrices.exceptions import MatrixError
+
+REGISTRY = pint.UnitRegistry()
+MAX_MAGNITUDE = 1e12
+IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,15}\Z")
+UNITS = {
+    "": "dimensionless", "dimensionless": "dimensionless", "%": "percent", "percent": "percent",
+    "a": "ampere", "amp": "ampere", "ampere": "ampere", "amperes": "ampere",
+    "एम्पियर": "ampere", "अँपिअर": "ampere", "अॅम्पिअर": "ampere",
+    "ua": "microampere", "µa": "microampere", "μa": "microampere", "microampere": "microampere",
+    "ka": "kiloampere", "kiloampere": "kiloampere",
+    "ma": "milliampere", "milliamp": "milliampere", "milliampere": "milliampere", "milliamperes": "milliampere",
+    "v": "volt", "volt": "volt", "volts": "volt", "mv": "millivolt", "millivolt": "millivolt",
+    "वोल्ट": "volt", "व्होल्ट": "volt", "मिलीएम्पियर": "milliampere",
+    "ω": "ohm", "ohm": "ohm", "ohms": "ohm", "kω": "kiloohm", "kiloohm": "kiloohm",
+    "ओम": "ohm", "ओहम": "ohm",
+    "w": "watt", "watt": "watt", "kw": "kilowatt", "kilowatt": "kilowatt",
+    "s": "second", "second": "second", "seconds": "second", "ms": "millisecond",
+    "millisecond": "millisecond", "min": "minute", "minute": "minute", "h": "hour", "hour": "hour",
+    "m": "meter", "meter": "meter", "metre": "meter", "km": "kilometer", "kilometer": "kilometer",
+    "cm": "centimeter", "centimeter": "centimeter", "mm": "millimeter", "millimeter": "millimeter",
+    "g": "gram", "gram": "gram", "kg": "kilogram", "kilogram": "kilogram",
+    "hz": "hertz", "hertz": "hertz", "khz": "kilohertz", "kilohertz": "kilohertz",
+    "µf": "microfarad", "μf": "microfarad", "uf": "microfarad", "microfarad": "microfarad",
+    "µs": "microsecond", "μs": "microsecond", "us": "microsecond", "microsecond": "microsecond",
+    "n": "newton", "newton": "newton", "j": "joule", "joule": "joule", "pa": "pascal", "pascal": "pascal",
+    "f": "farad", "farad": "farad", "henry": "henry", "coulomb": "coulomb",
+    "m/s": "meter / second", "meter / second": "meter / second",
+    "km/h": "kilometer / hour", "kilometer / hour": "kilometer / hour",
+    "m/s^2": "meter / second ** 2", "meter / second ** 2": "meter / second ** 2",
+    "k": "kelvin", "kelvin": "kelvin", "°c": "degree_Celsius",
+    "celsius": "degree_Celsius", "degree_celsius": "degree_Celsius",
+    "°f": "degree_Fahrenheit", "fahrenheit": "degree_Fahrenheit", "degree_fahrenheit": "degree_Fahrenheit",
+}
+TARGET_UNITS = {"V": "volt", "I": "ampere", "R": "ohm", "P": "watt"}
+BINARY = {"add": "+", "subtract": "−", "multiply": "×", "divide": "÷", "power": "^"}
+TRIG = {"sin": sp.sin, "cos": sp.cos, "exp": sp.exp}
+
+
+class MathError(ValueError):
+    """Unsupported, ambiguous, or invalid mathematical input."""
+
+
+def number(value):
+    if type(value) not in (int, float) or not -MAX_MAGNITUDE <= value <= MAX_MAGNITUDE:
+        raise MathError("Expected a finite number in the supported range.")
+    return value
+
+
+def quantity(value, name):
+    if (not isinstance(name, str) or len(name) > 64 or name.strip().casefold() not in UNITS
+            or name.strip() in {"MA", "MV", "MS", "MM"}):
+        raise MathError("Unknown or unsupported unit.")
+    return REGISTRY.Quantity(number(value), UNITS[name.strip().casefold()])
+
+
+def display(value: float) -> str:
+    return f"{value:.12g}"
+
+
+def show_unit(unit) -> str:
+    return "" if str(unit) == "dimensionless" else f" {unit:~}"
+
+
+@dataclass(frozen=True)
+class Result:
+    value: float | str | list
+    unit: str
+    formula: str
+    steps: list[str]
+
+    def payload(self) -> dict:
+        return {
+            "verified": True, "value": self.value, "unit": self.unit,
+            "formula": self.formula, "steps": self.steps,
+            "scene": {"type": "formula", "title": "Verified calculation",
+                      "expression": self.formula, "steps": self.steps},
+        }
+
+
+class Expression:
+    def __init__(self, values, *, symbolic=False, polynomial=False):
+        self.values = values
+        self.symbolic = symbolic
+        self.polynomial = polynomial
+        self.nodes = 0
+
+    def build(self, node, depth=0):
+        self.nodes += 1
+        if self.nodes > 40 or depth > 8:
+            raise MathError("Expression is too complex.")
+        if type(node) in (int, float):
+            value = number(node)
+            return (sp.Rational(str(value)) if self.symbolic else quantity(value, "")), display(value)
+        if isinstance(node, str):
+            if len(node) > 16 or node not in self.values:
+                raise MathError("Expression references an unknown variable.")
+            return self.values[node], node
+        if not isinstance(node, dict) or set(node) != {"op", "args"}:
+            raise MathError("Expected a structured expression.")
+        operation, args = node["op"], node["args"]
+        if not isinstance(operation, str) or not isinstance(args, list):
+            raise MathError("Invalid expression operation.")
+        if operation in TRIG and self.symbolic and not self.polynomial and len(args) == 1:
+            if not isinstance(args[0], str) or args[0] not in self.values:
+                raise MathError("Trigonometric and exponential arguments must be the selected variable.")
+            value, text = self.build(args[0], depth + 1)
+            return TRIG[operation](value), f"{operation}({text})"
+        if operation not in BINARY or len(args) != 2:
+            raise MathError("Unsupported expression operation.")
+        if operation == "power":
+            exponent = args[1]
+            if type(exponent) is not int or not 0 <= exponent <= 8:
+                raise MathError("Exponent must be an integer from 0 to 8.")
+            # Limit symbolic polynomial growth even when powers are nested.
+            if self.symbolic and not isinstance(args[0], str):
+                raise MathError("Symbolic powers require a single variable base.")
+        if self.polynomial and operation == "divide" and type(args[1]) not in (int, float):
+            raise MathError("Polynomial division requires a constant denominator.")
+        left, a = self.build(args[0], depth + 1)
+        right, b = self.build(args[1], depth + 1)
+        if operation == "add":
+            result = left + right
+        elif operation == "subtract":
+            result = left - right
+        elif operation == "multiply":
+            result = left * right
+        elif operation == "divide":
+            if right == 0 or not self.symbolic and right.magnitude == 0:
+                raise MathError("Division by zero.")
+            result = left / right
+        else:
+            result = left ** args[1]
+        if not self.symbolic:
+            number(result.magnitude)
+        return result, f"({a} {BINARY[operation]} {b})"
+
+
+def numeric(request):
+    operation = request["operation"]
+    if operation == "convert":
+        original = quantity(request.get("value"), request.get("from_unit"))
+        destination = quantity(1, request.get("to_unit")).units
+        result = original.to(destination)
+        text = f"{display(original.magnitude)}{show_unit(original.units)} = {display(result.magnitude)}{show_unit(result.units)}"
+        return Result(number(result.magnitude), str(result.units), text, [text])
+    if operation == "percentage":
+        part = number(request.get("percent"))
+        base = quantity(request.get("value"), request.get("unit", ""))
+        result = base * (part / 100)
+        text = f"{display(part)}% × {display(base.magnitude)} = {display(result.magnitude)}{show_unit(result.units)}"
+        return Result(number(result.magnitude), str(result.units), text, [text])
+
+    target = request.get("target", "result")
+    if not isinstance(target, str) or not IDENTIFIER.fullmatch(target):
+        raise MathError("Select a single target variable.")
+    variables = request.get("variables", {})
+    if not isinstance(variables, dict) or len(variables) > 12 or target in variables:
+        raise MathError("Variables must be bounded and the target must be unknown.")
+    values = {}
+    for name, spec in variables.items():
+        if not isinstance(name, str) or not IDENTIFIER.fullmatch(name) or not isinstance(spec, dict):
+            raise MathError("Invalid variable declaration.")
+        values[name] = quantity(spec.get("value"), spec.get("unit", ""))
+    relation, label = Expression(values).build(request.get("relation"))
+    expected_unit = TARGET_UNITS.get(target)
+    output_unit = request.get("output_unit")
+    if output_unit is None:
+        output_unit = expected_unit
+    elif expected_unit is not None and output_unit != expected_unit:
+        relation.to(expected_unit)
+    result = relation.to(quantity(1, output_unit).units) if output_unit is not None else relation.to_base_units()
+    formula = f"{target} = {label.removeprefix('(').removesuffix(')')}" if isinstance(request.get("relation"), dict) else f"{target} = {label}"
+    substitutions = ", ".join(
+        f"{name} = {display(value.magnitude)}{show_unit(value.units)}" for name, value in values.items()
+    )
+    steps = [formula]
+    if substitutions:
+        steps.append(substitutions)
+    steps.append(f"{target} = {display(result.magnitude)}{show_unit(result.units)}")
+    return Result(number(result.magnitude), str(result.units), formula, steps)
+
+
+def antiderivative(expression, symbol):
+    if expression.is_polynomial(symbol):
+        polynomial = sp.Poly(expression, symbol)
+        if polynomial.degree() > 16:
+            raise MathError("Polynomial degree exceeds the supported integration limit.")
+        return polynomial.integrate().as_expr()
+    if expression.is_Add:
+        return sp.Add(*(antiderivative(term, symbol) for term in expression.args))
+    factor, dependent = expression.as_independent(symbol, as_Add=False)
+    primitives = {sp.sin(symbol): -sp.cos(symbol), sp.cos(symbol): sp.sin(symbol), sp.exp(symbol): sp.exp(symbol)}
+    if dependent in primitives:
+        return factor * primitives[dependent]
+    raise MathError("Integration supports polynomials and linear combinations of sin, cos, or exp.")
+
+
+def calculus(request):
+    operation = request["operation"]
+    variable = request.get("variable", "x")
+    if not isinstance(variable, str) or not IDENTIFIER.fullmatch(variable):
+        raise MathError("Select a single variable.")
+    symbol = sp.Symbol(variable, real=True)
+    tree = Expression({variable: symbol}, symbolic=True, polynomial=operation == "solve")
+    expression, _ = tree.build(request.get("expression"))
+    if operation == "differentiate":
+        result = sp.diff(expression, symbol)
+        if result.has(sp.zoo, sp.nan, sp.oo, -sp.oo):
+            raise MathError("Derivative is undefined.")
+        text = f"d/d{variable} ({expression}) = {result}"
+        return Result(str(result), "", text, [text])
+
+    if operation == "integrate":
+        result = antiderivative(expression, symbol)
+        bounds = request.get("bounds")
+        if bounds is not None:
+            if not isinstance(bounds, list) or len(bounds) != 2:
+                raise MathError("Definite integration requires two bounds.")
+            low, high = (sp.Rational(str(number(value))) for value in bounds)
+            result = result.subs(symbol, high) - result.subs(symbol, low)
+            number(float(result))
+            text = f"Integral from {low} to {high} = {result}"
+        else:
+            text = f"Integral of {expression} = {result} + C"
+        return Result(str(result), "", text, [text])
+
+    polynomial = sp.Poly(expression, symbol)
+    if polynomial.degree() not in (1, 2):
+        raise MathError("Expected a linear or quadratic equation equal to zero.")
+    coefficients = polynomial.all_coeffs()
+    if polynomial.degree() == 1:
+        slope, intercept = coefficients
+        roots = [-intercept / slope]
+    else:
+        a, b, c = coefficients
+        discriminant = b * b - 4 * a * c
+        roots = [] if discriminant < 0 else [
+            (-b - sp.sqrt(discriminant)) / (2 * a),
+            (-b + sp.sqrt(discriminant)) / (2 * a),
+        ]
+    solutions = [str(root) for root in dict.fromkeys(roots) if sp.expand(polynomial.eval(root)) == 0]
+    text = f"{expression} = 0"
+    conclusion = f"{variable} = {', '.join(solutions)}" if solutions else "No real solutions"
+    return Result(solutions, "", text, [text, conclusion])
+
+
+def matrix(request):
+    def read(rows):
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 4:
+            raise MathError("Matrices must have one to four rows.")
+        if any(not isinstance(row, list) or not 1 <= len(row) <= 4 for row in rows):
+            raise MathError("Matrices must have one to four columns.")
+        if any(len(row) != len(rows[0]) for row in rows):
+            raise MathError("Matrix rows must have matching lengths.")
+        return sp.Matrix([[sp.Rational(str(number(value))) for value in row] for row in rows])
+
+    action = request.get("action")
+    left = read(request.get("left"))
+    if action in ("add", "multiply"):
+        right = read(request.get("right"))
+        result = left + right if action == "add" else left * right
+    elif action == "transpose":
+        result = left.T
+    elif action == "determinant":
+        result = left.det()
+    elif action == "inverse":
+        result = left.inv()
+    else:
+        raise MathError("Unsupported matrix operation.")
+    if isinstance(result, sp.MatrixBase):
+        value = [[str(entry) for entry in row] for row in result.tolist()]
+    else:
+        value = str(result)
+    text = f"Matrix {action} = {result.tolist() if isinstance(result, sp.MatrixBase) else result}"
+    return Result(value, "", text, [text])
+
+
+def calculate(request: dict) -> dict:
+    """Evaluate allowlisted operations without parsing model-generated expressions."""
+    if not isinstance(request, dict) or len(request) > 14:
+        raise MathError("Invalid mathematical request.")
+    if request.get("constraints"):
+        raise MathError("Additional constraints must be resolved before calculation.")
+    operation = request.get("operation")
+    try:
+        if operation in ("calculate", "convert", "percentage"):
+            result = numeric(request)
+        elif operation in ("solve", "differentiate", "integrate"):
+            result = calculus(request)
+        elif operation == "matrix":
+            result = matrix(request)
+        else:
+            raise MathError("Unsupported mathematical operation.")
+    except (pint.PintError, ArithmeticError, TypeError, sp.PolynomialError, MatrixError) as exc:
+        raise MathError("Incompatible units, dimensions, or mathematical domain.") from exc
+    payload = result.payload()
+    payload["scene"]["steps"] = [step[:180] for step in payload["steps"]][:16]
+    payload["scene"]["expression"] = payload["formula"][:4096]
+    if operation == "calculate":
+        payload["variables"] = {
+            **{name: {"value": spec["value"], "unit": spec.get("unit", "")}
+               for name, spec in request.get("variables", {}).items()},
+            request.get("target", "result"): {"value": result.value, "unit": result.unit},
+        }
+    return payload
+
+
+def grade_quantity(answer: str, expected: dict) -> str:
+    """Compare a recognized numerical answer against an already verified result."""
+    if type(expected.get("value")) not in (int, float):
+        return "ungraded"
+    clean = answer.strip().rstrip(".।!?").replace("−", "-")
+    match = re.fullmatch(
+        r"(?:(?:the answer is|answer is|उत्तर|जवाब|मूल्य)\s+)?"
+        r"(?P<value>[+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(?P<unit>[^\d]{0,48}?)"
+        r"(?:\s+(?:है|आहे))?", clean, flags=re.IGNORECASE,
+    )
+    if not match:
+        return "ungraded"
+    unit = match["unit"].strip()
+    if not unit and expected["unit"] not in {"", "dimensionless"}:
+        return "ungraded"
+    try:
+        actual = quantity(float(match["value"]), unit).to(quantity(1, expected["unit"]).units)
+    except (MathError, pint.PintError):
+        return "ungraded"
+    error = abs(actual.magnitude - expected["value"])
+    return "correct" if error <= max(1e-9, abs(expected["value"]) * 1e-6) else "unresolved"
+
+
+def describe_result(result: dict, language: str) -> str:
+    value = result["value"]
+    if type(value) in (int, float):
+        unit = " " + result["unit"] if result["unit"] not in {"", "dimensionless"} else ""
+        text = display(value) + unit
+    else:
+        text = result["steps"][-1].replace("**", " to the power ").replace("*", " times ")
+    reply = {
+        "hi-IN": "{value} मिलता है।",
+        "mr-IN": "उत्तर {value} येते।",
+        "en-IN": "The result is {value}.",
+    }.get(language, "The result is {value}.")
+    return reply.format(value=text)
+
+
+def modify(request: dict, edit: dict) -> tuple[dict, dict]:
+    name = edit.get("variable")
+    variables = request.get("variables", {})
+    if not name or name not in variables:
+        raise MathError("Specify an independent variable from the confirmed calculation.")
+    saved = variables[name]
+    unit = saved.get("unit", "")
+    original = quantity(saved["value"], unit)
+    if edit.get("operation") == "multiply":
+        replacement = original * number(edit.get("factor"))
+    elif edit.get("operation") == "set":
+        unit = edit.get("unit") or unit
+        try:
+            replacement = quantity(edit.get("value"), unit)
+            replacement.to(original.units)
+        except pint.PintError as exc:
+            raise MathError("New value has incompatible units.") from exc
+    else:
+        raise MathError("Unsupported variable edit.")
+    updated = {**request, "variables": {
+        **variables, name: {"value": number(replacement.magnitude), "unit": unit},
+    }}
+    return updated, calculate(updated)
