@@ -143,7 +143,7 @@
     const scheduleRefresh = () => {
       clearRefreshTimer()
       if (!currentSession?.expires_at || !currentSession?.refresh_token) return
-      const delay = Math.max(5_000, currentSession.expires_at * 1000 - now() - REFRESH_SKEW_MS)
+      const delay = Math.min(2_147_483_647, Math.max(5_000, currentSession.expires_at * 1000 - now() - REFRESH_SKEW_MS))
       refreshTimer = setTimeout(() => { refreshSession().catch(() => {}) }, delay)
     }
 
