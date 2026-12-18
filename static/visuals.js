@@ -165,6 +165,7 @@ const Visuals = (() => {
     el('lesson').scrollTop = 0
     el('card').replaceChildren(box)
     el('card').dataset.scene = 'true'
+    if (d.restored === true) return true
     const commit = performance.now(), audible = active.audible
     HUD.record('scene.commit',{...d,commit,audible})
     paint = requestAnimationFrame(() => {
@@ -181,5 +182,20 @@ const Visuals = (() => {
     last = prior
     if (playing) active = {...playing,caption:'',drawn:false}
   }
-  return {clear,reset,queueScene,onPlaybackStart,onPlaybackCut,complete,caption}
+  function restoreContext(scene,id,t) {
+    // The snapshot's visible scene is authoritative; rendering has no audio side effects.
+    if (!scene || typeof scene !== 'object' || !['array','code','formula'].includes(scene.type)) return false
+    const previous = {session,turn,last,active,waiting:new Map(waiting)}
+    cancelAnimationFrame(paint)
+    paint = null
+    waiting.clear()
+    session = id; turn = t; last = 0
+    active = {kind:'visual',session:id,turn:t,clause:0,scene,restored:true,audible:null}
+    if (draw(active)) return true
+    ;({session,turn,last,active} = previous)
+    waiting.clear()
+    for (const [key,value] of previous.waiting) waiting.set(key,value)
+    return false
+  }
+  return {clear,reset,queueScene,onPlaybackStart,onPlaybackCut,complete,caption,restoreContext}
 })()

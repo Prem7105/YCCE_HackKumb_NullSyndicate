@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="design-visuals.css">
 <link rel="stylesheet" href="design-learning.css">
 <link rel="stylesheet" href="design-session.css">
+<link rel="stylesheet" href="design-classroom.css">
 </head>
 <body>
 <a class="skip-link" href="#lesson">Skip to lesson</a>
@@ -22,6 +23,22 @@
   </div>
 </header>
 <main class="workspace">
+  <section class="classroom-panel" id="classroom" aria-label="Classroom controls" data-state="idle" hidden>
+    <div class="classroom-header"><strong>Classroom</strong><span class="classroom-feedback" id="classroomFeedback" role="status" aria-live="polite"></span></div>
+    <div class="classroom-section" id="classroomContext" hidden>
+      <strong>Problems</strong><div class="classroom-topic-list" id="classroomTopics" aria-busy="false"></div>
+      <p class="classroom-empty" id="classroomEmpty">No problems yet</p>
+      <div class="classroom-language"><span class="classroom-language-mode" id="classroomLanguageMode">Automatic</span><span class="classroom-language-value" id="classroomLanguageValue">Reply language unconfirmed</span></div>
+      <div class="classroom-sources" id="classroomSources" aria-label="Reviewed sources"></div>
+    </div>
+    <div class="classroom-section classroom-hold" id="classroomHold" hidden>
+      <button class="classroom-hold-button" id="classroomPress" type="button" aria-describedby="classroomHoldHelp" disabled>Hold to speak</button>
+      <button class="classroom-hold-toggle" id="classroomToggle" type="button" aria-pressed="false" aria-describedby="classroomHoldHelp" disabled>Use hold mode</button>
+      <button class="classroom-hold-toggle" id="classroomSpeakToggle" type="button" aria-pressed="false" aria-describedby="classroomHoldHelp" disabled>Start speaking</button>
+      <span class="classroom-hold-status" id="classroomHoldStatus" role="status" aria-live="polite">Unavailable</span>
+      <small class="classroom-hold-help" id="classroomHoldHelp">Nearby voices may still be captured while speaking is enabled.</small>
+    </div>
+  </section>
     <section class="learning-panel" id="practice" aria-label="Learning mode"><div class="row">
       <label>Mode <select id="mode" disabled><option value="tutor">Tutor</option><option value="viva">Viva</option><option value="teach-back">Teach-back</option><option value="revision">Revision</option></select></label>
       <button id="hint" disabled>Ask for a hint</button></div>
@@ -51,7 +68,7 @@
       <small id="notice">Starting sends speech and questions to Sarvam. Use a headset.</small>
     </div>
     <canvas id="levels" height="56" width="500" aria-label="Audio level history"></canvas>
-    <label>Reply <select id="lang"><option value="auto">Auto</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option></select></label>
+    <label>Reply <select id="lang"><option value="auto">Auto</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option><option value="en-IN">English</option></select></label>
     <button id="go" class="primary">Start live session</button>
     <button id="mute" title="Alt + M" aria-pressed="false" hidden>Mute mic</button>
     <button id="stop" title="Alt + E" hidden>End session</button>
@@ -99,5 +116,6 @@
 <script src="hud.js"></script>
 <script src="visuals.js"></script>
 <script src="notes.js"></script>
+<script src="classroom-ui/classroom.js"></script>
 <script src="main.js"></script>
 </body></html>

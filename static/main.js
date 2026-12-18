@@ -63,6 +63,7 @@ function closeSession(s,message='Ended',recovering=false) {
   reconnectTimer = null
   if (!recovering) { recovery = null; attempts = 0 }
   if (!s || current !== s) return
+  Classroom.close(s)
   current = null
   interrupt(s)
   Notes.metadata(el('topic').textContent,elapsed(s))
@@ -77,6 +78,7 @@ function closeSession(s,message='Ended',recovering=false) {
   s.windows.clear()
   s.stream?.getTracks().forEach(t => t.stop())
   s.node?.disconnect()
+  s.inputGate?.disconnect()
   s.outputGate?.disconnect()
   s.analyser?.disconnect()
   if (s.ws) { s.ws.onclose = s.ws.onmessage = s.ws.onerror = null; s.ws.close() }
@@ -141,6 +143,7 @@ function ready(s,d) {
   if (track && track.readyState !== 'live') return closeSession(s,'Microphone disconnected')
   if (s.ctx.state !== 'running') return closeSession(s,'Audio suspended. Start again.')
   s.ready = true
+  Classroom.begin(s,d.features?.context_v1)
   Notes.session(s.id)
   s.stableTimer = setTimeout(() => { if (current === s && s.ready) { attempts = 0; recovery = null } },10000)
   s.start = performance.now()
@@ -157,7 +160,14 @@ function ready(s,d) {
   el('threshold').oninput()
   if (s.strict) s.statsClock = setInterval(() => s.node.port.postMessage({kind:'playback.stats',session:s.id}),1000)
   el('lang').onchange()
-  s.source.connect(s.node)
+  if (!s.replay && !s.ctx.createGain) return closeSession(s,'Microphone input control unavailable')
+  if (!s.replay) {
+    s.inputGate = s.ctx.createGain()
+    s.inputGate.gain.value = Classroom.preferred() ? 0 : 1
+    s.source.connect(s.inputGate)
+    s.inputGate.connect(s.node)
+  } else s.source.connect(s.node)
+  if (s.strict) Classroom.query(s)
   const gate = s.ctx.createGain?.()
   if (gate?.gain) {
     s.outputGate = gate
@@ -190,6 +200,7 @@ function ready(s,d) {
   show('vad','Listening')
   el('mute').hidden = s.replay
   if (s.reconnecting && recovery?.muted && track) { track.enabled = false; show('mute','Unmute mic'); show('status','Muted'); el('status').className = '' }
+  if (track?.enabled === false) Classroom.mute(s)
   el('mute').setAttribute('aria-pressed',String(track?.enabled === false))
   el('play').disabled = !s.replay
   el('apply').disabled = false
@@ -275,6 +286,7 @@ function receive(s,d) {
       // A barge-in notification acknowledges the old turn already cut by the worklet.
       break
     case 'error':
+      if (Classroom.error(s,d)) { send(s,'snapshot'); break }
       show('activity',d.text || 'Provider error')
       if (s.hintPending && /hint/.test(d.code || '')) {
         clearHint(s,d.text || 'Hint failed'); send(s,'snapshot')
@@ -321,8 +333,13 @@ function receive(s,d) {
     case 'clause': clauseText(s,d); break
     case 'correction': Visuals.clear(); break
     case 'snapshot':
-      if (d.confirmed === true && d.corrected) Visuals.clear()
       if (d.state && typeof d.state === 'object') {
+        if (d.state.session != null && d.state.session !== s.id ||
+            d.state.turn != null && d.state.turn !== s.turn ||
+            Number.isSafeInteger(d.state.revision) && d.state.revision <= (s.snapshotRevision ?? -1)) break
+        if (Number.isSafeInteger(d.state.revision)) s.snapshotRevision = d.state.revision
+        if (d.confirmed === true && d.corrected) Visuals.clear()
+        if (s.contextEnabled && d.state.context) Classroom.snapshot(s,d)
         Notes.confirmed(d.state)
         if (typeof d.state.topic === 'string' && d.state.topic.trim()) show('topic',d.state.topic.slice(0,160))
         updateLearning(s,d.state)
@@ -333,7 +350,10 @@ function receive(s,d) {
             s.reported.add(row.clause)
           }
         }
-      } else Notes.update(d)
+      } else {
+        if (d.confirmed === true && d.corrected) Visuals.clear()
+        Notes.update(d)
+      }
       if (!s.hints) el('hint').disabled = true
       break
     case 'card':
@@ -494,6 +514,7 @@ function vadWindow(s,d) {
 }
 function worklet(s,d) {
   if (!s.ready || (d.session != null && d.session !== s.id)) return
+  if (d.kind === 'classroom.state') { Classroom.state(s,d); return }
   if (d.kind === 'level') { s.inputRms = d.rms; if (!s.analyser) HUD.level(d.outputRms || d.rms); return }
   if (d.kind === 'playback.stats') {
     const effective = d.effectiveMode || d.mode
@@ -522,6 +543,9 @@ function worklet(s,d) {
     if (s.outputGate) s.outputGate.gain.value = 1
     send(s,'speech_start',{turn:d.turn,frame:d.frame,offset:d.offset})
     s.busy = true
+    s.speechActive = true
+    Classroom.clause(s)
+    Classroom.busy(s)
     clearHint(s,'')
     el('hint').disabled = true
     interrupt(s)
@@ -557,11 +581,13 @@ function worklet(s,d) {
   }
   if (s.cancelledTurn === d.turn && ['first','playback.start','playback.complete'].includes(d.kind)) return HUD.record('packet.drop',d)
   if (d.kind === 'speech_end') {
+    s.speechActive = false
     const timing = Number.isSafeInteger(d.decisionFrame) ? {...d,frame:d.decisionFrame,offset:0} : d
     send(s,'speech_end',{turn:s.turn,frame:d.frame,offset:d.offset,decisionFrame:d.decisionFrame})
     s.end = performance.now()
     HUD.speechEnd(s.ctx,timing)
     HUD.record('vad.speech_end',timing)
+    Classroom.busy(s)
     show('vad','Listening')
     show('activity','Thinking…')
   } else if (d.kind === 'first' || d.kind === 'playback.start') {
@@ -576,6 +602,7 @@ function worklet(s,d) {
       return
     }
     if (s.clauses.has(d.clause)) return HUD.record('packet.drop',d)
+    Classroom.clause(s)
     s.busy = true
     el('hint').disabled = true
     forward(s,d,audible)
@@ -599,12 +626,14 @@ function worklet(s,d) {
       s.busy = false
       show('activity','Listening')
     }
+    Classroom.busy(s)
     if (s.strict) send(s,'snapshot')
   } else if (d.kind === 'playback.cut') {
     if (s.lastCut === d.turn || (s.playing && s.playing.clause !== d.clause)) return HUD.record('packet.drop',d)
     forward(s,d)
     HUD.cutoff(d)
     interrupt(s)
+    Classroom.busy(s)
     if (s.cancelledTurn !== s.turn) show('activity','Interrupted')
   } else if (d.kind === 'metrics') receive(s,d)
 }
@@ -712,7 +741,9 @@ window.addEventListener('pagehide',endSession)
 el('mute').onclick = () => {
   const track = current?.stream?.getAudioTracks()[0]
   if (!track) return
+  if (track.enabled) Classroom.mute(current)
   track.enabled = !track.enabled
+  if (track.enabled) Classroom.unmute(current)
   el('mute').setAttribute('aria-pressed',String(!track.enabled))
   show('mute',track.enabled ? 'Mute mic' : 'Unmute mic')
   show('status',track.enabled ? 'Live' : 'Muted')
@@ -720,6 +751,7 @@ el('mute').onclick = () => {
 }
 el('lang').onchange = () => {
   const value = el('lang').value
+  if (current) Classroom.language(current)
   show('language',value === 'auto' ? 'Auto' : value)
   if (current?.ready) {
     send(current,'language',{value})
@@ -742,6 +774,7 @@ el('visual').onchange = () => {
     HUD.record('visuals',{mode:el('visual').checked ? 'enabled' : 'disabled'})
   }
 }
+Classroom.connect((s,fields)=>send(s,'context.select',fields),(s,message)=>closeSession(s,message))
 function clearHint(s,message='') {
   clearTimeout(s.hintTimer)
   s.hintPending = null
@@ -814,7 +847,7 @@ for (const id of ['settings','topicButton','details']) el(id).onclick = () => {
   el(id === 'details' ? 'summary' : 'subject').scrollIntoView({block:'nearest'})
 }
 document.addEventListener('keydown',e => {
-  if (!e.altKey || e.repeat) return
+  if (!e.altKey || e.repeat || e.target?.closest?.('input, textarea, select, [contenteditable]')) return
   const id = {KeyM:'mute',KeyE:'stop',KeyS:'go'}[e.code]
   if (id && !el(id).hidden) { e.preventDefault(); el(id).click() }
 })
