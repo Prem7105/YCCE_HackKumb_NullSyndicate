@@ -2,9 +2,10 @@
 class Duplex extends AudioWorkletProcessor{
  constructor(){
   super();this.q=[];this.pre=[];this.turn=0;this.high=this.low=0;this.threshold=.025
+  this.talking=false;this.started=false;this.pos=0
   this.port.onmessage=({data:d})=>{
    if(d.threshold)this.threshold=d.threshold
-   if(d.audio && d.turn===this.turn&&!this.talking)this.q.push(d.audio)
+   if(d.audio?.length && this.turn>0 && d.turn===this.turn && !this.talking)this.q.push(d.audio)
   }
  }
  emit(kind,extra={}){this.port.postMessage({kind,turn:this.turn,frame:currentFrame,...extra})}
@@ -19,11 +20,13 @@ class Duplex extends AudioWorkletProcessor{
    this.pre.push(pcm);if(this.pre.length>25)this.pre.shift()
    this.high=rms>this.threshold?this.high+1:0
    if(this.high>=5){
-    const cut=!!this.q.length
-    this.turn++;this.talking=true;this.low=0;this.q=[];this.pos=0;this.started=false
+    // Without a reply-end marker, a drained queue can still receive more PCM.
+    const cut=this.turn>0
+    this.turn++;this.talking=true;this.low=0;this.q.length=0;this.pos=0;this.started=false
     this.emit('speech_start',{cut})
     for(const a of this.pre)this.emit('mic',{a})
-    this.pre=[]
+    this.pre.length=0
+    return true // The worklet output is zero-initialized for this render block.
    }
   }else{
    this.emit('mic',{a:pcm})
