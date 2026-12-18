@@ -1,10 +1,84 @@
-// One worklet owns both VAD and the playback queue.
+// Decisions use microphone samples. Only Duplex changes the speech lifecycle.
+class EnergyDetector {
+ constructor() {
+  this.mode = 'adaptive'
+  this.threshold = .025
+  this.onsetMs = 40
+  this.silenceMs = 240
+  this.reset()
+ }
+
+ reset() {
+  this.noiseFloor = .008
+  this.rms = 0
+  this.clearEvidence()
+ }
+
+ clearEvidence() {
+  this.candidateFrame = null
+  this.high = this.low = this.idle = 0
+ }
+
+ configure({mode = this.mode, threshold = this.threshold,
+            onsetMs = this.onsetMs, silenceMs = this.silenceMs}) {
+  if (!['fixed','adaptive'].includes(mode) || !Number.isFinite(threshold) ||
+      threshold <= 0 || threshold > 1 || !Number.isFinite(onsetMs) ||
+      onsetMs < 32 || onsetMs > 96 || !Number.isFinite(silenceMs) ||
+      silenceMs < 180 || silenceMs > 320) return
+  if (this.mode === mode && this.threshold === threshold &&
+      this.onsetMs === onsetMs && this.silenceMs === silenceMs) return
+  Object.assign(this, {mode, threshold, onsetMs, silenceMs})
+  this.clearEvidence()
+ }
+
+ get onsetThreshold() {
+  if (this.mode === 'fixed') return this.threshold
+  const gain = Math.max(.5, Math.min(2, this.noiseFloor / .008))
+  return Math.min(1, this.threshold * gain)
+ }
+
+ decide(rms, count, talking, playback) {
+  this.rms = rms
+  const onset = this.onsetThreshold, release = onset * .7
+  if (talking) {
+   this.low = rms < release ? this.low + count : 0
+   return this.low >= Math.ceil(sampleRate * this.silenceMs / 1000) ? 'end' : null
+  }
+  if (rms > onset) {
+   if (!this.high) this.candidateFrame = currentFrame
+   this.high += count
+   this.idle = 0
+   return this.high >= Math.ceil(sampleRate * this.onsetMs / 1000) ? 'start' : null
+  }
+  this.high = 0
+  this.candidateFrame = null
+  if (playback || rms >= release) this.idle = 0
+  else {
+   this.idle = Math.min(sampleRate, this.idle + count)
+   if (this.mode === 'adaptive' && this.idle >= sampleRate * .12) {
+    const weight = -Math.expm1(-count / sampleRate) // one-second time constant
+    this.noiseFloor += weight * (Math.min(rms, .048) - this.noiseFloor)
+   }
+  }
+  return null
+ }
+}
+
+function writePCM(input, dest, offset) {
+ for (let i = 0; i < input.length; i++) {
+  const value = input[i]
+  dest[offset++] = Math.max(-32768, Math.min(32767, Math.round(value * (value < 0 ? 32768 : 32767))))
+  if (offset === dest.length) offset = 0
+ }
+ return offset
+}
+
 class Duplex extends AudioWorkletProcessor {
  constructor() {
   super()
   this.session = null
-  this.threshold = .025
-  this.pre = new Array(25)
+  this.detector = new EnergyDetector()
+  this.pre = new Int16Array(Math.max(1, Math.round(sampleRate * .2)))
   this.resetSession()
   this.port.onmessage = ({data}) => this.receive(data)
  }
@@ -12,8 +86,10 @@ class Duplex extends AudioWorkletProcessor {
  resetSession() {
   this.turn = 0
   this.talking = false
-  this.high = this.low = 0
-  this.pre.fill(null)
+  this.detector.reset()
+  this.lastOnset = null
+  this.inputEnd = null
+  this.levelSamples = 0
   this.preCount = this.preWrite = 0
   this.rejectedPackets = 0
   this.resetPlayback()
@@ -53,9 +129,15 @@ class Duplex extends AudioWorkletProcessor {
    }
    this.enqueue(d)
   } else if (d.kind === 'playback.stats') {
-   this.emit('playback.stats', this.stats())
-  } else if (!d.kind && Number.isFinite(d.threshold) && d.threshold > 0) {
-   this.threshold = d.threshold
+   const v = this.detector
+   this.emit('playback.stats', {...this.stats(), mode:v.mode, rms:v.rms, noiseFloor:v.noiseFloor,
+             onsetThreshold:v.onsetThreshold, releaseThreshold:v.onsetThreshold * .7,
+             onsetMs:v.onsetMs, silenceMs:v.silenceMs, preRollSamples:this.preCount,
+             candidateOnsetFrame:v.candidateFrame, lastOnset:this.lastOnset})
+  } else if (d.kind === 'vad.config') {
+   this.detector.configure(d)
+  } else if (!d.kind && d.threshold !== undefined) {
+   this.detector.configure({threshold:d.threshold})
   }
  }
 
@@ -129,34 +211,49 @@ class Duplex extends AudioWorkletProcessor {
                          offset:0, ...extra})
  }
 
- capture(x) {
+ capture(x, outputLength) {
+  if (this.inputEnd !== null && this.inputEnd !== currentFrame) {
+   this.detector.clearEvidence()
+   this.preCount = 0
+  }
+  this.inputEnd = currentFrame + x.length
   let sum = 0
-  const pcm = new Int16Array(x.length)
-  for (let i = 0; i < x.length; i++) {
-   sum += x[i] * x[i]
-   pcm[i] = Math.round(Math.max(-1, Math.min(1, x[i])) * 32767)
-  }
+  for (let i = 0; i < x.length; i++) sum += x[i] * x[i]
   const rms = Math.sqrt(sum / x.length)
-  if (currentFrame % 2048 === 0) this.emit('level', {rms})
-  if (this.talking) {
-   this.emit('mic', {a:pcm})
-   this.low = rms < this.threshold * .7 ? this.low + 1 : 0
-   if (this.low >= 30) {
-    this.emit('speech_end')
-    this.talking = false
-    this.high = 0
-   }
-   return false
+  this.levelSamples += x.length
+  const levelPeriod = Math.max(1, Math.round(sampleRate * .128))
+  if (this.levelSamples >= levelPeriod) {
+   this.levelSamples %= levelPeriod
+   this.emit('level', {rms})
   }
-
-  this.pre[this.preWrite] = pcm
-  this.preWrite = (this.preWrite + 1) % this.pre.length
-  this.preCount = Math.min(this.preCount + 1, this.pre.length)
-  this.high = rms > this.threshold ? this.high + 1 : 0
-  return this.high >= 5
+  const playback = this.queueSamples > 0 || (this.lastNonSilentSample !== null &&
+                   currentFrame - this.lastNonSilentSample < sampleRate * .15)
+  const decision = this.detector.decide(rms, x.length, this.talking, playback)
+  if (this.talking) {
+   const pcm = new Int16Array(x.length)
+   writePCM(x, pcm, 0)
+   this.emit('mic', {a:pcm})
+  } else if (decision !== 'start') {
+   this.preWrite = writePCM(x, this.pre, this.preWrite)
+   this.preCount = Math.min(this.preCount + x.length, this.pre.length)
+  }
+  return this.applyDecision(decision, this.detector.candidateFrame, x, outputLength)
  }
 
- startSpeech(outputLength) {
+ applyDecision(decision, candidateFrame, input, outputLength) {
+  if (decision === 'start' && !this.talking) {
+   this.startSpeech(outputLength, candidateFrame, input)
+   return true
+  }
+  if (decision === 'end' && this.talking) {
+   this.emit('speech_end', {decisionFrame:this.inputEnd})
+   this.talking = false
+   this.detector.clearEvidence()
+  }
+  return false
+ }
+
+ startSpeech(outputLength, candidateOnsetFrame, input) {
   const cut = this.turn > 0
   const interrupted = cut ? {turn:this.turn, ...this.stats(),
                              firstSilentSample:outputLength ? currentFrame : null} : null
@@ -165,14 +262,24 @@ class Duplex extends AudioWorkletProcessor {
   if (audible) this.emit('playback.cut', {clause:audible.id})
   this.turn++
   this.talking = true
-  this.low = 0
-  this.emit('speech_start', {cut, interrupted})
-  const oldest = this.preWrite + this.pre.length - this.preCount
-  for (let i = 0; i < this.preCount; i++) {
-   const slot = (oldest + i) % this.pre.length
-   this.emit('mic', {a:this.pre[slot]})
-   this.pre[slot] = null
-  }
+  // Keep the candidate's first syllable even if a large triggering block spans
+  // the history window. Samples beyond that window belong to live speech.
+  const preceding = Math.min(this.preCount, Math.max(this.pre.length - input.length,
+                                                      currentFrame - candidateOnsetFrame))
+  const total = preceding + input.length
+  this.lastOnset = {candidateOnsetFrame, acceptedOnsetFrame:this.inputEnd,
+                    detectionDelaySamples:this.inputEnd - candidateOnsetFrame,
+                    preRollSamples:Math.min(this.pre.length, total)}
+  this.detector.clearEvidence()
+  this.emit('speech_start', {cut, interrupted, ...this.lastOnset})
+  const oldest = this.preWrite + this.pre.length - preceding
+  const start = oldest % this.pre.length
+  const first = Math.min(preceding, this.pre.length - start)
+  const history = new Int16Array(total)
+  history.set(this.pre.subarray(start, start + first))
+  history.set(this.pre.subarray(0, preceding - first), first)
+  writePCM(input, history, preceding)
+  this.emit('mic', {a:history})
   this.preCount = 0
  }
 
@@ -228,10 +335,7 @@ class Duplex extends AudioWorkletProcessor {
 
  process(inputs, outputs) {
   const x = inputs[0]?.[0], y = outputs[0]?.[0]
-  if (x?.length && this.capture(x)) {
-   this.startSpeech(y?.length)
-   return true // Web Audio zeroes the output before each process callback.
-  }
+  if (x?.length && this.capture(x, y?.length)) return true
   if (y) this.render(y)
   return true
  }

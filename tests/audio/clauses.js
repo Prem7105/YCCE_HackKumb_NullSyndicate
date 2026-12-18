@@ -26,13 +26,13 @@ function block(values, input = 0) {
  currentFrame += output.length
 }
 function onset(previous = 0) {
- for (let i = 0; i < 4; i++) block([previous], .1)
+ for (let n = 0; n < sampleRate * .04 - 128; n += 128) block(Array(128).fill(previous), .1)
  const frame = currentFrame
- block([0, 0, 0], .1)
+ block(Array(128).fill(0), .1)
  turn++
  return frame
 }
-function endSpeech() { for (let i = 0; i < 30; i++) block([0]) }
+function endSpeech() { for (let n = 0; n < sampleRate * .24; n += 128) block(Array(128).fill(0)) }
 function receipts() {
  return events.filter(e => ['first','playback.start','playback.complete','playback.cut'].includes(e.kind))
               .map(e => [e.kind,e.session,e.turn,e.clause,e.frame,e.offset])
@@ -88,7 +88,7 @@ assert.deepEqual(receipts(), [
 clear()
 
 // Interrupt a partially drained clause with another marked clause behind it.
-pcm(6, Array(12).fill(700), true)
+pcm(6, Array(sampleRate * .08).fill(700), true)
 pcm(7, [800], true)
 const started = currentFrame
 const firstCut = onset(700)

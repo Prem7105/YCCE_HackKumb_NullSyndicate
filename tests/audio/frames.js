@@ -23,9 +23,14 @@ function block(input, expected) {
  global.currentFrame += output.length
 }
 function silent(input = 0, length = 8) { block(input, Array(length).fill(0)) }
+const quantum = 192
+const confirmation = sampleRate * .04
+function release() {
+ for (let n = 0; n < sampleRate * .24; n += quantum) silent(0, quantum)
+}
 function speak() {
- for (let i = 0; i < 5; i++) silent(.1)
- for (let i = 0; i < 30; i++) silent()
+ for (let n = 0; n < confirmation; n += quantum) silent(.1, quantum)
+ release()
 }
 function packet(session, samples, end = false, clause = 7) {
  send({kind:'pcm', session, turn:1, clause, audio:Int16Array.from(samples), end})
@@ -82,29 +87,31 @@ assert.equal(stats('B').renderedSamples, 0)
 const resetFrame = currentFrame
 speak()
 const onset = events.find(e => e.session === 'B' && e.kind === 'speech_start')
-assert.deepEqual([onset.turn, onset.frame, onset.offset], [1, resetFrame+32, 0])
-assert.equal(events.filter(e => e.kind === 'mic' && e.frame === onset.frame).length, 5)
+assert.deepEqual([onset.turn, onset.frame, onset.offset], [1, resetFrame+confirmation-quantum, 0])
+assert.equal(events.filter(e => e.kind === 'mic' && e.frame === onset.frame)
+                   .reduce((count,e) => count + e.a.length, 0), confirmation)
 packet('A', [400])
 send({turn:1, audio:Int16Array.of(800)})
-packet('B', Array(16).fill(-700))
+const beforeCut = confirmation - quantum
+packet('B', Array(2 * beforeCut).fill(-700))
 init('B', 'A')
-for (let i = 0; i < 4; i++) block(.1, [-700, -700])
+for (let n = 0; n < beforeCut; n += quantum) block(.1, Array(quantum).fill(-700))
 snapshot = stats('B')
 assert.equal(snapshot.rejectedPackets, 2)
-assert.equal(snapshot.queueSamples, 8)
+assert.equal(snapshot.queueSamples, beforeCut)
 const cutFrame = currentFrame
-silent(.1, 13)
+silent(.1, quantum)
 const cut = events.find(e => e.session === 'B' && e.kind === 'speech_start' && e.cut)
 assert.deepEqual([cut.frame, cut.offset, cut.turn], [cutFrame, 0, 2])
 assert.deepEqual([cut.interrupted.turn, cut.interrupted.renderedSamples,
                   cut.interrupted.lastNonSilentSample, cut.interrupted.firstSilentSample,
-                  cut.interrupted.queueSamples], [1, 8, cutFrame-1, cutFrame, 8])
+                  cut.interrupted.queueSamples], [1, beforeCut, cutFrame-1, cutFrame, beforeCut])
 assert.equal(stats('B').queueSamples, 0)
 assert.deepEqual(events.filter(e => e.kind === 'first').map(e => [e.session, e.turn]),
                  [[null, 1], ['A', 1], ['B', 1]])
 
 // Queue capacity uses the real sample rate and reports refused samples.
-for (let i = 0; i < 30; i++) silent()
+release()
 const capacity = 60 * sampleRate
 send({session:'B', turn:2, audio:new Int16Array(capacity)})
 send({session:'B', turn:2, audio:Int16Array.of(600)})
