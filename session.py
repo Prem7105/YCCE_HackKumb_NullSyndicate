@@ -237,7 +237,10 @@ class Session:
                 "text": clause.text, "formula": clause.formula, "topic": clause.topic,
                 "calculation": {
                     **{key: clause.calculation[key] for key in ("value", "unit", "steps")},
-                    "inputs": clause.calculation.get("request", {}).get("variables", {}),
+                    "inputs": {
+                        name: {"value": spec["value"], "unit": spec.get("unit", "")}
+                        for name, spec in clause.calculation.get("request", {}).get("variables", {}).items()
+                    },
                 } if clause.calculation else None,
             })
         if clause.scene is not None:

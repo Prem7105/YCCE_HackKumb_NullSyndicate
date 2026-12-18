@@ -175,7 +175,11 @@ def configured_chat(fallback=False):
     endpoint = None
     if name == "ollama":
         endpoint = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
-        address = urlparse(endpoint)
+        try:
+            address = urlparse(endpoint)
+            _ = address.port
+        except ValueError as exc:
+            raise ProviderFailure("invalid_ollama_url", fatal=True) from exc
         if address.scheme != "http" or address.hostname not in {"127.0.0.1", "localhost", "::1"} or address.path or address.username or address.query or address.fragment:
             raise ProviderFailure("invalid_ollama_url", fatal=True)
     return name, model, key, endpoint
@@ -242,17 +246,18 @@ class StreamingChat:
         finally:
             self.response = None
 
+    def remember_usage(self, **counts):
+        self.usage.update({key: value for key, value in counts.items() if type(value) is int and value >= 0})
+
     def read_delta(self, data):
         if data.get("error"):
             raise ProviderFailure("chat_provider_error")
         if self.name == "gemini":
             usage = data.get("usageMetadata")
             if usage:
-                self.usage.update({
-                    "input_tokens": usage.get("promptTokenCount"),
-                    "output_tokens": usage.get("candidatesTokenCount"),
-                    "total_tokens": usage.get("totalTokenCount"),
-                })
+                self.remember_usage(input_tokens=usage.get("promptTokenCount"),
+                                    output_tokens=usage.get("candidatesTokenCount"),
+                                    total_tokens=usage.get("totalTokenCount"))
             candidates = data.get("candidates") or []
             if not candidates:
                 return ""
@@ -262,16 +267,14 @@ class StreamingChat:
             )
         if self.name == "ollama":
             if data.get("done"):
-                self.usage.update({"input_tokens": data.get("prompt_eval_count"),
-                                   "output_tokens": data.get("eval_count")})
+                self.remember_usage(input_tokens=data.get("prompt_eval_count"),
+                                    output_tokens=data.get("eval_count"))
             return (data.get("message") or {}).get("content") or ""
         usage = data.get("usage") or (data.get("x_groq") or {}).get("usage")
         if usage:
-            self.usage.update({
-                "input_tokens": usage.get("prompt_tokens"),
-                "output_tokens": usage.get("completion_tokens"),
-                "total_tokens": usage.get("total_tokens"),
-            })
+            self.remember_usage(input_tokens=usage.get("prompt_tokens"),
+                                output_tokens=usage.get("completion_tokens"),
+                                total_tokens=usage.get("total_tokens"))
         choices = data.get("choices") or []
         if not choices:
             return ""
@@ -712,6 +715,8 @@ class VoiceConnection:
             self.state.register(self.deliver_hint(turn, self.state.language, active))
 
     async def deliver_hint(self, turn, lang, active):
+        if self.state.viva is not active or not self.state.current(turn):
+            return
         try:
             async with asyncio.timeout(15):
                 await self.speak_local(turn, lang, active["hint"], viva_hint_id=active["id"])
@@ -774,7 +779,8 @@ class VoiceConnection:
                 async with asyncio.timeout(15):
                     entry_epoch, turn, command, value = await inputs.get()
             except TimeoutError:
-                await provider.ping()
+                async with asyncio.timeout(2):
+                    await provider.ping()
                 continue
             if epoch != self.epoch:
                 raise ReplacedStream
@@ -879,7 +885,8 @@ class VoiceConnection:
         replacement = asyncio.create_task(self.replace.wait())
         jobs = [connection, replacement]
         try:
-            await asyncio.wait(jobs, return_when=asyncio.FIRST_COMPLETED)
+            async with asyncio.timeout(5):
+                await asyncio.wait(jobs, return_when=asyncio.FIRST_COMPLETED)
             if epoch != self.epoch:
                 raise ReplacedStream
             connection.result()
@@ -975,14 +982,23 @@ class VoiceConnection:
     async def speech_worker(self, queue, lang, pace):
         speech = speech_factory(self.headers)
         try:
-            await speech.connect(lang, pace)
+            async with asyncio.timeout(5):
+                await speech.connect(lang, pace)
             while (clause := await queue.get()) is not None:
                 await self.speak_clause(speech, clause)
         except asyncio.CancelledError:
-            await speech.cancel()
+            try:
+                async with asyncio.timeout(1):
+                    await speech.cancel()
+            except (TimeoutError, OSError, WebSocketException):
+                pass
             raise
         finally:
-            await speech.close()
+            try:
+                async with asyncio.timeout(1):
+                    await speech.close()
+            except (TimeoutError, OSError, WebSocketException):
+                pass
 
     async def stream_tutor(self, turn, lang, config):
         state = self.state
