@@ -13,6 +13,7 @@
   "capture_sample_rate": null,
   "vad_event_capture_sample": null,
   "physical_input_onset_sample": null,
+  "physical_input_end_sample": null,
   "first_audible_sample": null,
   "first_continuously_silent_sample": null,
   "silence_duration_ms": null,

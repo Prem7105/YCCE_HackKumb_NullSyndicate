@@ -219,3 +219,67 @@ independent judge certification. Publish only anonymized summaries in
 EVAL_REPORT.md after review. All raw data under evaluation/private/ stays
 out of Git. No credentials, personal speech recordings or raw private
 transcripts in commits.
+
+## Windows verification of Prem's integration branch
+
+Tested the clean detached commit `764db13798e5127f005add4393bb651635ae55aa`
+from `integration/ed02-tw-word`. It contains these fetched branch tips:
+
+| Ref | SHA |
+|---|---|
+| main | `74515fbd60e32651e174ced5537e69fb3ba907d1` |
+| feature/core | `4344ecce49b5fd37ef9c006ef4fbb6323dfc3c49` |
+| feature/duplex | `13b568e30556be74a616f682f7d8fab36d030920` |
+| feature/indic | `b5ed078815baf86d59cdccc00965badc3c222833` |
+| feature/console | `7f7daf24a290826cc37b798b0ee2dac0c512e953` |
+| feature/evidence at candidate build | `60e9507254fc06beb0bc7a7bbb2ba2206a046a0f` |
+
+On Windows, Python 3.11.9 with the candidate dependencies ran all 85 evaluation,
+79 core and 70 speech tests with zero failures or skips. `node test_audio.js`
+and all eight audio scripts passed, including the local WASM/model smoke test.
+`node --check` passed for `static/{main,hud,notes,visuals,audio,vad-worker}.js`.
+These were offline checks. The earlier Pint and model-asset limitations applied
+to the separate source overlay, where the Windows checks also subsequently
+passed (84 evaluation, 65 core, 68 speech tests and the audio suites).
+
+The original `7e6e23a` evidence suite reproduced the reported assertion on one
+of 15 unforced full-suite runs on Windows. An instrumented run reproduced it
+with `language`, `terms`, and `speech_start` sent and `speech_end` still absent.
+A separate 45 ms delay injected into PCM pacing under the original 20 ms budget
+reproduced that upload timeout. The phase-aware fixture at `60e9507`
+removes that race by waiting for the synthetic final before expiring the
+response deadline. The live deadlines are unchanged. This follow-up applies
+the same synchronization to the unscoped-ack test and rejects Boolean and
+floating-point revisions. Diagnostic rows preserve the received revision.
+The follow-up evidence suite passed 85/85, and 200 replay checks passed in
+50 shuffled repetitions of upload timeout, response timeout, unscoped ack
+and successful replay.
+
+**Member 4** can reproduce a remaining UI evidence gap on this candidate.
+After sending `terms` with revision 4 and `["flux"]`, feed the console a mock
+`{"kind":"ack","event":"terms","session":"<current session>"}`. Running the
+candidate's actual `ack` handler in a Node fixture returned
+`{"termsConfirmed":true,"label":"Confirmed · flux"}`. Require an explicit
+matching integer revision and an explicit confirmed terms array before showing
+Confirmed. Respond to an explicit empty array as a confirmed clear. The HUD
+still exports aggregate metrics, so privately copy the wire `ack`, raw final
+and snapshot fields for evidence. Core's public failure code remains useful,
+but failures without a revision should stay uncorrelated unless the private
+capture can associate them to the actual pending request.
+
+For acoustic capture, use an independent synchronized recorder or interface,
+a reference mic for the learner and a mic at the listening position. Before
+trials, capture a shared timing pulse, measure channel offsets and set the
+threshold from the measured noise floor. Record physical speech end and
+first audible output on the same sample clock for TTFA. Record physical
+speech onset and sustained old-output silence for cutoff, with accepted VAD
+timestamps stored separately. Keep at least 50 ms of verified continuous
+silence and enough post-cut capture to detect late bleed. A wired loopback
+requires a measured acoustic offset before it can support an audible claim.
+For physical display timing, use a time-aligned camera or photodiode. The
+browser animation-frame and audio output-clock fields remain diagnostic.
+
+No `SARVAM_API_KEY`, optional `GEMINI_API_KEY`, consented dataset or calibrated
+capture setup was available in this workspace. The internal microphone and
+speaker are detected. Live sample count is zero, and all acoustic, provider
+and quality measurements remain pending for this commit.

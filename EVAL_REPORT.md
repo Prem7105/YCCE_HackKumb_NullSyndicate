@@ -1,6 +1,6 @@
 # ED-02 | Sub-second vernacular voice STEM engine
 
-**Null Syndicate · Aaroh · 18 Dec 2026 · Pre-integration evidence status**
+**Null Syndicate · Aaroh · 18 Dec 2026 · Candidate offline verification**
 Member 05: Mayank Asutkar. Remaining member names, final tag (planned
 ed02-final) and resolved candidate SHA pending Prem's release.
 Repository: https://github.com/Prem7105/YCCE_HackKumb_NullSyndicate
@@ -25,28 +25,26 @@ may be nondeterministic.
 | Network recovery / offline capability | Tested modes only | Pending |
 
 ## Offline verification — synthetic fixtures only
-85/85 Python evidence tests passed on the evidence snapshot and the
-read-only source overlay; starter Node worklet regression passed. Actual
-Core Session export smoke passed with synthetic counts. The initial 79-test
-suite passed 30 times; a controlled 40 ms pacing delay reproduced the
-reported timeout/null-transcript symptom. The new phase-aware test isolates
-the post-final deadline and checks early-timeout cleanup. See
-evaluation/candidate_handoff.md for exact source SHAs and compatibility
-limitations; full Core/Speech app import tests are blocked here by missing Pint.
-Strict thresholds, missing evidence, duplicate IDs, noisy audio math, paired
-byte identity, vocabulary ack, retry accounting and stale visual events were
-checked. None proves live speech accuracy, physical playback, real API cost
-or stage latency. The replay harness reports network PCM arrival, never
-audible TTFA or synthetic playback receipts.
+On Windows, the integration checkout at
+`764db13798e5127f005add4393bb651635ae55aa` passed 85 evidence, 79 core and
+70 speech tests with zero failures or skips. The Node worklet regression and
+all eight audio scripts passed. Core Session export reconciliation passed
+with synthetic counts. The original timeout failure recurred once in 15
+full-suite runs. An instrumented repeat stopped before `speech_end`, so the
+mock server had no opportunity to send its final. The phase-aware fixture
+now waits for the transcript before expiring the response deadline.
+The updated evidence tests passed 85/85, including 9 importer tests, and
+200/200 replay checks across 50 shuffled repetitions. The replay CLI reports
+network PCM arrival. Audible TTFA requires calibrated output capture.
 
 ## Blockers and release limitations
-No integrated candidate, real recordings, paired provider traces, calibrated
-audible timings or token ablation received in this pre-integration run.
-Latest Indic glossary covers all eight suite topic keys. Console full token
-snapshot export and independent calibrated output/VAD timing remain pending;
-see evaluation/candidate_handoff.md for owner requests and exact commands. Final hardware, browser,
-provider versions, cold starts, memory, failure cases, source traces and
-actual performance must be filled after testing the locked candidate.
+The integration checkout has zero live samples. Provider credentials,
+consented recordings and calibrated input/output capture were unavailable.
+Latest Indic glossary covers all eight suite topics. Console can show a
+terms update as confirmed when the acknowledgement omits revision and terms.
+Private Core token snapshots can be captured from WebSocket messages until
+Console exports them directly. See `evaluation/candidate_handoff.md` for the
+reproduction, owner requests and live commands.
 
 ## Reproduction
 From checkout root, using tested dependencies:
@@ -57,6 +55,5 @@ From checkout root, using tested dependencies:
 - python -m evaluation.release_check <private-release-evidence.json>
 
 See evaluation/recording.md, replay.md, token_protocol.md and live_checks.md.
-Local QA environment: Python 3.12, NumPy 2.3.5, Node 24 (Linux); final stage
-Python 3.11/device check pending. Final candidate clean-clone verification
-and resolved immutable SHA remain Prem's release handoff.
+Windows QA used Python 3.11.9, NumPy 2.4.6 and Node 26.15.1. The pinned
+integration checkout was clean. The final release tag remains Prem's decision.
