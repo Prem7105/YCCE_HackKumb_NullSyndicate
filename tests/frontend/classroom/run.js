@@ -5,11 +5,13 @@ const vm = require('node:vm')
 const assert = require('node:assert/strict')
 
 class FakeElement {
-  constructor(tag='div') { this.tagName=tag; this.children=[]; this.dataset={}; this.attrs={}; this.hidden=false; this.disabled=false; this.textContent=''; this.gain={value:1}; this.classList={toggle(){}} }
+  constructor(tag='div') { this.tagName=tag; this.children=[]; this.dataset={}; this.attrs={}; this.hidden=false; this.disabled=false; this.textContent=''; this.className=''; this.scrollTop=0; this.gain={value:1}; this.classList={toggle(){}} }
   append(...nodes) { this.children.push(...nodes) }
   replaceChildren(...nodes) { this.children=[...nodes] }
   setAttribute(k,v) { this.attrs[k]=v }
   getAttribute(k) { return this.attrs[k] }
+  contains(node) { return this === node || this.children.some(c => c.contains?.(node)) }
+  focus() { document.activeElement = this }
   setPointerCapture(id) { this.pointer=id }
   hasPointerCapture(id) { return this.pointer===id }
   releasePointerCapture() { this.pointer=null }
@@ -17,7 +19,7 @@ class FakeElement {
 const elements = new Map(), listeners = {window:{},document:{}}
 function el(id) { if (!elements.has(id)) elements.set(id,new FakeElement()); return elements.get(id) }
 const timers = new Map(); let nextTimer=0
-const document = {hidden:false,getElementById:el,createElement:tag=>new FakeElement(tag),addEventListener:(k,fn)=>listeners.document[k]=fn}
+const document = {hidden:false,activeElement:null,getElementById:el,createElement:tag=>new FakeElement(tag),addEventListener:(k,fn)=>listeners.document[k]=fn}
 const window = {addEventListener:(k,fn)=>listeners.window[k]=fn}
 const visuals=[]
 const context = vm.createContext({document,window,URL,setTimeout:fn=>{const id=++nextTimer; timers.set(id,fn); return id},clearTimeout:id=>timers.delete(id),Visuals:{restoreContext:(...args)=>visuals.push(args),reset:()=>{}}})
@@ -45,7 +47,7 @@ function timersRun() { const run=[...timers.values()]; timers.clear(); run.forEa
 test('older backend hides topic panel',()=>{const {s}=session('old',false); assert.equal(el('classroomContext').hidden,true); C.close(s)})
 const {s,port,track}=session()
 test('supported context waits for snapshot',()=>assert.equal(el('classroomContext').hidden,false))
-test('snapshot initializes active thread and language',()=>{assert.equal(C.snapshot(s,snap(s,3)),true); assert.equal(el('classroomTopics').children.length,3); assert.equal(el('classroomLanguageValue').textContent,'Confirmed reply: hi-IN')})
+test('snapshot initializes active thread and language',()=>{assert.equal(C.snapshot(s,snap(s,3)),true); assert.equal(el('classroomTopics').children.length,3); assert.equal(el('classroomLanguageValue').textContent,'Confirmed reply: हिन्दी')})
 test('two problems share domain without sharing identity',()=>assert.deepEqual(el('classroomTopics').children.slice(0,2).map(r=>r.children[1].textContent),['circuits','circuits']))
 test('selection sends current numeric turn and revision',()=>{click('classroomTopics',0); assert.equal(sent.at(-1).event,'context.select'); assert.equal(sent.at(-1).thread_id,'c1'); assert.equal(sent.at(-1).context_revision,3); assert.equal(sent.at(-1).turn,4); assert.equal(s.classContext.active_id,'g1')})
 test('pending selection prevents duplicates',()=>{const n=sent.length; click('classroomTopics',1); assert.equal(sent.length,n)})
@@ -63,21 +65,60 @@ test('malicious source label remains text',()=>{C.snapshot(s,snap(s,7,'c1',{sour
 test('unsafe URL stays plain text',()=>{C.snapshot(s,snap(s,8,'c1',{sources:[{source_id:'reviewed-a',source_label:'Source',source_url:'javascript:alert(1)'}]})); assert.equal(el('classroomSources').children[0].tagName,'span')})
 test('approved HTTPS reviewed URL links safely',()=>{C.snapshot(s,snap(s,9,'c1',{sources:[{source_id:'reviewed-a',source_label:'Source',source_url:'https://example.org/source'}]})); assert.equal(el('classroomSources').children[0].rel,'noopener noreferrer')})
 test('duplicate reviewed source appears once',()=>{C.snapshot(s,snap(s,10,'c1',{sources:[{source_id:'same',source_label:'Source',source_url:null},{source_id:'same',source_label:'Source',source_url:null}]})); assert.equal(el('classroomSources').children.length,1)})
-test('new native snapshot updates language and sources at same context revision',()=>{const packet=snap(s,10,'c1',{language:'mr-IN',sources:[{source_id:'fresh',source_label:'Fresh source',source_url:null}]}); packet.state.revision=21; assert.equal(C.snapshot(s,packet),true); assert.equal(s.classContext.active_id,'c1'); assert.equal(el('classroomLanguageValue').textContent,'Confirmed reply: mr-IN'); assert.equal(el('classroomSources').children[0].textContent,'Fresh source')})
+test('new native snapshot updates language and sources at same context revision',()=>{const packet=snap(s,10,'c1',{language:'mr-IN',sources:[{source_id:'fresh',source_label:'Fresh source',source_url:null}]}); packet.state.revision=21; assert.equal(C.snapshot(s,packet),true); assert.equal(s.classContext.active_id,'c1'); assert.equal(el('classroomLanguageValue').textContent,'Confirmed reply: मराठी'); assert.equal(el('classroomSources').children[0].textContent,'Fresh source')})
 test('same context revision cannot confirm pending switch',()=>{click('classroomTopics',2); const packet=snap(s,10,'c1',{language:'hi-IN'}); packet.state.revision=22; assert.equal(C.snapshot(s,packet),true); assert.equal(s.contextPending.id,'g1'); C.error(s,{code:'context_stale'})})
 test('clause change clears sources',()=>{C.clause(s); assert.equal(el('classroomSources').children.length,0)})
 test('language preference leaves active thread alone',()=>{el('lang').value='mr-IN'; C.language(s); assert.equal(s.classContext.active_id,'c1'); assert.match(el('classroomLanguageMode').textContent,/Manual/)})
-test('unrelated revision does not settle a pending switch',()=>{
+test('readable language labels cover English, Hindi and Marathi',()=>{
+  for (const [code,label] of [['en-IN','English'],['hi-IN','हिन्दी'],['mr-IN','मराठी']]) {
+    el('lang').value = code
+    const packet = snap(s,10,'c1',{language:code})
+    packet.state.revision = 30 + ['en-IN','hi-IN','mr-IN'].indexOf(code)
+    assert.equal(C.snapshot(s,packet),true)
+    assert.equal(el('classroomLanguageMode').textContent,'Manual preference: '+label)
+    assert.equal(el('classroomLanguageValue').textContent,'Confirmed reply: '+label)
+  }
+})
+test('Problem selected clears transiently without erasing warnings or errors',()=>{
   click('classroomTopics',2)
-  const newer=snap(s,14,'c1')
+  const p = snap(s,11,'g1'); p.state.revision = 35
+  assert.equal(C.snapshot(s,p),true)
+  assert.equal(el('classroomFeedback').textContent,'Problem selected')
+  timersRun()
+  assert.equal(el('classroomFeedback').textContent,'')
+  assert.equal(C.error(s,{code:'context_stale'}),true)
+  timersRun()
+  assert.match(el('classroomFeedback').textContent,/Problem list changed/)
+})
+test('focus and scroll position survive speech start, end and refresh',()=>{
+  el('classroom').scrollTop = 48
+  el('classroomTopics').scrollTop = 24
+  const btn = el('classroomTopics').children[0].children.find(c=>c.tagName==='button')
+  btn.focus()
+  s.speechActive = true; C.busy(s)
+  assert.equal(el('classroom').scrollTop,48)
+  assert.equal(el('classroomTopics').scrollTop,24)
+  assert.equal(s.restoreFocusThread,'c1')
+  document.activeElement = document.body
+  s.speechActive = false; C.busy(s)
+  assert.equal(document.activeElement.dataset.threadId,'c1')
+  assert.equal(document.activeElement.disabled,false)
+})
+test('unrelated revision does not settle a pending switch',()=>{
+  click('classroomTopics',0)
+  const newer=snap(s,14,'g1'); newer.state.revision = 40
   assert.equal(C.snapshot(s,newer),true)
-  assert.equal(s.contextPending?.id,'g1')
-  assert.equal(C.snapshot(s,snap(s,15,'g1')),true)
+  assert.equal(s.contextPending?.id,'c1')
+  const confirmed=snap(s,15,'c1'); confirmed.state.revision = 41
+  assert.equal(C.snapshot(s,confirmed),true)
   assert.equal(s.contextPending,null)
+  assert.equal(el('classroomFeedback').textContent,'Problem selected')
+  timersRun()
 })
 test('wrong turn and previous connection are ignored',()=>{
-  assert.equal(C.snapshot(s,{...snap(s,16),turn:3}),false)
-  assert.equal(C.snapshot({...s},snap(s,16)),false)
+  const wrong=snap(s,16); wrong.state.revision = 45
+  assert.equal(C.snapshot(s,{...wrong,turn:3}),false)
+  assert.equal(C.snapshot({...s},wrong),false)
 })
 test('unsolicited and expired capabilities stay hidden',()=>{
   ack(s,0,'normal')

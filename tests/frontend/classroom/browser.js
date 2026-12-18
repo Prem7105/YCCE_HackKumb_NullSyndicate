@@ -111,7 +111,7 @@ async function main() {
       assert.equal(state.shortcutsIgnored,true)
       const layout=await evaluate('({overflow:document.documentElement.scrollWidth>innerWidth,lang:document.getElementById("classroomLanguageValue").textContent,buttons:[...document.querySelectorAll(".classroom-topic-action")].map(x=>x.textContent),hidden:getComputedStyle(document.getElementById("classroom")).display})')
       assert.equal(layout.overflow,false,'horizontal overflow at '+width)
-      assert.match(layout.lang,/mr-IN/);assert.equal(layout.buttons.length,2);assert.notEqual(layout.hidden,'none')
+      assert.match(layout.lang,/मराठी/);assert.equal(layout.buttons.length,2);assert.notEqual(layout.hidden,'none')
       assert.deepEqual(errors,[],'browser errors at '+width)
       const png=await cdp.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})
       const file=path.join(outputs,`classroom-${width}.png`);fs.writeFileSync(file,Buffer.from(png.data,'base64'))

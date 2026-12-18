@@ -4,7 +4,9 @@ const Classroom = (() => {
   const idOk = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value)
   const labelOk = value => typeof value === 'string' && value.trim().length > 0 && [...value].length <= 80
   const localeOk = value => ['en-IN','hi-IN','mr-IN'].includes(value)
-  let session = null, sendSelect, stopUnsafe, preferredHold = false
+  const languageLabels = {'en-IN':'English','hi-IN':'हिन्दी','mr-IN':'मराठी'}
+  const formatLanguage = value => languageLabels[value] || value
+  let session = null, sendSelect, stopUnsafe, preferredHold = false, feedbackTimer = null, feedbackToken = 0
 
   function validContext(c) {
     if (!c || c.v !== 1 || !Number.isSafeInteger(c.revision) || c.revision < 0 ||
@@ -43,18 +45,37 @@ const Classroom = (() => {
     if (s?.inputGate) s.inputGate.gain.value = open && s.stream?.getAudioTracks()[0]?.enabled !== false ? 1 : 0
   }
   function captureBusy(s) { return !!(s.speechActive || s.busy || s.playing || s.pending) }
-  function feedback(message,error=false) {
-    byId('classroomFeedback').textContent = message
-    byId('classroomFeedback').className = error ? 'classroom-feedback classroom-error' : 'classroom-feedback'
+  function feedback(message,error=false,transient=false) {
+    clearTimeout(feedbackTimer)
+    feedbackTimer = null
+    const token = ++feedbackToken
+    const node = byId('classroomFeedback')
+    node.textContent = message
+    node.className = error ? 'classroom-feedback classroom-error' : 'classroom-feedback'
+    if (transient && message && !error) {
+      feedbackTimer = setTimeout(() => {
+        if (token !== feedbackToken || node.className.includes('classroom-error')) return
+        node.textContent = ''
+        node.className = 'classroom-feedback'
+        feedbackTimer = null
+      },3000)
+    }
   }
   function renderContext(s) {
     if (s !== session || !s.contextEnabled) return
-    const c = s.classContext, list = byId('classroomTopics')
+    const c = s.classContext, list = byId('classroomTopics'), panel = byId('classroom')
+    const listTop = list.scrollTop, panelTop = panel.scrollTop
+    const activeEl = document.activeElement
+    const activeThread = activeEl?.dataset?.threadId && list.contains?.(activeEl) ? activeEl.dataset.threadId : null
+    const wantFocus = activeThread || (s.restoreFocusThread && (!activeEl || activeEl === document.body || activeEl === panel) ? s.restoreFocusThread : null)
+    if (activeThread) s.restoreFocusThread = null
     list.replaceChildren()
     byId('classroomEmpty').hidden = !!c?.threads.length
+    let restoreButton = null
     if (c) for (const t of c.threads) {
       const row = document.createElement('div'), title = document.createElement('span'), domain = document.createElement('small')
       row.className = 'classroom-topic'+(captureBusy(s) ? ' classroom-busy' : '')
+      row.dataset.threadId = t.id
       row.dataset.state = t.id === c.active_id ? 'active' : s.contextPending?.id === t.id ? 'pending' : captureBusy(s) ? 'busy' : 'ready'
       title.className = 'classroom-topic-title'; title.textContent = t.label
       domain.className = 'classroom-topic-domain'; domain.textContent = t.domain || 'General'
@@ -66,14 +87,16 @@ const Classroom = (() => {
       } else {
         const button = document.createElement('button')
         button.className = 'classroom-topic-action'; button.type = 'button'; button.textContent = 'Switch to '+t.label
+        button.dataset.threadId = t.id
         button.disabled = captureBusy(s) || !!s.contextPending || !s.ready
         button.onclick = () => select(s,t.id)
+        if (wantFocus === t.id) restoreButton = button
         row.append(button)
       }
       list.append(row)
     }
     list.setAttribute('aria-busy',String(!!s.contextPending))
-    byId('classroom').dataset.state = s.contextPending ? 'pending' : captureBusy(s) ? 'busy' : 'ready'
+    panel.dataset.state = s.contextPending ? 'pending' : captureBusy(s) ? 'busy' : 'ready'
     language(s)
     const sources = byId('classroomSources'); sources.replaceChildren()
     const renderedSources = new Set()
@@ -85,14 +108,24 @@ const Classroom = (() => {
       if (href) { chip.href = href; chip.rel = 'noopener noreferrer'; chip.target = '_blank' }
       sources.append(chip)
     }
+    if (Number.isFinite(listTop)) list.scrollTop = listTop
+    if (Number.isFinite(panelTop)) panel.scrollTop = panelTop
+    if (restoreButton && !restoreButton.disabled) {
+      s.restoreFocusThread = null
+      restoreButton.focus?.({preventScroll:true})
+    } else if (restoreButton && restoreButton.disabled) {
+      s.restoreFocusThread = restoreButton.dataset.threadId
+    } else if (activeThread && !restoreButton) {
+      s.restoreFocusThread = null
+    }
   }
   function language(s) {
     if (s !== session) return
     const value = byId('lang').value
     byId('classroomLanguageMode').dataset.mode = value === 'auto' ? 'auto' : 'manual'
     byId('classroomLanguageValue').dataset.state = s.classContext ? 'ready' : 'pending'
-    byId('classroomLanguageMode').textContent = value === 'auto' ? 'Automatic preference' : 'Manual preference: '+value
-    byId('classroomLanguageValue').textContent = s.classContext ? 'Confirmed reply: '+s.classContext.language : 'Reply language unconfirmed'
+    byId('classroomLanguageMode').textContent = value === 'auto' ? 'Automatic preference' : 'Manual preference: '+formatLanguage(value)
+    byId('classroomLanguageValue').textContent = s.classContext ? 'Confirmed reply: '+formatLanguage(s.classContext.language) : 'Reply language unconfirmed'
   }
   function select(s,id) {
     if (s !== session || !s.ready || !s.contextEnabled || !s.classContext || !s.classContext.threads.some(t=>t.id===id) ||
@@ -120,7 +153,7 @@ const Classroom = (() => {
     if (prior !== undefined && prior !== c.active_id &&
         (!d.state.visible || !Visuals.restoreContext(d.state.visible,s.id,s.turn))) Visuals.reset(s.id,s.turn)
     if (s.contextPending && c.revision > s.contextPending.revision && c.active_id === s.contextPending.id) {
-      feedback('Problem selected')
+      feedback('Problem selected',false,true)
       s.contextPending = null
     }
     renderContext(s)
@@ -255,7 +288,8 @@ const Classroom = (() => {
   function close(s) {
     if (s !== session) return
     release(s)
-    input(s,false); clearTimeout(s.holdTimer); clearTimeout(s.holdQueryTimer)
+    input(s,false); clearTimeout(s.holdTimer); clearTimeout(s.holdQueryTimer); clearTimeout(feedbackTimer); feedbackTimer = null
+    s.restoreFocusThread = null
     preferredHold = preferredHold || !!s.holdMode
     session = null; visible(); byId('classroomTopics').replaceChildren(); byId('classroomSources').replaceChildren()
     byId('classroom').dataset.state = 'disconnected'
