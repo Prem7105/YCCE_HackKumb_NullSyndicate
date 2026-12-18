@@ -1,0 +1,988 @@
+/* Member 04: Aaroh Classroom interface styles.
+ * Scoped exclusively to .classroom-panel and its grid placement inside .workspace.
+ * No remote assets, no global resets, no manufactured accessible names.
+ */
+
+/* ============================================================
+ * 1. Workspace Grid Placement (active only when panel is visible)
+ * ============================================================ */
+
+@media (min-width: 1001px) {
+  .workspace:has(> .classroom-panel:not([hidden])) {
+    grid-template-areas:
+      "classroom classroom"
+      "lesson practice"
+      "lesson transcript";
+    grid-template-rows: auto auto minmax(300px, 1fr);
+  }
+}
+
+@media (max-width: 1000px) {
+  .workspace:has(> .classroom-panel:not([hidden])) {
+    grid-template-areas:
+      "classroom"
+      "practice"
+      "lesson"
+      "transcript";
+    grid-template-rows: auto auto auto auto;
+  }
+}
+
+/* ============================================================
+ * 2. Panel Container & Local Scoped Palette Tokens
+ * ============================================================ */
+
+.classroom-panel {
+  --cls-surface: var(--color-bone-white, #fafdff);
+  --cls-card: var(--color-paper-white, #ffffff);
+  --cls-sky: var(--color-sky-tint, #ebf5ff);
+  --cls-powder: var(--color-powder-blue, #cce7ff);
+  --cls-lavender: var(--color-lavender-wash, #f1e6ff);
+  --cls-mint: var(--color-mint-wash, #d3f6e3);
+  --cls-ink: var(--color-ink, #0a0d12);
+  --cls-charcoal: var(--color-charcoal, #181d27);
+  --cls-graphite: var(--color-graphite, #535862);
+  --cls-blue: var(--color-iris-blue, #0069e0);
+  --cls-blue-ink: #004995;
+  --cls-blue-hover: #e6f2ff;
+  --cls-blue-border: #0057bc;
+  --cls-line: #d4e0ec;
+  --cls-control-border: #687f96;
+  --cls-muted-bg: #edf2f7;
+  --cls-muted-border: #bcc9d6;
+  --cls-muted-ink: #4a5562;
+  --cls-pending-bg: #fff6dc;
+  --cls-pending-border: #9a6500;
+  --cls-pending-ink: #5c3700;
+  --cls-live-bg: var(--color-mint, #d3f6e3);
+  --cls-live-border: #1e6b47;
+  --cls-live-ink: #115234;
+  --cls-error-bg: #fff1ef;
+  --cls-error-border: #a83232;
+  --cls-error-ink: #842020;
+  --cls-gap: var(--spacing-unit, 8px);
+
+  grid-area: classroom;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(var(--cls-gap) * 1.25);
+  min-width: 0;
+  padding: clamp(12px, 1.4vw, 16px) clamp(14px, 1.8vw, 20px);
+  border: 1px solid var(--cls-line);
+  border-radius: clamp(20px, 2.5vw, var(--radius-cards, 32px));
+  background: var(--cls-surface);
+  box-shadow: 0 1px 2px rgba(10, 13, 18, 0.04);
+  color: var(--cls-ink);
+  font-family: var(--font-ui, Inter, system-ui, -apple-system, "Segoe UI", "Nirmala UI", "Noto Sans Devanagari", sans-serif);
+  font-size: 14px;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+}
+
+.classroom-panel[data-state="busy"] {
+  border-color: var(--cls-pending-border);
+}
+
+.classroom-panel[data-state="pending"] {
+  border-color: var(--cls-blue-border);
+}
+
+.classroom-panel[data-state="error"],
+.classroom-panel[data-state="disconnected"] {
+  border-color: var(--cls-error-border);
+}
+
+.classroom-panel[hidden],
+.classroom-panel .classroom-section[hidden],
+.classroom-panel .classroom-empty[hidden] {
+  display: none;
+}
+
+/* Balanced two-pane strip on wide viewports when both optional sections show. */
+@media (min-width: 1120px) {
+  .classroom-panel:has(> #classroomContext:not([hidden])):has(> #classroomHold:not([hidden])) {
+    grid-template-columns: minmax(0, 1.95fr) minmax(290px, 0.72fr);
+    grid-template-areas:
+      "header header"
+      "context hold";
+    align-items: start;
+    gap: calc(var(--cls-gap) * 1.25) calc(var(--cls-gap) * 2.5);
+  }
+
+  .classroom-panel:has(> #classroomContext:not([hidden])):has(> #classroomHold:not([hidden])) > .classroom-header {
+    grid-area: header;
+  }
+
+  .classroom-panel:has(> #classroomContext:not([hidden])):has(> #classroomHold:not([hidden])) > #classroomContext {
+    grid-area: context;
+  }
+
+  .classroom-panel:has(> #classroomContext:not([hidden])):has(> #classroomHold:not([hidden])) > #classroomHold {
+    grid-area: hold;
+    padding-top: 0;
+    padding-inline-start: calc(var(--cls-gap) * 2.5);
+    border-top: 0;
+    border-inline-start: 1px solid var(--cls-line);
+  }
+}
+
+/* Keep focus outlines consistent and unobstructed across classroom controls. */
+.classroom-panel :focus-visible {
+  outline: 3px solid var(--cls-blue);
+  outline-offset: 2px;
+}
+
+/* ============================================================
+ * 3. Header & Feedback Banner
+ * ============================================================ */
+
+.classroom-panel .classroom-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cls-gap) calc(var(--cls-gap) * 2);
+  min-width: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--cls-line);
+}
+
+.classroom-panel .classroom-header > strong {
+  color: var(--cls-charcoal);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.classroom-panel .classroom-feedback {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 4px 12px;
+  border: 1px solid #9ebcd8;
+  border-radius: var(--radius-buttons, 9999px);
+  background: var(--cls-sky);
+  color: var(--cls-blue-ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.classroom-panel .classroom-feedback:empty {
+  display: none;
+}
+
+.classroom-panel .classroom-feedback.classroom-error,
+.classroom-panel .classroom-error {
+  border-color: var(--cls-error-border);
+  background: var(--cls-error-bg);
+  color: var(--cls-error-ink);
+}
+
+.classroom-panel .classroom-error:not(.classroom-feedback) {
+  padding: 6px 12px;
+  border: 1px solid var(--cls-error-border);
+  border-radius: var(--radius-inputs, 16px);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.classroom-panel .classroom-busy {
+  border-color: var(--cls-pending-border);
+  background: var(--cls-pending-bg);
+  color: var(--cls-pending-ink);
+}
+
+/* ============================================================
+ * 4. Sections & Context Header
+ * ============================================================ */
+
+.classroom-panel .classroom-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cls-gap);
+  min-width: 0;
+}
+
+/* Only separate visible sections — prevents a double divider when context is hidden. */
+.classroom-panel .classroom-section:not([hidden]) ~ .classroom-section:not([hidden]) {
+  padding-top: calc(var(--cls-gap) * 1.25);
+  border-top: 1px solid var(--cls-line);
+}
+
+.classroom-panel .classroom-section > strong {
+  color: var(--cls-charcoal);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* Place Problems heading and language chips together when space allows. */
+@media (min-width: 680px) {
+  .classroom-panel #classroomContext {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "label language"
+      "topics topics"
+      "empty empty"
+      "sources sources";
+    align-items: center;
+    gap: 6px calc(var(--cls-gap) * 2);
+  }
+
+  .classroom-panel #classroomContext > strong {
+    grid-area: label;
+  }
+
+  .classroom-panel #classroomContext > .classroom-language {
+    grid-area: language;
+    justify-content: flex-end;
+  }
+
+  .classroom-panel #classroomContext > .classroom-topic-list {
+    grid-area: topics;
+  }
+
+  .classroom-panel #classroomContext > .classroom-empty {
+    grid-area: empty;
+  }
+
+  .classroom-panel #classroomContext > .classroom-sources {
+    grid-area: sources;
+  }
+}
+
+/* ============================================================
+ * 5. Topic Navigation (up to 6 independent problem threads)
+ * ============================================================ */
+
+.classroom-panel .classroom-topic-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Context-only wide layout produces balanced 3-up rows instead of a 5+1 orphan. */
+@media (min-width: 1001px) {
+  .classroom-panel:has(> #classroomHold[hidden]) .classroom-topic-list {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  }
+}
+
+.classroom-panel .classroom-topic-list:empty {
+  display: none;
+}
+
+.classroom-panel .classroom-topic-list[aria-busy="true"] {
+  opacity: 0.92;
+}
+
+.classroom-panel .classroom-topic-list[aria-busy="true"] .classroom-topic:not([aria-current="true"]) {
+  border-style: dashed;
+  border-color: var(--cls-pending-border);
+  background: var(--cls-muted-bg);
+}
+
+.classroom-panel .classroom-topic {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 1fr auto;
+  grid-template-areas:
+    "title domain"
+    "action action";
+  align-content: start;
+  align-items: start;
+  gap: 6px var(--cls-gap);
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #c2d2e2;
+  border-radius: 14px;
+  background: var(--cls-card);
+  color: var(--cls-ink);
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.classroom-panel .classroom-topic:hover:not([aria-current="true"]):not([data-state="active"]):not([data-state="disabled"]):not([data-state="busy"]) {
+  border-color: #7da1c6;
+  background: #f5faff;
+}
+
+.classroom-panel .classroom-topic:has(.classroom-topic-action:focus-visible) {
+  border-color: var(--cls-blue);
+  box-shadow: 0 0 0 1px var(--cls-blue);
+}
+
+/* Active / current problem thread — clear non-color-only left bar + solid badge. */
+.classroom-panel .classroom-topic[aria-current="true"],
+.classroom-panel .classroom-topic[data-state="active"] {
+  border-color: var(--cls-blue-border);
+  background: #e9f4ff;
+  box-shadow: inset 4px 0 0 var(--cls-blue-border);
+  padding-inline-start: 14px;
+}
+
+.classroom-panel .classroom-topic[data-state="pending"] {
+  border-style: dashed;
+  border-color: var(--cls-pending-border);
+  background: var(--cls-pending-bg);
+}
+
+.classroom-panel .classroom-topic[data-state="busy"] {
+  border-color: var(--cls-pending-border);
+  background: #f6f8fa;
+}
+
+.classroom-panel .classroom-topic[data-state="disabled"] {
+  border-color: var(--cls-muted-border);
+  background: var(--cls-muted-bg);
+  color: var(--cls-muted-ink);
+}
+
+.classroom-panel .classroom-topic[data-state="error"] {
+  border-color: var(--cls-error-border);
+  background: var(--cls-error-bg);
+}
+
+.classroom-panel .classroom-topic-title {
+  grid-area: title;
+  min-width: 0;
+  color: var(--cls-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.classroom-panel .classroom-topic[data-state="disabled"] .classroom-topic-title {
+  color: var(--cls-muted-ink);
+}
+
+/* Domain stays subordinate to the problem title so same-domain items remain distinct. */
+.classroom-panel .classroom-topic-domain {
+  grid-area: domain;
+  display: inline-block;
+  align-self: start;
+  max-width: 14ch;
+  margin: 0;
+  padding: 1px 7px;
+  border: 1px solid #d4e0ec;
+  border-radius: var(--radius-buttons, 9999px);
+  background: #f0f5fa;
+  color: #3f4b59;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.classroom-panel .classroom-topic[aria-current="true"] .classroom-topic-domain,
+.classroom-panel .classroom-topic[data-state="active"] .classroom-topic-domain {
+  border-color: #9ec0e2;
+  background: var(--cls-card);
+  color: #204569;
+}
+
+.classroom-panel .classroom-topic-current {
+  grid-area: action;
+  justify-self: start;
+  align-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 0;
+  padding: 4px 11px;
+  border-radius: var(--radius-buttons, 9999px);
+  background: var(--cls-blue-ink);
+  color: var(--cls-card);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.classroom-panel .classroom-topic-current::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.classroom-panel .classroom-topic-action {
+  grid-area: action;
+  justify-self: stretch;
+  align-self: end;
+  width: 100%;
+  max-width: 100%;
+  min-height: 36px;
+  margin-top: 0;
+  padding: 5px 10px;
+  border: 1px solid #7d9ab8;
+  border-radius: 10px;
+  background: #f4f9ff;
+  color: var(--cls-blue-ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.32;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+@media (max-width: 1000px), (pointer: coarse) {
+  .classroom-panel .classroom-topic-action {
+    min-height: 44px;
+    padding: 7px 10px;
+  }
+}
+
+.classroom-panel .classroom-topic-action:hover:enabled {
+  border-color: var(--cls-blue-border);
+  background: var(--cls-blue-hover);
+  color: #003570;
+}
+
+.classroom-panel .classroom-topic-action:active:enabled {
+  border-color: var(--cls-blue-ink);
+  background: var(--cls-powder);
+  color: var(--cls-ink);
+}
+
+.classroom-panel .classroom-topic-action:disabled {
+  border-color: var(--cls-muted-border);
+  background: var(--cls-muted-bg);
+  color: var(--cls-muted-ink);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.classroom-panel .classroom-empty {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px dashed #b4c8dc;
+  border-radius: var(--radius-inputs, 16px);
+  background: #f3f8fc;
+  color: var(--cls-graphite);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* ============================================================
+ * 6. Language Indicators & Reviewed Source Chips
+ * ============================================================ */
+
+.classroom-panel .classroom-language {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--cls-gap);
+  min-width: 0;
+}
+
+.classroom-panel .classroom-language-mode,
+.classroom-panel .classroom-language-value {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: var(--radius-buttons, 9999px);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.classroom-panel .classroom-language-mode {
+  border: 1px solid #bdcfe0;
+  background: #f0f5fa;
+  color: #2f3b49;
+}
+
+/* Optional hook differentiation when markup exposes mode/confirmation attributes. */
+.classroom-panel .classroom-language-mode[data-mode="manual"],
+.classroom-panel .classroom-language-mode[data-state="active"] {
+  border-color: #8f6db8;
+  background: var(--cls-lavender);
+  color: #361c5c;
+}
+
+.classroom-panel .classroom-language-value {
+  border: 1px solid #8eb1d4;
+  background: var(--cls-sky);
+  color: var(--cls-blue-ink);
+}
+
+.classroom-panel .classroom-language-value[data-state="ready"],
+.classroom-panel .classroom-language-value[data-state="confirmed"] {
+  border-color: var(--cls-live-border);
+  background: var(--cls-live-bg);
+  color: var(--cls-live-ink);
+}
+
+.classroom-panel .classroom-language-value[data-state="pending"] {
+  border-style: dashed;
+  border-color: var(--cls-pending-border);
+  background: var(--cls-pending-bg);
+  color: var(--cls-pending-ink);
+}
+
+.classroom-panel .classroom-language-value[data-state="error"],
+.classroom-panel .classroom-language-value[data-state="disconnected"],
+.classroom-panel .classroom-language-value[data-state="unavailable"] {
+  border-color: var(--cls-muted-border);
+  background: var(--cls-muted-bg);
+  color: var(--cls-muted-ink);
+}
+
+.classroom-panel .classroom-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cls-gap);
+  min-width: 0;
+}
+
+.classroom-panel .classroom-sources:empty {
+  display: none;
+}
+
+.classroom-panel .classroom-source {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 3px 10px;
+  border-radius: var(--radius-buttons, 9999px);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* Plain-text source without an approved URL remains visibly non-interactive. */
+.classroom-panel span.classroom-source {
+  border: 1px solid #c3d2e0;
+  background: #f3f7fa;
+  color: #3a4654;
+}
+
+/* Approved HTTPS link chip. */
+.classroom-panel a.classroom-source {
+  border: 1px solid var(--cls-control-border);
+  background: var(--cls-card);
+  color: var(--cls-blue-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2px;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.classroom-panel a.classroom-source:hover {
+  border-color: var(--cls-blue-border);
+  background: var(--cls-blue-hover);
+  color: #003570;
+}
+
+.classroom-panel a.classroom-source:active {
+  background: var(--cls-powder);
+  color: var(--cls-ink);
+}
+
+/* ============================================================
+ * 7. Classroom Hold-to-Talk Controls
+ * ============================================================ */
+
+.classroom-panel .classroom-hold {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.classroom-panel .classroom-hold-button,
+.classroom-panel .classroom-hold-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: var(--radius-buttons, 9999px);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+
+/* Restrict touch-action and selection guards solely to the hold control itself. */
+.classroom-panel .classroom-hold-button {
+  min-height: 48px;
+  padding: 10px 22px;
+  border: 1.5px solid var(--cls-charcoal);
+  background: var(--cls-charcoal);
+  color: var(--cls-card);
+  font-size: 15px;
+  font-weight: 600;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.classroom-panel .classroom-hold-button:hover:enabled {
+  border-color: #2f3846;
+  background: #2f3846;
+  color: var(--cls-card);
+}
+
+/* Confirmed active hold state only — never show active protection while pending, busy, or errored. */
+.classroom-panel .classroom-hold:not([data-state="pending"]):not([data-state="busy"]):not([data-state="error"]):not([data-state="disconnected"]) .classroom-hold-button[aria-pressed="true"],
+.classroom-panel .classroom-hold[data-state="active"] .classroom-hold-button[aria-pressed="true"],
+.classroom-panel .classroom-hold[data-state="listening"] .classroom-hold-button[aria-pressed="true"] {
+  border-color: var(--cls-live-border);
+  background: var(--cls-live-ink);
+  color: var(--cls-card);
+  box-shadow: 0 0 0 3px var(--cls-live-bg);
+}
+
+.classroom-panel .classroom-hold[data-state="pending"] .classroom-hold-button[aria-pressed="true"],
+.classroom-panel .classroom-hold[data-state="pending"] .classroom-hold-toggle#classroomSpeakToggle[aria-pressed="true"] {
+  border-style: dashed;
+  border-color: var(--cls-pending-border);
+  background: var(--cls-pending-bg);
+  color: var(--cls-pending-ink);
+  box-shadow: none;
+}
+
+.classroom-panel .classroom-hold-toggle {
+  border: 1px solid var(--cls-control-border);
+  background: var(--cls-card);
+  color: var(--cls-charcoal);
+}
+
+.classroom-panel .classroom-hold-toggle:hover:enabled {
+  border-color: var(--cls-blue-border);
+  background: var(--cls-blue-hover);
+  color: var(--cls-blue-ink);
+}
+
+/* Mode toggle (Use hold mode / Use normal listening). */
+.classroom-panel .classroom-hold-toggle[aria-pressed="true"] {
+  border-color: var(--cls-blue-border);
+  background: var(--cls-blue-hover);
+  color: var(--cls-blue-ink);
+}
+
+/* Accessible start/stop speaking alternative matches hold control emphasis. */
+.classroom-panel #classroomSpeakToggle:enabled {
+  border: 1.5px solid var(--cls-blue-border);
+  background: var(--cls-card);
+  color: var(--cls-blue-ink);
+  font-weight: 600;
+}
+
+.classroom-panel #classroomSpeakToggle:hover:enabled {
+  background: var(--cls-blue-hover);
+  color: #003570;
+}
+
+.classroom-panel .classroom-hold:not([data-state="pending"]):not([data-state="busy"]):not([data-state="error"]):not([data-state="disconnected"]) #classroomSpeakToggle[aria-pressed="true"] {
+  border: 2px solid var(--cls-live-border);
+  background: var(--cls-live-bg);
+  color: var(--cls-live-ink);
+  box-shadow: none;
+}
+
+.classroom-panel .classroom-hold-button:disabled,
+.classroom-panel .classroom-hold-toggle:disabled,
+.classroom-panel #classroomSpeakToggle:disabled {
+  border-style: solid;
+  border-color: var(--cls-muted-border);
+  background: var(--cls-muted-bg);
+  color: var(--cls-muted-ink);
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+/* Pending confirmation state on the hold control container keeps status visibly honest. */
+.classroom-panel .classroom-hold[data-state="pending"] .classroom-hold-button:disabled,
+.classroom-panel .classroom-hold[data-state="pending"] #classroomSpeakToggle:disabled {
+  border-style: dashed;
+  border-color: var(--cls-pending-border);
+  background: var(--cls-pending-bg);
+  color: var(--cls-pending-ink);
+}
+
+.classroom-panel .classroom-hold[data-state="error"] .classroom-hold-button:disabled,
+.classroom-panel .classroom-hold[data-state="error"] .classroom-hold-toggle:disabled,
+.classroom-panel .classroom-hold[data-state="error"] #classroomSpeakToggle:disabled {
+  border-color: var(--cls-error-border);
+  background: var(--cls-error-bg);
+  color: var(--cls-error-ink);
+}
+
+/* Status badge with geometric marker (shape + color, no CSS text fabrication). */
+.classroom-panel .classroom-hold-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 5px 12px;
+  border: 1px solid #b8cada;
+  border-radius: var(--radius-buttons, 9999px);
+  background: #f0f5fa;
+  color: var(--cls-charcoal);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.classroom-panel .classroom-hold-status::before {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--cls-graphite);
+  border-radius: 50%;
+  background: transparent;
+}
+
+/* Hold mode armed & closed — distinct calm shield tone, not green open. */
+.classroom-panel .classroom-hold[data-state="ready"]:has(#classroomToggle[aria-pressed="true"]):has(#classroomPress[aria-pressed="false"]) .classroom-hold-status {
+  border-color: var(--cls-blue-border);
+  background: var(--cls-sky);
+  color: var(--cls-blue-ink);
+}
+
+.classroom-panel .classroom-hold[data-state="ready"]:has(#classroomToggle[aria-pressed="true"]):has(#classroomPress[aria-pressed="false"]) .classroom-hold-status::before {
+  border-color: var(--cls-blue-ink);
+  border-radius: 2px;
+  background: transparent;
+}
+
+/* Confirmed open microphone while held. */
+.classroom-panel .classroom-hold[data-state="ready"]:has(#classroomPress[aria-pressed="true"]) .classroom-hold-status,
+.classroom-panel .classroom-hold[data-state="active"] .classroom-hold-status,
+.classroom-panel .classroom-hold[data-state="listening"] .classroom-hold-status {
+  border-color: var(--cls-live-border);
+  background: var(--cls-live-bg);
+  color: var(--cls-live-ink);
+}
+
+.classroom-panel .classroom-hold[data-state="ready"]:has(#classroomPress[aria-pressed="true"]) .classroom-hold-status::before,
+.classroom-panel .classroom-hold[data-state="active"] .classroom-hold-status::before,
+.classroom-panel .classroom-hold[data-state="listening"] .classroom-hold-status::before {
+  border-color: var(--cls-live-ink);
+  background: var(--cls-live-ink);
+}
+
+/* Pending / busy / muted / error / disconnected honest indicators. */
+.classroom-panel .classroom-hold[data-state="pending"] .classroom-hold-status,
+.classroom-panel .classroom-hold[data-state="busy"] .classroom-hold-status {
+  border-style: dashed;
+  border-color: var(--cls-pending-border);
+  background: var(--cls-pending-bg);
+  color: var(--cls-pending-ink);
+}
+
+.classroom-panel .classroom-hold[data-state="pending"] .classroom-hold-status::before,
+.classroom-panel .classroom-hold[data-state="busy"] .classroom-hold-status::before {
+  border-color: var(--cls-pending-ink);
+  border-radius: 50%;
+  background: linear-gradient(90deg, var(--cls-pending-ink) 50%, transparent 50%);
+}
+
+.classroom-panel .classroom-hold[data-state="muted"] .classroom-hold-status {
+  border-color: #7c8d9e;
+  background: var(--cls-muted-bg);
+  color: var(--cls-charcoal);
+}
+
+.classroom-panel .classroom-hold[data-state="muted"] .classroom-hold-status::before {
+  border-color: var(--cls-charcoal);
+  border-radius: 2px;
+  background: var(--cls-charcoal);
+}
+
+.classroom-panel .classroom-hold[data-state="error"] .classroom-hold-status,
+.classroom-panel .classroom-hold[data-state="disconnected"] .classroom-hold-status,
+.classroom-panel .classroom-hold[data-state="restart"] .classroom-hold-status {
+  border-color: var(--cls-error-border);
+  background: var(--cls-error-bg);
+  color: var(--cls-error-ink);
+}
+
+.classroom-panel .classroom-hold[data-state="error"] .classroom-hold-status::before,
+.classroom-panel .classroom-hold[data-state="disconnected"] .classroom-hold-status::before,
+.classroom-panel .classroom-hold[data-state="restart"] .classroom-hold-status::before {
+  border-color: var(--cls-error-ink);
+  border-radius: 1px;
+  background: var(--cls-error-ink);
+  transform: rotate(45deg) scale(0.88);
+}
+
+.classroom-panel .classroom-hold-help {
+  flex: 1 1 100%;
+  display: block;
+  margin: 0;
+  color: #3d4652;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* ============================================================
+ * 8. Responsive Reflow (Tablet, Mobile & 200% Zoom)
+ * ============================================================ */
+
+@media (max-width: 1000px) {
+  .classroom-panel .classroom-topic-list {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .classroom-panel {
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 24px;
+  }
+
+  .classroom-panel .classroom-topic-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .classroom-panel .classroom-topic {
+    padding: 8px 10px;
+    gap: 4px 8px;
+  }
+
+  .classroom-panel .classroom-topic-action {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .classroom-panel a.classroom-source {
+    min-height: 44px;
+  }
+
+  .classroom-panel .classroom-hold {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .classroom-panel .classroom-hold-button {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: 48px;
+  }
+
+  .classroom-panel .classroom-hold-toggle,
+  .classroom-panel #classroomSpeakToggle {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+
+  .classroom-panel .classroom-hold-status {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .classroom-panel .classroom-hold-help {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Ultra-narrow screens (<340px) stack all controls and domain labels cleanly. */
+@media (max-width: 340px) {
+  .classroom-panel .classroom-hold {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .classroom-panel .classroom-topic {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "title"
+      "domain"
+      "action";
+  }
+
+  .classroom-panel .classroom-topic-domain {
+    max-width: 100%;
+    justify-self: start;
+  }
+}
+
+/* ============================================================
+ * 9. Reduced Motion, Forced Colors & Print
+ * ============================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  .classroom-panel,
+  .classroom-panel * {
+    transition: none;
+    animation: none;
+    scroll-behavior: auto;
+  }
+}
+
+@media (forced-colors: active) {
+  .classroom-panel,
+  .classroom-panel .classroom-topic,
+  .classroom-panel .classroom-feedback,
+  .classroom-panel .classroom-source,
+  .classroom-panel .classroom-language-mode,
+  .classroom-panel .classroom-language-value,
+  .classroom-panel .classroom-hold-status {
+    border: 1px solid CanvasText;
+  }
+
+  .classroom-panel .classroom-topic[aria-current="true"],
+  .classroom-panel .classroom-topic[data-state="active"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .classroom-panel .classroom-hold-button[aria-pressed="true"],
+  .classroom-panel .classroom-hold-toggle[aria-pressed="true"] {
+    border: 2px solid Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .classroom-panel :focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
+@media print {
+  .classroom-panel {
+    display: none;
+  }
+}
