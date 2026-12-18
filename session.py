@@ -16,14 +16,14 @@ class ClauseState:
     scene: dict | None = None
     formula: str | None = None
     calculation: dict | None = None
+    cursor: object | None = None
+    topic: str | None = None
     question: str = ""
     samples: int = 0
     sent_samples: int = 0
     end_sent: bool = False
     start: int | None = None
     status: str = "pending"
-    published: bool = False
-
 
 @dataclass
 class Usage:
@@ -89,6 +89,8 @@ class Session:
         self.last_visible_step = None
         self.last_completed_step = None
         self.visual_cursor = None
+        self.visible_clause = None
+        self.completed_visual_clause = None
         self.calculation = None
         self.formula = None
         self.variables = {}
@@ -185,6 +187,9 @@ class Session:
             if clause.scene is not None:
                 self.visible = clause.scene
                 self.last_visible_step = clause.scene.get("step")
+                self.visible_clause = (clause.turn, clause.clause)
+                if clause.cursor is not None:
+                    self.visual_cursor = clause.cursor
             return True
         if clause.status != "started" or frame < clause.start:
             return False
@@ -203,11 +208,14 @@ class Session:
         if clause.scene is not None:
             self.completed_scene = clause.scene
             self.last_completed_step = clause.scene.get("step")
+            self.completed_visual_clause = (clause.turn, clause.clause)
+        if clause.topic:
+            self.topic = clause.topic
         if clause.formula:
             self.formula = clause.formula
         if clause.calculation:
             self.calculation = clause.calculation
-            self.variables = clause.calculation["variables"]
+            self.variables = clause.calculation.get("variables", {})
         return True
 
     def begin_terms(self, terms: list[str], revision: int | None) -> int | None:

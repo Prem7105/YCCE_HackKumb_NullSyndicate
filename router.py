@@ -126,6 +126,28 @@ def classify(text: str) -> Intent:
     return Intent("question", confidence=0.0)
 
 
+MESSAGES = {
+    "language": ("I’ll use this reply language.", "मैं इसी भाषा में जवाब दूँगा।", "मी याच भाषेत उत्तर देईन।"),
+    "tutor": ("Tutor mode is active.", "अब हम ट्यूटर मोड में हैं।", "आता ट्यूटर मोड सुरू आहे।"),
+    "viva": ("Viva mode is active. Which topic should we start with?", "Viva शुरू है। किस विषय से शुरू करें?", "Viva सुरू आहे. कोणत्या विषयापासून सुरू करूया?"),
+    "revision": ("Which topic would you like to revise?", "किस विषय का रिवीजन करें?", "कोणत्या विषयाची उजळणी करूया?"),
+    "teach_back": ("Explain the concept in your own words.", "यह बात अपने शब्दों में समझाओ।", "ही संकल्पना तुमच्या शब्दांत समजावून सांगा।"),
+    "bookmark": ("I saved your bookmark.", "मैंने इसे बुकमार्क कर लिया।", "मी हा बुकमार्क जतन केला।"),
+    "doubt": ("I saved your doubt for later.", "मैंने तुम्हारा सवाल बाद के लिए रख लिया।", "मी तुमची शंका नंतरसाठी जतन केली।"),
+    "clarify_language": ("Choose Hindi, Marathi, or English.", "हिंदी, मराठी या English चुनो।", "हिंदी, मराठी किंवा English निवडा।"),
+    "clarify_variable": ("Which independent quantity and unit should I change?", "कौन सी दी हुई राशि और unit बदलनी है?", "कोणते दिलेले परिमाण आणि unit बदलायचे?"),
+    "clarify_calculation": ("Please provide the quantities, units, and what I should calculate.", "दी हुई राशियाँ, units और क्या निकालना है, बताओ।", "दिलेली परिमाणे, units आणि काय काढायचे ते सांगा।"),
+    "missing_calculation": ("Tell me the formula or quantities first.", "पहले formula या राशियाँ बताओ।", "आधी formula किंवा परिमाणे सांगा।"),
+    "missing_array": ("Give me a sorted array and a target to search for.", "एक sorted array और target बताओ।", "एक sorted array आणि target सांगा।"),
+    "unsorted_array": ("Give me one to sixteen values sorted in ascending order and a target.", "एक से सोलह values बढ़ते क्रम में और एक target बताओ।", "एक ते सोळा values चढत्या क्रमात आणि target सांगा।"),
+    "missing_repeat": ("Which explanation should I repeat?", "कौन सा explanation दोहराऊँ?", "कोणते explanation पुन्हा सांगू?"),
+}
+
+
+def localized(name: str, language: str) -> str:
+    return MESSAGES[name][{"hi-IN": 1, "mr-IN": 2}.get(language, 0)]
+
+
 def numeric_candidate(text: str) -> bool:
     """Send explicit mathematical tasks to a structured request adapter."""
     return bool(re.search(

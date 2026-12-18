@@ -94,6 +94,34 @@ class SearchCursor:
         })
 
 
+def describe_scene(scene: dict, language: str, cursor: SearchCursor) -> str:
+    if language not in {"hi-IN", "mr-IN"}:
+        return scene["explanation"]
+    if scene["type"] == "formula":
+        current = cursor.scene()
+        values = {name: current[name] for name in ("low", "high", "mid")}
+        template = (
+            "Low {low} से high {high} तक की दूरी का आधा नीचे round करके जोड़ो। Mid index {mid} है।"
+            if language == "hi-IN" else
+            "Low {low} पासून high {high} पर्यंतच्या अंतराचा अर्धा भाग खाली round करून जोडा. Mid index {mid} आहे."
+        )
+        return template.format(**values)
+    if scene["result"] == "missing":
+        return "Search range खाली है। Target नहीं मिला।" if language == "hi-IN" else "Search range रिकामी आहे. Target मिळाला नाही."
+    mid = scene["mid"]
+    value = scene["values"][mid]
+    target = scene["target"]
+    if scene["result"] == "found":
+        return f"Target {target:g} index {mid} पर मिला।" if language == "hi-IN" else f"Target {target:g} index {mid} वर मिळाला."
+    if "next_low" in scene and scene["next_low"] != scene["low"]:
+        next_low = scene["next_low"]
+        return f"{value:g} target से छोटा है। Low को {next_low} करो।" if language == "hi-IN" else f"{value:g} target पेक्षा कमी आहे. Low {next_low} करा."
+    if "next_high" in scene:
+        next_high = scene["next_high"]
+        return f"{value:g} target से बड़ा है। High को {next_high} करो।" if language == "hi-IN" else f"{value:g} target पेक्षा मोठा आहे. High {next_high} करा."
+    return f"Mid index {mid} पर {value:g} है। इसे target {target:g} से मिलाओ।" if language == "hi-IN" else f"Mid index {mid} वर {value:g} आहे. त्याची target {target:g} शी तुलना करा."
+
+
 def build_scene(intent: dict, session_state: dict | None = None) -> dict:
     """Build trusted search state or validate bounded display-only text."""
     kind = intent.get("type")

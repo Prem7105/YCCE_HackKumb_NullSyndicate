@@ -284,6 +284,21 @@ def calculate(request: dict) -> dict:
     return payload
 
 
+def describe_result(result: dict, language: str) -> str:
+    value = result["value"]
+    if type(value) in (int, float):
+        unit = " " + result["unit"] if result["unit"] not in {"", "dimensionless"} else ""
+        text = display(value) + unit
+    else:
+        text = result["steps"][-1].replace("**", " to the power ").replace("*", " times ")
+    reply = {
+        "hi-IN": "{value} मिलता है।",
+        "mr-IN": "उत्तर {value} येते।",
+        "en-IN": "The result is {value}.",
+    }.get(language, "The result is {value}.")
+    return reply.format(value=text)
+
+
 def modify(request: dict, edit: dict) -> tuple[dict, dict]:
     name = edit.get("variable")
     variables = request.get("variables", {})

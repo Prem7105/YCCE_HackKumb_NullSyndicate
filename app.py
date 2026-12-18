@@ -22,7 +22,10 @@ from contracts import (
     SERVER, LanguageChange, ModeChange, Ping, PlaybackReceipt, SessionControl,
     SpeechBoundary, Terms, parse_client, validate_mic,
 )
+from math_engine import MathError, calculate, describe_result, modify
+from router import classify, localized, numeric_candidate, normalize
 from session import Session
+from visual_state import SceneError, SearchCursor, build_scene, describe_scene, validate_scene
 from tutor import tutor
 
 app = FastAPI()
@@ -604,8 +607,7 @@ class VoiceConnection:
             else:
                 self.stale += 1
         elif isinstance(event, ModeChange):
-            state.mode = event.value
-            self.emit("mode", value=state.mode)
+            self.set_mode(event.value)
         elif isinstance(event, SessionControl):
             if event.event == "reset":
                 self.invalidate_stt()
@@ -617,6 +619,10 @@ class VoiceConnection:
             self.emit("snapshot", state=state.snapshot())
         elif isinstance(event, Ping):
             self.emit("pong", nonce=event.nonce)
+
+    def set_mode(self, value):
+        self.state.mode = value
+        self.emit("mode", value=value)
 
     async def wait_config(self, provider, revision, terms):
         done = asyncio.get_running_loop().create_future()
@@ -916,11 +922,204 @@ class VoiceConnection:
         finally:
             usage.record(provider.name, provider.get_usage())
 
+    async def speak_local(self, turn, lang, text, **details):
+        if not self.state.current(turn):
+            return
+        clause = self.state.new_clause(turn, spoken_text(text), **details)
+        queue = asyncio.Queue(maxsize=2)
+        queue.put_nowait(clause)
+        queue.put_nowait(None)
+        worker = self.state.register(self.speech_worker(queue, lang, 0.8 if self.state.slow else 1.0), tts=True)
+        await worker
+
+    async def math_work(self, operation, *args):
+        # AST size, arity, exponents and matrix dimensions are independently bounded.
+        async with asyncio.timeout(2):
+            return await asyncio.to_thread(operation, *args)
+
+    async def speak_calculation(self, turn, lang, result, request):
+        text = describe_result(result, lang)
+        await self.speak_local(
+            turn, lang, text, scene=validate_scene(result["scene"]), formula=result["formula"],
+            calculation={**result, "request": request}, topic="Verified calculation",
+        )
+
+    async def local_reply(self, turn, lang, intent):
+        state = self.state
+        name = intent.intent
+        options = intent.values
+        if name in {"stop", "reset"}:
+            if name == "reset":
+                self.control_event(SessionControl(event="reset"))
+            return
+        if name == "language":
+            state.preference = options["value"]
+            if state.preference != "auto":
+                state.language = lang = state.preference
+            self.mark("language.changed", turn, preference=state.preference)
+            await self.speak_local(turn, lang, localized("language", lang))
+            return
+        if name == "mode":
+            self.set_mode(options["value"])
+            await self.speak_local(turn, lang, localized(state.mode, lang))
+            return
+        if name == "notes":
+            self.emit("snapshot", state=state.snapshot())
+            return
+        if name in {"bookmark", "doubt"}:
+            completed = state.completed[-1] if state.completed else None
+            entry = {
+                "turn": state.turn,
+                "text": options.get("text") or (completed or {}).get("question") or state.question,
+            }
+            if name == "bookmark":
+                if state.visible:
+                    entry["scene"] = state.visible
+                if state.formula:
+                    entry["formula"] = state.formula
+            target = state.bookmarks if name == "bookmark" else state.doubts
+            if not any(item["text"] == entry["text"] and item.get("scene") == entry.get("scene") for item in target):
+                target.append(entry)
+            self.emit("snapshot", state=state.snapshot())
+            await self.speak_local(turn, lang, localized(name, lang))
+            return
+        if name == "clarify":
+            await self.speak_local(turn, lang, localized(f"clarify_{options['reason']}", lang))
+            return
+        if name == "modify_variable":
+            if state.calculation is None or "variables" not in state.calculation:
+                await self.speak_local(turn, lang, localized("missing_calculation", lang))
+                return
+            try:
+                request, result = await self.math_work(modify, state.calculation["request"], options)
+            except MathError:
+                await self.speak_local(turn, lang, localized("clarify_variable", lang))
+                return
+            await self.speak_calculation(turn, lang, result, request)
+            return
+        if name == "slow":
+            state.slow = True
+            name = "repeat"
+        if name in {"binary_search", "array_edit", "target", "midpoint", "next", "previous", "resume", "repeat"}:
+            cursor = state.visual_cursor
+            if name == "repeat" and state.completed and not cursor:
+                await self.speak_local(turn, lang, state.completed[-1]["text"])
+                return
+            if name == "binary_search":
+                cursor = SearchCursor.start(options["values"], options["target"])
+            elif cursor is None:
+                message = "missing_repeat" if name in {"repeat", "resume"} else "missing_array"
+                await self.speak_local(turn, lang, localized(message, lang))
+                return
+            elif name == "target":
+                cursor = SearchCursor.start(cursor.values, options["target"])
+            elif name == "array_edit":
+                cursor = SearchCursor.start(options["values"], cursor.target)
+            elif name == "next" or name == "resume" and state.visible_clause == state.completed_visual_clause:
+                cursor = cursor.move(1)
+            elif name == "previous":
+                cursor = cursor.move(-1)
+            scene = cursor.explain_midpoint() if name == "midpoint" else cursor.scene()
+            await self.speak_local(turn, lang, describe_scene(scene, lang, cursor), scene=scene,
+                                   cursor=cursor, topic="Binary search")
+            return
+        if name == "formula":
+            if state.calculation:
+                await self.speak_calculation(turn, lang, state.calculation, state.calculation["request"])
+            elif state.formula:
+                scene = build_scene({"type": "formula"}, state.context())
+                await self.speak_local(turn, lang, state.formula, scene=scene, formula=state.formula)
+            else:
+                await self.speak_local(turn, lang, localized("missing_calculation", lang))
+
+    async def extract_request(self, turn, lang, config):
+        state = self.state
+        provider = chat_factory(self.http, self.headers, config)
+        usage = state.usage
+        usage.calls += 1
+        self.mark("llm.started", turn, provider=provider.name, route="structured")
+        instruction = (
+            "Return a single JSON object. Use only the actual values, units and constraints the learner supplied. "
+            "To compute a problem use {\"kind\":\"math\",\"request\":{...}}. "
+            "Available requests: calculate (relation, target, variables keyed by symbol with value and unit, optional output_unit), "
+            "convert (value, from_unit, to_unit), percentage (value, percent, unit), "
+            "solve/differentiate/integrate (expression tree, variable, optional bounds for integral), "
+            "matrix (action add/multiply/transpose/determinant/inverse, left and optional right). "
+            "Expression trees are numbers, variable names, or {\"op\":\"multiply\",\"args\":[\"I\",\"R\"]}. "
+            "Ops are add, subtract, multiply, divide, power, sin, cos, exp. Equation expressions equal zero. "
+            "For an explicitly supplied binary search array and target use {\"kind\":\"visual\","
+            "\"intent\":{\"type\":\"binary_search\",\"values\":[...],\"target\":number}}. "
+            "For code lines use visual intent type code with lines and one-based line. "
+            "Otherwise use {\"kind\":\"explanation\",\"text\":\"one short localized answer or clarification\"}. "
+            f"Use language {lang} and keep English STEM vocabulary. Confirmed state for resolving references: "
+            f"{json.dumps(state.context(), ensure_ascii=False, separators=(',', ':'))[:1000]}"
+        )
+        messages = [{"role": "system", "content": instruction}, {"role": "user", "content": state.question}]
+        buffer = ""
+        try:
+            async with asyncio.timeout(12), aclosing(provider.stream_response(messages, 600)) as stream:
+                async for delta in stream:
+                    if not state.current(turn):
+                        raise asyncio.CancelledError
+                    buffer += delta
+                    if len(buffer) > 8192:
+                        raise ProviderFailure("structured_response_limit")
+            text = buffer.strip()
+            if text.startswith("\x60\x60\x60"):
+                parts = text.splitlines()
+                text = "\n".join(parts[1:-1])
+            decoded = json.loads(text)
+            if not isinstance(decoded, dict):
+                raise ValueError("Expected a structured request object")
+            return decoded
+        except asyncio.CancelledError:
+            usage.cancelled += 1
+            await provider.cancel()
+            raise
+        finally:
+            usage.record(provider.name, provider.get_usage())
+
+    async def structured_reply(self, turn, lang, config):
+        try:
+            output = await self.extract_request(turn, lang, config)
+            if output.get("kind") == "math":
+                request = output.get("request")
+                result = await self.math_work(calculate, request)
+                await self.speak_calculation(turn, lang, result, request)
+                return
+            if output.get("kind") == "visual" and isinstance(output.get("intent"), dict):
+                intent = output["intent"]
+                scene = build_scene(intent)
+                if intent.get("type") == "binary_search":
+                    cursor = SearchCursor.start(intent.get("values"), intent.get("target"))
+                    await self.speak_local(turn, lang, describe_scene(scene, lang, cursor),
+                                           scene=scene, cursor=cursor, topic="Binary search")
+                    return
+                text = output.get("text")
+                if isinstance(text, str) and text.strip():
+                    await self.speak_local(turn, lang, text, scene=scene)
+                    return
+            if output.get("kind") == "explanation" and isinstance(output.get("text"), str) and output["text"].strip():
+                await self.speak_local(turn, lang, output["text"])
+                return
+        except (MathError, ValueError):
+            pass
+        await self.speak_local(turn, lang, localized("clarify_calculation", lang))
+
     async def respond(self, turn, lang):
         state = self.state
         if not state.current(turn):
             return
         try:
+            intent = classify(state.question)
+            self.mark("intent.classified", turn, intent=intent.intent, confidence=intent.confidence)
+            if intent.intent != "question":
+                state.usage.bypass += 1
+                try:
+                    await self.local_reply(turn, lang, intent)
+                except SceneError:
+                    await self.speak_local(turn, lang, localized("unsorted_array", lang))
+                return
             config = configured_chat()
             if config[0] == "sarvam-legacy":
                 async with asyncio.timeout(25):
@@ -928,7 +1127,10 @@ class VoiceConnection:
                 return
             try:
                 async with asyncio.timeout(25):
-                    await self.stream_tutor(turn, lang, config)
+                    if numeric_candidate(state.question) or re.search(r"\bbinary search\b.*\d", normalize(state.question)):
+                        await self.structured_reply(turn, lang, config)
+                    else:
+                        await self.stream_tutor(turn, lang, config)
             except Exception:
                 fallback = configured_chat(fallback=True)
                 if not fallback or fallback == config or not state.current(turn) or any(

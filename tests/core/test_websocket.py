@@ -1,4 +1,5 @@
 import asyncio
+import json
 import threading
 import unittest
 from unittest.mock import patch
@@ -9,7 +10,8 @@ import app
 
 
 class Recognition:
-    def __init__(self, stalled=False):
+    def __init__(self, stalled=False, questions=None):
+        self.questions = questions
         self.incoming = asyncio.Queue()
         self.stalled = stalled
         self.closed = False
@@ -28,7 +30,7 @@ class Recognition:
     async def send_end(self):
         if not self.stalled:
             self.incoming.put_nowait({
-                "event": "transcript.final", "text": "Explain flux",
+                "event": "transcript.final", "text": next(self.questions) if self.questions else "Explain flux",
                 "language": "mr-IN", "utterance_id": self.count,
             })
 
@@ -65,6 +67,20 @@ async def fake_tutor(output, headers, http, turn, lang, history):
     await output.send_json({"kind": "card", "turn": turn, "text": "Faraday"})
     await output.send_json({"kind": "pcm", "turn": turn, "audio": "AQI="})
     history.append({"role": "assistant", "content": "Magnetic flux describes the field through an area."})
+
+
+class Speech:
+    async def connect(self, language, pace):
+        pass
+
+    async def stream_audio(self, text):
+        yield "AQI="
+
+    async def close(self):
+        pass
+
+    async def cancel(self):
+        pass
 
 
 class WebSocketTests(unittest.TestCase):
@@ -134,6 +150,85 @@ class WebSocketTests(unittest.TestCase):
                 utterance(socket, 3)
                 self.assertEqual(until(socket, "pcm")["turn"], 3)
                 self.assertTrue(cancelled.is_set())
+
+    def test_verified_calculation_then_local_edit(self):
+        questions = iter(["Calculate voltage for 2 ampere and 10 ohm", "Current half karo"])
+        calls = []
+
+        class Chat:
+            name = "test"
+
+            async def stream_response(self, messages, max_tokens):
+                calls.append(messages)
+                yield json.dumps({
+                    "kind": "math",
+                    "request": {"operation": "calculate", "target": "V",
+                                "variables": {"I": {"value": 2, "unit": "ampere"},
+                                              "R": {"value": 10, "unit": "ohm"}},
+                                "relation": {"op": "multiply", "args": ["I", "R"]}},
+                })
+
+            def get_usage(self):
+                return {"input_tokens": 40, "output_tokens": 20, "total_tokens": 60}
+
+        def factory(headers):
+            return Recognition(questions=questions)
+
+        settings = {"SARVAM_API_KEY": "test-only", "CHAT_PROVIDER": "sarvam"}
+        with patch.dict("os.environ", settings), patch.object(app, "recognition_factory", factory), \
+             patch.object(app, "speech_factory", lambda headers: Speech()), \
+             patch.object(app, "chat_factory", lambda *args: Chat()):
+            with self.client.websocket_connect("/voice", headers=self.headers) as socket:
+                ready = until(socket, "ready")
+                utterance(socket, 1)
+                scene = until(socket, "visual", turn=1)
+                first = until(socket, "pcm", turn=1)
+                self.assertIn("20 V", scene["scene"]["steps"][-1])
+                self.assertIn("20 volt", first["text"])
+                until(socket, "playback.end", turn=1)
+                receipt = {"session": ready["session"], "turn": 1, "clause": first["clause"]}
+                socket.send_json({**receipt, "event": "playback.start", "frame": 320})
+                socket.send_json({**receipt, "event": "playback.complete", "frame": 321})
+                utterance(socket, 2)
+                changed = until(socket, "visual", turn=2)
+                second = until(socket, "pcm", turn=2)
+                self.assertIn("10 V", changed["scene"]["steps"][-1])
+                self.assertIn("10 volt", second["text"])
+                socket.send_json({"event": "snapshot"})
+                snapshot = until(socket, "snapshot")["state"]
+                self.assertEqual(snapshot["usage"]["local_bypass"], 1)
+                self.assertEqual(snapshot["variables"]["V"]["value"], 20)
+                self.assertEqual(len(calls), 1)
+
+    def test_interrupted_scene_resumes_with_fresh_turn(self):
+        questions = iter(["Binary search in [1, 4, 9] for 9", "Ruko, mid kaise nikala?", "Resume"])
+        settings = {"SARVAM_API_KEY": "test-only", "CHAT_PROVIDER": "sarvam"}
+        with patch.dict("os.environ", settings), \
+             patch.object(app, "recognition_factory", lambda headers: Recognition(questions=questions)), \
+             patch.object(app, "speech_factory", lambda headers: Speech()):
+            with self.client.websocket_connect("/voice", headers=self.headers) as socket:
+                ready = until(socket, "ready")
+                utterance(socket, 1)
+                scene = until(socket, "visual", turn=1)
+                until(socket, "playback.end", turn=1)
+                socket.send_json({
+                    "event": "playback.start", "session": ready["session"],
+                    "turn": 1, "clause": scene["clause"], "frame": 321,
+                })
+                utterance(socket, 2)
+                midpoint = until(socket, "visual", turn=2)
+                self.assertEqual(midpoint["scene"]["type"], "formula")
+                socket.send_json({
+                    "event": "playback.complete", "session": ready["session"],
+                    "turn": 1, "clause": scene["clause"], "frame": 322,
+                })
+                utterance(socket, 3)
+                resumed = until(socket, "visual", turn=3)
+                self.assertEqual(resumed["scene"], scene["scene"])
+                socket.send_json({"event": "snapshot"})
+                snapshot = until(socket, "snapshot")["state"]
+                self.assertEqual(snapshot["completed"], [])
+                self.assertEqual(len(snapshot["interrupted"]), 1)
 
     def test_final_timeout_recovers_and_restores_terms(self):
         def factory(headers):
