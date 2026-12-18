@@ -22,7 +22,7 @@ async function copyText(button,text) {
   } catch { button.textContent = 'Select and copy manually' }
 }
 const HUD = (() => {
-  let log = [], samples = [], stats = {}, levels = [], timeouts = 0
+  let log = [], samples = [], visualSkews = [], stats = {}, levels = [], timeouts = 0
   let session, turn, end, started, timer
   const ms = n => Math.round(n)+' ms'
   const canvas = el('levels'), pen = canvas.getContext('2d')
@@ -40,7 +40,7 @@ const HUD = (() => {
   }
   // Only measured fields are shareable. Never serialize arbitrary messages.
   function record(event,d={}) {
-    if (!/^[a-zA-Z. _-]{1,40}$/.test(event)) return
+    if (!/^[a-zA-Z. _-]{1,48}$/.test(event)) return
     const row = {event,session,turn:d.turn ?? turn,ms:performance.now()}
     for (const k of ['clause','frame','offset','revision','ttfa_ms','cutoff_ms','cut','commit','visible','audible','skew',
       'queueDepth','queueSamples','rejectedPackets','underruns','renderedSamples','firstSilentSample','candidateOnsetFrame','acceptedOnsetFrame','detectionDelaySamples','staleSamples','input_tokens','output_tokens','cost','stt_ms','llm_ms','tts_ms','sequence']) {
@@ -50,7 +50,14 @@ const HUD = (() => {
     for (const k of ['lang','detected','source','provider','route','mode']) {
       if (typeof d[k] === 'string' && /^[\w .-]{1,40}$/.test(d[k])) row[k] = d[k]
     }
-    if (event === 'scene.paint') detail({lastPaintSkewMs:d.skew})
+    if (event === 'scene.paint' && Number.isFinite(d.skew)) {
+      row.abs_skew_ms = Math.abs(d.skew)
+      visualSkews.push(row.abs_skew_ms)
+      if (visualSkews.length > 200) visualSkews.shift()
+      const sorted = visualSkews.slice().sort((a,b)=>a-b)
+      const quantile = p => { const i=p*(sorted.length-1), j=Math.floor(i); return sorted[j]+(i-j)*(sorted[Math.ceil(i)]-sorted[j]) }
+      detail({lastPaintSkewMs:d.skew,visualP50Ms:quantile(.5),visualP95Ms:quantile(.95),visualSamples:sorted.length,visualSource:'rAF paint proxy'})
+    }
     if (event === 'packet.drop' || event === 'scene.drop') detail({[event]:(stats[event] || 0)+1})
     if (log.length >= 20000) log.shift()
     log.push(row)
@@ -59,8 +66,10 @@ const HUD = (() => {
     session = id
     log = []
     samples = []
+    visualSkews = []
     stats = {}
     timeouts = turn = 0
+    end = started = null
     level(null)
     begin(0)
     show('cut','—')

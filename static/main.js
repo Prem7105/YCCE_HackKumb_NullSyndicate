@@ -92,7 +92,8 @@ function retryConnection(s,event={}) {
   if (current !== s) return
   if (s.replay || [1003,1007,1008,1009,1010,4001,4003,4401,4403].includes(event.code)) return closeSession(s,'Connection closed. Start again.')
   if (s.ready) {
-    recovery = {terms:s.terms.slice(),topic:el('topic').textContent,lang:el('lang').value,muted:s.stream?.getAudioTracks()[0]?.enabled === false}
+    const confirmed = s.termsConfirmed || !s.reconnecting || !recovery
+    recovery = {terms:confirmed ? s.terms.slice() : recovery.terms,topic:confirmed ? el('topic').textContent : recovery.topic,lang:el('lang').value,muted:s.stream?.getAudioTracks()[0]?.enabled === false}
     interrupt(s)
     Notes.metadata(el('topic').textContent,elapsed(s))
     Notes.archive()
@@ -233,6 +234,7 @@ function receive(s,d) {
         el('apply').disabled = false
       }
       if (d.fatal) closeSession(s,d.text)
+      else if (!s.playing) { s.busy = false; if (s.strict) send(s,'snapshot') }
       break
     case 'ack':
       if (!s.pending || (d.revision != null && d.revision !== s.pending.revision) || (d.event && d.event !== 'terms')) break
@@ -242,6 +244,7 @@ function receive(s,d) {
         if (el('topic').textContent !== topic) invalidate(s)
         show('topic',topic)
         s.terms = terms
+        s.termsConfirmed = true
         show('confirmed','Confirmed · '+(terms.join(', ') || 'none'))
         show('count',terms.length+'/50')
       }
@@ -344,7 +347,8 @@ function failVad(s,message,original) {
   // Keep the worklet informed before explicitly selecting its energy detector.
   s.node.port.postMessage(error)
   s.node.port.postMessage({kind:'vad.config',session:s.id,mode:'adaptive'})
-  detectorMode(s,'adaptive','Neural VAD unavailable · adaptive energy requested')
+  show('detector','Adaptive requested')
+  show('notice','Neural VAD unavailable · adaptive energy requested')
 }
 function createVadWorker(s) {
   if (s.worker || s.workerFailed) return
@@ -452,10 +456,11 @@ function worklet(s,d) {
     return
   }
   if (d.kind === 'speech_end') {
-    send(s,'speech_end',{turn:s.turn,frame:d.frame,offset:d.offset})
+    const timing = Number.isSafeInteger(d.decisionFrame) ? {...d,frame:d.decisionFrame,offset:0} : d
+    send(s,'speech_end',{turn:s.turn,frame:d.frame,offset:d.offset,decisionFrame:d.decisionFrame})
     s.end = performance.now()
-    HUD.speechEnd(s.ctx,d)
-    HUD.record('vad.speech_end',d)
+    HUD.speechEnd(s.ctx,timing)
+    HUD.record('vad.speech_end',timing)
     show('vad','Listening')
     show('activity','Thinking…')
   } else if (d.kind === 'first' || d.kind === 'playback.start') {
@@ -652,6 +657,10 @@ function updateLearning(s,state) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return
   const id = typeof v.active_question === 'string' && /^\d+:\d+$/.test(v.active_question) ? v.active_question : null
   const prompt = id && typeof v.prompt === 'string' ? v.prompt : ''
+  if (id && s.questionId && id !== s.questionId) {
+    const [nextTurn,nextClause] = id.split(':').map(Number), [priorTurn,priorClause] = s.questionId.split(':').map(Number)
+    if (nextTurn < priorTurn || nextTurn === priorTurn && nextClause < priorClause) return
+  }
   if (id !== s.questionId || v.hint_used === true) clearHint(s)
   s.questionId = id
   s.hintAvailable = v.hint_available === true

@@ -19,11 +19,12 @@ const Visuals = (() => {
     turn = t
     last = -1
     active = null
-    if (freeze && el('card').children.length && !el('card').querySelector('p')) {
+    if (freeze && el('card').dataset.scene === 'true') {
       el('paused').hidden = false
       el('card').querySelector('.active')?.classList.remove('active')
     } else {
       el('paused').hidden = true
+      delete el('card').dataset.scene
       show('step','VOICE LESSON')
       show('title','Ask a STEM question')
       el('card').replaceChildren(element('p','Speak in Hindi, Marathi or a mix with English. Diagrams and formulas appear with the explanation.'))
@@ -107,7 +108,7 @@ const Visuals = (() => {
       if (mid !== null && labels.length) cell.append('↑ ',labels.join(' / '))
       cells.append(cell)
     })
-    const comparison = mid === null ? 'Empty range' : a[mid] === target ? 'Found at index '+mid :
+    const comparison = mid === null ? 'Empty range · target absent' : s.result === 'searching' && s.next_low == null && s.next_high == null ? 'Compare index '+mid+' (value '+a[mid]+') with target' : a[mid] === target ? 'Found at index '+mid :
       a[mid] < target ? a[mid]+' < '+target+' → next low = '+(mid+1) :
       a[mid]+' > '+target+' → next high = '+(mid-1)
     const caption = 'Target '+target+' · '+comparison
@@ -125,23 +126,34 @@ const Visuals = (() => {
         box.append(code(s))
         caption = s.title || 'Code'
       } else {
-        const text = s.type === 'formula' ? s.expression : d.text
+        const text = s.type === 'formula' ? s.expression : d.text || s.explanation
         if (typeof text !== 'string' || !text.trim() || text.length > 2048) return drop(d)
         box.append(element('div',text,'formula'))
         caption = text
+        if (s.type === 'formula' && Array.isArray(s.steps)) {
+          const steps = s.steps.filter(t=>typeof t==='string' && t.length<=180).slice(0,16)
+          if (steps.length) {
+            const list=element('ol','','formulaSteps')
+            steps.forEach(t=>list.append(element('li',t)))
+            box.append(list)
+            caption += ' · '+steps.join(' · ')
+          }
+        }
       }
     } catch { return drop(d) }
     active.drawn = true
     active.caption = String(s.caption || caption).slice(0,2048)
     el('paused').hidden = true
-    show('step',Number.isInteger(s.step) ? 'STEP '+s.step+(s.total >= s.step ? ' OF '+s.total : '') : 'LESSON')
+    const total = s.total_steps ?? s.total
+    show('step',Number.isInteger(s.step) ? 'STEP '+s.step+(Number.isInteger(total) && total >= s.step ? ' OF '+total : '') : 'LESSON')
     show('title',String(s.title || 'Key idea').slice(0,160))
     el('card').replaceChildren(box)
+    el('card').dataset.scene = 'true'
     el('lesson').scrollTop = 0
     const commit = performance.now(), audible = active.audible
     HUD.record('scene.commit',{...d,commit,audible})
     paint = requestAnimationFrame(() => {
-      if (document.hidden || !valid(d) || last !== d.clause) return drop(d)
+      if (document.hidden || !valid(d) || last !== d.clause) { HUD.record('scene.paint_skipped',d); return drop(d) }
       const visible = performance.now()
       HUD.record('scene.paint',{...d,commit,audible,visible,skew:audible == null ? null : visible-audible,source:'rAF proxy'})
     })
