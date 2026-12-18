@@ -210,7 +210,7 @@ body:has(#go:not([hidden])) #levels{display:none}
 .blush .stage-copy{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
 .blush .orb-state{display:inline-flex;align-items:center;gap:8px;margin:0;min-height:30px;padding:3px 12px 3px 10px;border-radius:9999px;background:#EFF6FF;color:var(--blush-ink-2);font-size:13px;font-weight:700;transition:background-color var(--dur) var(--ease),color var(--dur) var(--ease)}
 .blush .orb-state-icon{width:14px;height:14px;background:currentColor;-webkit-mask:var(--i-dot) center/contain no-repeat;mask:var(--i-dot) center/contain no-repeat}
-.blush .stage #activity{display:block;margin:0;color:var(--blush-ink);font:700 clamp(18px,1.5vw,24px)/1.3 var(--font-ui);letter-spacing:-.015em;overflow-wrap:anywhere}
+.blush .stage #activity{display:block;margin:0;color:var(--blush-ink);font:700 clamp(17px,1.35vw,21px)/1.3 var(--font-ui);letter-spacing:-.015em;overflow-wrap:anywhere}
 .blush .stage #notice{margin:0;max-width:46ch;color:var(--blush-ink-2);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
 
 /* State mapping. Static by default; motion is opt-in below and limited to real state changes. */
@@ -306,9 +306,9 @@ body:has(#go:not([hidden])) #levels{display:none}
 .blush #lessonExpand:hover{transform:translateY(-1px);box-shadow:var(--shadow-lift);color:var(--blush-pink-strong)}
 .blush #lesson:has(#paused:not([hidden]))>.row{background:rgba(255,255,255,.96);border-radius:16px}
 .blush .lesson-eyebrow{margin:clamp(16px,4vh,48px) 0 8px;color:var(--blush-ink-2);font-size:15px}
-.blush #lesson #title{margin:12px 0 16px;color:var(--blush-ink);font:700 clamp(30px,2.6vw,44px)/1.15 var(--font-ui);letter-spacing:-.02em;text-wrap:balance}
-.blush #lesson:has(#card>p:only-child) #title{max-width:18ch;font-size:clamp(32px,3vw,46px)}
-.blush #lesson #card>p{color:var(--blush-ink-2);font-size:clamp(16px,1.2vw,18px);line-height:1.65}
+.blush #lesson #title{margin:12px 0 16px;color:var(--blush-ink);font:700 clamp(27px,2.3vw,38px)/1.15 var(--font-ui);letter-spacing:-.02em;text-wrap:balance}
+.blush #lesson:has(#card>p:only-child) #title{max-width:18ch;font-size:clamp(28px,2.5vw,38px)}
+.blush #lesson #card>p{color:var(--blush-ink-2);font-size:clamp(16px,1.1vw,17px);line-height:1.65}
 .blush .lesson-guide{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:24px}
 .blush .lesson-guide span{padding:6px 14px;border-radius:9999px;background:var(--blush-light);border:1px solid #BFDBFE;color:var(--blush-pink-text);font-size:14px;font-weight:600;line-height:1.6}
 .blush #lesson:has(#card[data-scene]) .lesson-eyebrow{display:none}
@@ -495,7 +495,7 @@ body:has(#go:not([hidden])) #levels{display:none}
 .blush dialog{border:1px solid var(--glass-edge);border-radius:24px;padding:28px;width:min(calc(100vw - 32px),720px);max-height:calc(100dvh - 32px);background:#fff;color:var(--blush-ink);box-shadow:var(--shadow-float);overflow:auto}
 .blush dialog::backdrop{background:rgba(15,23,42,.34)}
 .blush #panel,.blush #preview{background:#fff}
-.blush #panel h2,.blush #preview>h2{color:var(--blush-ink);font:700 clamp(20px,1.8vw,26px)/1.3 var(--font-ui);letter-spacing:-.02em}
+.blush #panel h2,.blush #preview>h2{color:var(--blush-ink);font:700 clamp(20px,1.6vw,24px)/1.3 var(--font-ui);letter-spacing:-.02em}
 .blush #panel h2:not(:first-of-type){margin-top:28px}
 .blush dialog form button,.blush #panel button,.blush #preview .row button{
   min-height:44px;padding:8px 18px;border:1px solid var(--line-strong);border-radius:9999px;background:#fff;color:var(--blush-ink);font:600 14px/1.3 var(--font-ui);
@@ -633,7 +633,8 @@ body:has(#go:not([hidden])) #levels{display:none}
   .blush .stage #activity{font-size:18px}
   .blush .stage #notice{font-size:13px}
   .blush #lesson{padding:18px 18px 20px;border-radius:24px}
-  .blush #lesson #title{font-size:clamp(26px,7.4vw,32px)}
+  .blush #lesson #title,
+  .blush #lesson:has(#card>p:only-child) #title{font-size:clamp(24px,6.6vw,28px)}
   .blush .lesson-eyebrow{margin-top:16px}
   .blush #transcript{padding:12px 12px 10px 14px}
   .blush #transcript #log article[data-speaker=student]{margin-left:6%}
