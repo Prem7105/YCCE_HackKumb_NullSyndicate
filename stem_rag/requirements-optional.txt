@@ -1,0 +1,12 @@
+# Optional runtime dependencies for external intfloat/multilingual-e5-small
+# ONNX semantic retrieval and offline index building (python -m stem_rag.build_index).
+#
+# NOT required for lexical retrieval (AAROH_RAG_MODE=lexical) or default startup
+# (AAROH_RAG_MODE=off). Do NOT merge these into root requirements.txt unless
+# measured hybrid evaluation justifies enabling hybrid mode in production.
+#
+# Install into a separate environment when staging local E5 assets outside Git:
+#   pip install -r stem_rag/requirements-optional.txt
+numpy>=1.26,<3
+onnxruntime>=1.17,<2
+tokenizers>=0.19,<1
