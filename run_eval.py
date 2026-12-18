@@ -126,7 +126,7 @@ async def run_trial(ws, job, *, timeout=12, clock=time.monotonic, sleep=asyncio.
     result = {"id": job["id"], "condition": job["condition"], "status": "pending",
               "transcript": None, "detected": None, "speech_end_to_pcm_arrival_ms": None,
               "ttfa_ms": None, "cut_ms": None, "stale_frames": None,
-              "ack_terms": None, "ack_verified": False, "events": []}
+              "ack_terms": None, "ack_revision": None, "ack_verified": False, "events": []}
     session = None
     ended = None
     started = clock()
@@ -212,7 +212,9 @@ async def run_trial(ws, job, *, timeout=12, clock=time.monotonic, sleep=asyncio.
         await send("terms", terms=job["terms"], revision=1)
         phase = "vocabulary_ack"
         ack = await until("ack")
-        if ack.get("revision") != 1:
+        revision = ack.get("revision")
+        result["ack_revision"] = revision
+        if type(revision) is not int or revision != 1:
             raise ReplayFailure("unexpected vocabulary revision")
         result["ack_terms"] = ack.get("terms")
         if ack.get("terms") is not None:
