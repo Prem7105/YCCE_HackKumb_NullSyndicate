@@ -1039,8 +1039,8 @@
   --cls-error-border: rgba(214, 74, 94, .55);
   --cls-error-ink: var(--error-text);
   min-height: 0;
-  gap: 10px;
-  padding: 14px 16px;
+  gap: 8px;
+  padding: 10px 14px;
   border: 1px solid var(--glass-edge);
   border-radius: 22px;
   background: var(--cls-surface);
@@ -1071,8 +1071,35 @@
 }
 
 .blush .classroom-panel .classroom-header {
-  padding-bottom: 8px;
+  padding-bottom: 6px;
   border-bottom: 1px solid var(--line);
+}
+.blush .classroom-panel .classroom-section {
+  gap: 6px;
+}
+/* Compact wrapped context header keeps both language chips beside Problems at 1024px–1366px. */
+.blush .classroom-panel #classroomContext {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.blush .classroom-panel #classroomContext > strong {
+  order: -1;
+  flex: 0 0 auto;
+}
+.blush .classroom-panel #classroomContext > .classroom-language {
+  order: 0;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  gap: 4px 6px;
+}
+.blush .classroom-panel #classroomContext > .classroom-topic-list,
+.blush .classroom-panel #classroomContext > .classroom-empty,
+.blush .classroom-panel #classroomContext > .classroom-sources {
+  order: 1;
+  flex: 1 1 100%;
 }
 .blush .classroom-panel .classroom-header > strong {
   color: var(--blush-ink);
@@ -1100,6 +1127,7 @@
   gap: 6px;
 }
 .blush .classroom-panel .classroom-topic {
+  position: relative;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto;
   grid-template-areas: "action domain";
@@ -1117,10 +1145,12 @@
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 .blush .classroom-panel .classroom-topic[aria-current="true"],
 .blush .classroom-panel .classroom-topic[data-state="active"] {
+  order: -1;
   grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-areas: "title action domain";
   min-height: 44px;
@@ -1189,6 +1219,12 @@
 
 /* Language preference versus confirmed reply language. */
 .blush .classroom-panel .classroom-language-mode,
+.blush .classroom-panel .classroom-language-value {
+  padding: 2px 8px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.blush .classroom-panel .classroom-language-mode,
 .blush .classroom-panel .classroom-language-mode[data-mode="manual"] {
   border-color: var(--line);
   background: #fff;
@@ -1215,7 +1251,7 @@
   color: var(--blush-ink-2);
 }
 .blush .classroom-panel a.classroom-source {
-  min-height: 36px;
+  min-height: 44px;
   border-color: rgba(201, 52, 111, .3);
   background: #fff;
   color: var(--blush-pink-text);
@@ -1287,26 +1323,39 @@
   }
 }
 @media (max-width: 1023px) {
-  .blush .classroom-panel { scroll-margin-top: 72px; }
+  .blush .classroom-panel,
+  .blush .classroom-panel :is(button, a) {
+    scroll-margin-block: 72px calc(var(--dock-h) + 24px);
+  }
 }
 @media (max-width: 600px) {
   .blush .classroom-panel { padding: 12px 14px; border-radius: 20px; }
+  .blush .classroom-panel #classroomContext > .classroom-language {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+  .blush .classroom-panel .classroom-topic[aria-current="true"],
+  .blush .classroom-panel .classroom-topic[data-state="active"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "title title" "action domain";
+  }
+  .blush .classroom-panel .classroom-topic-current { justify-self: start; }
 }
 
 /* With the classroom card in the voice column, the stage becomes compact so the
    transcript keeps a readable height on laptop screens. */
 @media (min-width: 1024px) and (min-height: 600px) {
   .blush .workspace:has(> .classroom-panel:not([hidden])) {
-    --orb: clamp(92px, 12.5vh, 150px);
+    --orb: clamp(92px, 12vh, 146px);
     grid-template-rows: auto minmax(120px, auto) minmax(120px, 1fr) minmax(128px, auto);
   }
   .blush .workspace:has(> .classroom-panel:not([hidden])) > .stage {
-    padding-block: 12px;
+    padding-block: 10px;
   }
   .blush .workspace:has(> .classroom-panel:not([hidden])) .orb-wrap {
-    margin-block: 2px 8px;
+    margin-block: 2px 6px;
   }
   .blush .classroom-panel {
-    max-height: clamp(140px, 24vh, 300px);
+    max-height: clamp(176px, 28vh, 320px);
   }
 }

@@ -38,11 +38,16 @@ function connect(url) {
 }
 const fixture = `(() => {
   const sent=[],port=[]
-  const track={enabled:true}
-  const s={id:'fixture-session',ready:true,strict:true,turn:4,terms:[],texts:new Map(),clauses:new Map(),reported:new Set(),
-    ws:{readyState:1,send:d=>sent.push(d)},node:{port:{postMessage:d=>port.push(d)}},
-    inputGate:{gain:{value:1}},stream:{getAudioTracks:()=>[track]}}
-  current=s; Notes.reset(); Notes.session(s.id); Visuals.reset(s.id,s.turn); Classroom.begin(s,true)
+  const track={enabled:true,readyState:'live',getSettings:()=>({})}
+  const s={turn:4,terms:[],texts:new Map(),clauses:new Map(),reported:new Set(),
+    ws:{readyState:1,send:d=>sent.push(d)},node:{connect(){},port:{postMessage:d=>port.push(d)}},
+    ctx:{state:'running',currentTime:0,sampleRate:24000,createGain:()=>({gain:{value:1},connect(){}})},
+    source:{connect(){}},stream:{getAudioTracks:()=>[track]}}
+  current=s; Notes.reset()
+  receive(s,{kind:'ready',session:'fixture-session',features:{context_v1:true,modes:true,hints:true}})
+  Visuals.reset(s.id,s.turn)
+  sent.length=0
+  el('go').hidden=true; el('stop').hidden=false
   const base={kind:'snapshot',session:s.id,turn:4,state:{session:s.id,turn:4,revision:11,
     context:{v:1,revision:3,active_id:'g1',language:'hi-IN',threads:[
       {id:'c1',label:'Circuit A',domain:'circuits'},
@@ -62,7 +67,8 @@ const fixture = `(() => {
   document.getElementById('mute').hidden=false
   document.getElementById('terms').dispatchEvent(new KeyboardEvent('keydown',{altKey:true,code:'KeyM',bubbles:true}))
   const shortcutsIgnored=track.enabled
-  document.getElementById('mute').hidden=true
+  document.getElementById('mute').hidden=false
+  window.fixtureSession={s,port,sent,base}
   return {count,contextRevision:s.classContext.revision,active:s.classContext.active_id,
     panels:[!document.getElementById('classroom').hidden,!document.getElementById('classroomHold').hidden],
     sourceTag:document.querySelector('.classroom-source')?.tagName,sourceText:document.querySelector('.classroom-source')?.textContent,
@@ -88,12 +94,15 @@ async function main() {
       if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text)
       return r.result.value
     }
-    for(const [width,height] of [[360,800],[768,1024],[1366,768],[1440,900]]) {
+    console.log('Screenshots '+outputs)
+    const verify = require('./verify')
+    for(const [width,height] of [[1366,768],[1536,864],[1024,768],[768,1024],[390,844],[360,800],[320,640],[844,390],[1440,900]]) {
       errors.length=0
       await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false})
       await cdp.send('Emulation.setEmulatedMedia',{media:'screen',features:[{name:'prefers-reduced-motion',value:'reduce'}]})
-      await cdp.send('Page.navigate',{url})
-      await until(()=>evaluate('document.readyState === "complete" && typeof Classroom !== "undefined"'))
+      await cdp.send('Page.navigate',{url:url+'?width='+width})
+      await until(()=>evaluate('location.search === "?width='+width+'" && document.readyState === "complete" && typeof Classroom !== "undefined"'))
+      await verify.initial(evaluate)
       const state=await evaluate(fixture)
       assert.deepEqual(state.panels,[true,true]);assert.equal(state.count,1)
       assert.equal(state.contextRevision,3);assert.equal(state.active,'g1')
@@ -107,6 +116,8 @@ async function main() {
       const png=await cdp.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})
       const file=path.join(outputs,`classroom-${width}.png`);fs.writeFileSync(file,Buffer.from(png.data,'base64'))
       console.log('PASS '+width+'x'+height+' visible panel, snapshot ordering, safe source, no overflow: '+file)
+      await verify.connected({evaluate,cdp,width,outputs})
+      assert.deepEqual(errors,[],'connected browser errors at '+width)
     }
     console.log('Browser: '+version.stdout.trim())
   } finally {
