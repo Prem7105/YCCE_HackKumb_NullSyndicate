@@ -986,3 +986,327 @@
     display: none;
   }
 }
+
+/* ============================================================
+ * 10. Blush Glass integration (presentation only)
+ * Everything below is scoped to html.blush so the rules above stay the
+ * standalone fallback. The classroom card joins the voice column
+ * (stage, classroom, transcript); the lesson keeps the right column.
+ * ============================================================ */
+
+.blush .workspace:has(> .classroom-panel:not([hidden])) {
+  grid-template-areas:
+    "stage lesson"
+    "classroom lesson"
+    "transcript lesson"
+    "transcript practice";
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+
+@media (max-width: 1023px) {
+  .blush .workspace:has(> .classroom-panel:not([hidden])) {
+    grid-template-areas: "stage" "classroom" "lesson" "transcript" "practice";
+    grid-template-rows: none;
+  }
+}
+
+.blush .classroom-panel {
+  --cls-surface: rgba(255, 255, 255, .86);
+  --cls-card: #fff;
+  --cls-sky: var(--blush-light);
+  --cls-powder: var(--blush-soft);
+  --cls-lavender: var(--peach-wash);
+  --cls-mint: #EEF8F2;
+  --cls-ink: var(--blush-ink);
+  --cls-charcoal: var(--blush-ink);
+  --cls-graphite: var(--blush-ink-2);
+  --cls-blue: var(--blush-pink-strong);
+  --cls-blue-ink: var(--blush-pink-text);
+  --cls-blue-hover: var(--blush-light);
+  --cls-blue-border: var(--blush-pink-strong);
+  --cls-line: var(--line);
+  --cls-control-border: var(--line-strong);
+  --cls-muted-bg: #F4EEF1;
+  --cls-muted-border: #D3C2CB;
+  --cls-muted-ink: var(--blush-ink-2);
+  --cls-pending-bg: var(--warning-wash);
+  --cls-pending-border: rgba(201, 138, 27, .55);
+  --cls-pending-ink: var(--warning-text);
+  --cls-live-bg: #EEF8F2;
+  --cls-live-border: rgba(47, 158, 106, .45);
+  --cls-live-ink: var(--success-text);
+  --cls-error-bg: var(--error-wash);
+  --cls-error-border: rgba(214, 74, 94, .55);
+  --cls-error-ink: var(--error-text);
+  min-height: 0;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 22px;
+  background: var(--cls-surface);
+  box-shadow: var(--glass-inner), var(--shadow-soft);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  letter-spacing: normal;
+  scrollbar-width: thin;
+  scrollbar-color: #E3B9CB transparent;
+}
+
+/* State is also written in the feedback text; the edge colour only reinforces it. */
+.blush .classroom-panel[data-state="busy"] { border-color: var(--cls-pending-border); }
+.blush .classroom-panel[data-state="pending"] { border-color: rgba(201, 52, 111, .45); }
+.blush .classroom-panel[data-state="disconnected"] { border-color: var(--glass-edge); }
+
+/* Single column inside the voice column at every width. */
+.blush .classroom-panel:has(> #classroomContext:not([hidden])):has(> #classroomHold:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "header" "context" "hold";
+  gap: 10px;
+}
+.blush .classroom-panel:has(> #classroomContext:not([hidden])):has(> #classroomHold:not([hidden])) > #classroomHold {
+  padding-top: 10px;
+  padding-inline-start: 0;
+  border-top: 1px solid var(--line);
+  border-inline-start: 0;
+}
+
+.blush .classroom-panel .classroom-header {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.blush .classroom-panel .classroom-header > strong {
+  color: var(--blush-ink);
+  font: 700 15px/1.3 var(--font-ui);
+  letter-spacing: -.01em;
+  text-transform: none;
+}
+.blush .classroom-panel .classroom-feedback {
+  border-color: rgba(201, 52, 111, .25);
+  background: var(--blush-light);
+  color: var(--blush-pink-text);
+  font-weight: 600;
+}
+.blush .classroom-panel .classroom-section > strong {
+  color: var(--blush-ink-2);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Problems: one compact row each. The switch button already names the problem,
+   so its separate title stays for screen readers but is not repeated visually. */
+.blush .classroom-panel .classroom-topic-list,
+.blush .classroom-panel:has(> #classroomHold[hidden]) .classroom-topic-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.blush .classroom-panel .classroom-topic {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto;
+  grid-template-areas: "action domain";
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: none;
+}
+.blush .classroom-panel .classroom-topic:has(> .classroom-topic-action) > .classroom-topic-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.blush .classroom-panel .classroom-topic[aria-current="true"],
+.blush .classroom-panel .classroom-topic[data-state="active"] {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "title action domain";
+  min-height: 44px;
+  padding: 6px 8px 6px 14px;
+  border-color: rgba(201, 52, 111, .35);
+  background: var(--blush-light);
+  box-shadow: inset 3px 0 0 var(--blush-pink-strong);
+}
+.blush .classroom-panel .classroom-topic:hover:not([aria-current="true"]):not([data-state="active"]):not([data-state="disabled"]):not([data-state="busy"]) {
+  border-color: rgba(201, 52, 111, .35);
+  background: #FFFBFD;
+}
+.blush .classroom-panel .classroom-topic[data-state="busy"] {
+  border-color: var(--line);
+  background: #FBF7F9;
+}
+.blush .classroom-panel .classroom-topic-title {
+  color: var(--blush-ink);
+  font-size: 14px;
+}
+.blush .classroom-panel .classroom-topic-domain,
+.blush .classroom-panel .classroom-topic[aria-current="true"] .classroom-topic-domain,
+.blush .classroom-panel .classroom-topic[data-state="active"] .classroom-topic-domain {
+  align-self: center;
+  border-color: var(--line);
+  background: #FBF6F8;
+  color: var(--blush-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.blush .classroom-panel .classroom-topic-current {
+  align-self: center;
+  background: var(--blush-pink-strong);
+  color: #fff;
+}
+.blush .classroom-panel .classroom-topic-action {
+  align-self: stretch;
+  min-height: 44px;
+  padding: 8px 12px 8px 14px;
+  border: 0;
+  border-radius: 14px 0 0 14px;
+  background: transparent;
+  color: var(--blush-ink);
+  font: 600 14px/1.35 var(--font-ui);
+}
+.blush .classroom-panel .classroom-topic-action:hover:enabled {
+  border: 0;
+  background: transparent;
+  color: var(--blush-pink-text);
+}
+.blush .classroom-panel .classroom-topic-action:disabled {
+  border: 0;
+  background: transparent;
+  color: var(--blush-ink-2);
+  cursor: not-allowed;
+}
+.blush .classroom-panel .classroom-topic:has(.classroom-topic-action:focus-visible) {
+  border-color: var(--blush-pink-strong);
+  box-shadow: 0 0 0 1px var(--blush-pink-strong);
+}
+.blush .classroom-panel .classroom-empty {
+  border-color: var(--line-strong);
+  background: #FFFBFD;
+  color: var(--blush-ink-2);
+}
+
+/* Language preference versus confirmed reply language. */
+.blush .classroom-panel .classroom-language-mode,
+.blush .classroom-panel .classroom-language-mode[data-mode="manual"] {
+  border-color: var(--line);
+  background: #fff;
+  color: var(--blush-ink-2);
+  font-weight: 600;
+}
+.blush .classroom-panel .classroom-language-value {
+  border-color: rgba(201, 52, 111, .25);
+  background: var(--blush-light);
+  color: var(--blush-pink-text);
+  font-weight: 600;
+}
+.blush .classroom-panel .classroom-language-value[data-state="ready"],
+.blush .classroom-panel .classroom-language-value[data-state="confirmed"] {
+  border-color: var(--cls-live-border);
+  background: var(--cls-live-bg);
+  color: var(--cls-live-ink);
+}
+
+/* Reviewed sources: links read as links, plain labels as quiet chips. */
+.blush .classroom-panel span.classroom-source {
+  border-color: var(--line);
+  background: #FBF6F8;
+  color: var(--blush-ink-2);
+}
+.blush .classroom-panel a.classroom-source {
+  min-height: 36px;
+  border-color: rgba(201, 52, 111, .3);
+  background: #fff;
+  color: var(--blush-pink-text);
+}
+.blush .classroom-panel a.classroom-source:hover {
+  background: var(--blush-light);
+  color: var(--blush-pink-text);
+}
+
+/* Hold control: one primary action, quieter mode toggles. */
+.blush .classroom-panel .classroom-hold-button {
+  border-color: var(--blush-pink-strong);
+  border-radius: 9999px;
+  background: var(--blush-pink-strong);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 8px 20px rgba(201, 52, 111, .24);
+}
+.blush .classroom-panel .classroom-hold-button:hover:enabled {
+  border-color: #B42D62;
+  background: #B42D62;
+  color: #fff;
+}
+.blush .classroom-panel .classroom-hold-toggle,
+.blush .classroom-panel #classroomSpeakToggle:enabled {
+  border: 1px solid var(--line-strong);
+  border-radius: 9999px;
+  background: #fff;
+  color: var(--blush-ink);
+  font-weight: 600;
+}
+.blush .classroom-panel .classroom-hold-toggle:hover:enabled,
+.blush .classroom-panel #classroomSpeakToggle:hover:enabled {
+  background: var(--blush-light);
+  color: var(--blush-pink-text);
+}
+.blush .classroom-panel .classroom-hold-toggle[aria-pressed="true"] {
+  border-color: var(--blush-pink-strong);
+  background: var(--blush-soft);
+  color: var(--blush-pink-text);
+}
+.blush .classroom-panel .classroom-hold-button:disabled,
+.blush .classroom-panel .classroom-hold-toggle:disabled,
+.blush .classroom-panel #classroomSpeakToggle:disabled {
+  border: 1px dashed #D3C2CB;
+  background: #F4EEF1;
+  color: var(--blush-ink-2);
+  box-shadow: none;
+}
+.blush .classroom-panel .classroom-hold-status {
+  border-color: var(--line);
+  background: #fff;
+  color: var(--blush-ink-2);
+}
+.blush .classroom-panel .classroom-hold-help {
+  color: var(--blush-ink-2);
+}
+.blush .classroom-panel :focus-visible {
+  outline: 3px solid var(--blush-pink-strong);
+  outline-offset: 2px;
+}
+
+/* Desktop frame: the card scrolls internally so the transcript keeps its reading height. */
+@media (min-width: 1024px) and (min-height: 600px) {
+  .blush .classroom-panel {
+    max-height: clamp(150px, 30vh, 320px);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+}
+@media (max-width: 1023px) {
+  .blush .classroom-panel { scroll-margin-top: 72px; }
+}
+@media (max-width: 600px) {
+  .blush .classroom-panel { padding: 12px 14px; border-radius: 20px; }
+}
+
+/* With the classroom card in the voice column, the stage becomes compact so the
+   transcript keeps a readable height on laptop screens. */
+@media (min-width: 1024px) and (min-height: 600px) {
+  .blush .workspace:has(> .classroom-panel:not([hidden])) {
+    --orb: clamp(92px, 12.5vh, 150px);
+    grid-template-rows: auto minmax(120px, auto) minmax(120px, 1fr) minmax(128px, auto);
+  }
+  .blush .workspace:has(> .classroom-panel:not([hidden])) > .stage {
+    padding-block: 12px;
+  }
+  .blush .workspace:has(> .classroom-panel:not([hidden])) .orb-wrap {
+    margin-block: 2px 8px;
+  }
+  .blush .classroom-panel {
+    max-height: clamp(140px, 24vh, 300px);
+  }
+}
