@@ -1,10 +1,198 @@
 import unittest
 
-from context_router import resolve_context
+from context_router import match_clarification_choice, resolve_context
 from topic_memory import TopicMemory
+
+# Reproducible 33-case multilingual baseline fixture from the independent audit.
+ORIGINAL_33_PROBES = (
+    ("return_hi", "hi-IN", "पहले वाला समझाओ", "return", "t2", None, None, None, False),
+    ("return_hi", "hi-IN", "पिछले सवाल पर वापस जाओ", "return", "t2", None, None, None, False),
+    ("return_hi", "hi-IN", "बाइनरी सर्च पर वापस जाओ", "return", "t2", None, None, None, False),
+    ("return_hi", "hi-IN", "पिछला टॉपिक खोलो", "return", "t2", None, None, None, False),
+    ("return_mr", "mr-IN", "मागचा प्रश्न पुन्हा सांग", "return", "t2", None, None, None, False),
+    ("return_mr", "mr-IN", "आधीच्या विषयावर परत जा", "return", "t2", None, None, None, False),
+    ("return_mr", "mr-IN", "मागील प्रश्नावर जा", "return", "t2", None, None, None, False),
+    ("return_hinglish", "hi-IN", "pehle wala question", "return", "t2", None, None, None, False),
+    ("return_hinglish", "hi-IN", "pichle topic pe wapas jao", "return", "t2", None, None, None, False),
+    ("return_minglish", "mr-IN", "magcha prashna punha sang", "return", "t2", None, None, None, False),
+    ("lang_hi", "hi-IN", "फिर से हिंदी में समझाओ", "language", "t1", None, "hi-IN", None, False),
+    ("lang_hi", "hi-IN", "हिंदी में बताओ", "language", "t1", None, "hi-IN", None, False),
+    ("lang_hi", "hi-IN", "एक बार फिर हिंदी में बोलो", "language", "t1", None, "hi-IN", None, False),
+    ("lang_mr", "mr-IN", "मराठीत समजावून सांगा", "language", "t1", None, "mr-IN", None, False),
+    ("lang_mr", "mr-IN", "मराठी मध्ये पुन्हा सांग", "language", "t1", None, "mr-IN", None, False),
+    ("lang_hinglish", "hi-IN", "hindi mein dubara samjhao", "language", "t1", None, "hi-IN", None, False),
+    ("lang_minglish", "mr-IN", "marathi madhe punha sanga", "language", "t1", None, "mr-IN", None, False),
+    ("lang_minglish", "mr-IN", "mala marathit samjavun sang", "language", "t1", None, "mr-IN", None, False),
+    ("followup_hi", "hi-IN", "इसका उदाहरण दो", "continue", "t1", None, None, None, False),
+    ("followup_mr", "mr-IN", "याचे उदाहरण द्या", "continue", "t1", None, None, None, False),
+    ("followup_hinglish", "hi-IN", "iska numerical example do", "continue", "t1", None, None, None, False),
+    ("followup_minglish", "mr-IN", "tyacha formula sang", "continue", "t1", None, None, None, False),
+    ("code_hi", "hi-IN", "लाइन 4 समझाओ", "continue", "t1", None, None, 4, False),
+    ("code_hinglish", "hi-IN", "line 4 samjhao", "continue", "t1", None, None, 4, False),
+    ("code_mr", "mr-IN", "चौथी ओळ समजावून सांग", "continue", "t1", None, None, 4, False),
+    ("num_hi", "hi-IN", "रेजिस्टेंस 6 ओम कर दो", "continue", "t1", None, None, None, True),
+    ("num_mr", "mr-IN", "रेझिस्टन्स 6 ओम करा", "continue", "t1", None, None, None, True),
+    ("ack_hi", "hi-IN", "जी हाँ ठीक है", "acknowledge", "t1", None, None, None, False),
+    ("ack_mr", "mr-IN", "हो बरोबर आहे", "acknowledge", "t1", None, None, None, False),
+    ("ack_hinglish", "hi-IN", "haan samajh aa gaya", "acknowledge", "t1", None, None, None, False),
+    ("ack_minglish", "mr-IN", "ho samajla", "acknowledge", "t1", None, None, None, False),
+    ("override_hi", "hi-IN", "अब ग्राफ में नोड क्या है?", "new", None, "graph", None, None, False),
+    ("override_mr", "mr-IN", "आता graph मध्ये node म्हणजे काय?", "new", None, "graph", None, None, False),
+)
+
+# 110 independently varied multilingual test cases across categories & languages.
+# Each tuple: (language_tag, category, utterance, expected_action, expected_domain, expected_target_lang, expected_line, expect_vars)
+EXPANDED_MULTILINGUAL_CASES = (
+    # --- Devanagari STEM recognition & overrides (EN/HI/MR/Mixed) ---
+    ("hi-IN", "stem_hi", "बायनरी सर्च क्या है?", "switch", "complexity", None, None, False),
+    ("hi-IN", "stem_hi", "विद्युत धारा कैसे मापते हैं?", "continue", "circuits", None, None, False),
+    ("hi-IN", "stem_hi", "विद्युत प्रवाह और वोल्टेज का संबंध बताओ", "continue", "circuits", None, None, False),
+    ("hi-IN", "stem_hi", "डेरिवेटिव कैसे निकालते हैं?", "new", "calculus", None, None, False),
+    ("hi-IN", "stem_hi", "इंटिग्रेशन का एक उदाहरण दो", "new", "calculus", None, None, False),
+    ("hi-IN", "stem_hi", "संभाव्यता और bayes theorem समझाओ", "new", "probability", None, None, False),
+    ("hi-IN", "stem_hi", "एल्गोरिदम की समय जटिलता बताओ", "switch", "complexity", None, None, False),
+    ("mr-IN", "stem_mr", "प्रतिरोधकता आणि प्रतिरोध यातील फरक सांगा", "continue", "circuits", None, None, False),
+    ("mr-IN", "stem_mr", "आता ग्राफ मध्ये नोड म्हणजे काय", "new", "graph", None, None, False),
+    ("mr-IN", "stem_mr", "मशीन लर्निंग मध्ये ओव्हरफिटिंग म्हणजे काय?", "new", "ml", None, None, False),
+    ("mr-IN", "stem_mr", "फ्रिक्वेन्सी आणि नायक्विस्ट दर सांगा", "new", "signals", None, None, False),
+    ("mr-IN", "stem_mr", "बीजगणित मधील बहुपद समजावून सांगा", "new", "algebra", None, None, False),
+    ("en-IN", "stem_en", "Explain electrical resistivity vs resistance", "continue", "circuits", None, None, False),
+    ("en-IN", "stem_en", "What is a vertex in graph theory?", "new", "graph", None, None, False),
+    ("en-IN", "stem_en", "Explain gradient descent in neural networks", "new", "ml", None, None, False),
+    ("en-IN", "stem_en", "Plot the graph of a function using slope", "new", "calculus", None, None, False),
+    ("mixed", "stem_mixed", "पायथन में binary search का code दो", "switch", "complexity", None, None, False),
+    ("mixed", "stem_mixed", "KCL मध्ये current आणि voltage कसे काढायचे?", "continue", "circuits", None, None, False),
+    ("mixed", "stem_mixed", "Calculus में partial derivative समझाओ", "new", "calculus", None, None, False),
+    ("mixed", "stem_mixed", "Probability मध्ये variance कसा काढतात?", "new", "probability", None, None, False),
+
+    # --- Flexible topic return (EN/HI/MR/Hinglish/Minglish) ---
+    ("en-IN", "return_en", "previous wala topic", "return", "complexity", None, None, False),
+    ("en-IN", "return_en", "go back to the earlier example", "return", "complexity", None, None, False),
+    ("en-IN", "return_en", "return to the earlier question", "return", "complexity", None, None, False),
+    ("en-IN", "return_en", "go back to binary search", "return", "complexity", None, None, False),
+    ("hi-IN", "return_hi", "पिछले प्रश्न पर वापस जाओ", "return", "complexity", None, None, False),
+    ("hi-IN", "return_hi", "पहले वाले विषय पर चलो", "return", "complexity", None, None, False),
+    ("hi-IN", "return_hi", "पिछला सवाल फिर से बताओ", "return", "complexity", None, None, False),
+    ("hi-IN", "return_hi", "बायनरी सर्च को फिर से खोलो", "return", "complexity", None, None, False),
+    ("mr-IN", "return_mr", "आधीचे उदाहरण पुन्हा सांग", "return", "complexity", None, None, False),
+    ("mr-IN", "return_mr", "मागील विषयाकडे परत जा", "return", "complexity", None, None, False),
+    ("mr-IN", "return_mr", "बाइनरी सर्च वर परत जा", "return", "complexity", None, None, False),
+    ("mr-IN", "return_mr", "पूर्वीचा प्रश्न सांगा", "return", "complexity", None, None, False),
+    ("hinglish", "return_hinglish", "pichhla question wapas kholo", "return", "complexity", None, None, False),
+    ("hinglish", "return_hinglish", "pehla wala topic batao", "return", "complexity", None, None, False),
+    ("hinglish", "return_hinglish", "binary search pe wapas jao", "return", "complexity", None, None, False),
+    ("minglish", "return_minglish", "adhichya prashnavar parat ja", "return", "complexity", None, None, False),
+    ("minglish", "return_minglish", "magchya topic var ja", "return", "complexity", None, None, False),
+    ("minglish", "return_minglish", "magil vishay punha sanga", "return", "complexity", None, None, False),
+
+    # --- Language switching with adverbs, fillers, word orders ---
+    ("en-IN", "lang_en", "Please explain that again in Marathi", "language", "circuits", "mr-IN", None, False),
+    ("en-IN", "lang_en", "Can you switch back to auto", "language", "circuits", "auto", None, False),
+    ("en-IN", "lang_en", "Speak in English please", "language", "circuits", "en-IN", None, False),
+    ("en-IN", "lang_en", "Repeat that in Hindi please", "language", "circuits", "hi-IN", None, False),
+    ("hi-IN", "lang_hi", "कृपया हिंदी में दोबारा समझाओ", "language", "circuits", "hi-IN", None, False),
+    ("hi-IN", "lang_hi", "अंग्रेजी में बताइए", "language", "circuits", "en-IN", None, False),
+    ("hi-IN", "lang_hi", "मराठी में बोलो", "language", "circuits", "mr-IN", None, False),
+    ("hi-IN", "lang_hi", "यह उत्तर फिर से हिंदी में बताओ", "language", "circuits", "hi-IN", None, False),
+    ("mr-IN", "lang_mr", "कृपया मराठीत पुन्हा समजावून सांगा", "language", "circuits", "mr-IN", None, False),
+    ("mr-IN", "lang_mr", "इंग्रजीत सांगा", "language", "circuits", "en-IN", None, False),
+    ("mr-IN", "lang_mr", "हे उत्तर हिंदीत सांग", "language", "circuits", "hi-IN", None, False),
+    ("mr-IN", "lang_mr", "मला इंग्रजीमध्ये सांग", "language", "circuits", "en-IN", None, False),
+    ("hinglish", "lang_hinglish", "ek baar phir hindi mein bolo", "language", "circuits", "hi-IN", None, False),
+    ("hinglish", "lang_hinglish", "english mein dobara samjhao please", "language", "circuits", "en-IN", None, False),
+    ("minglish", "lang_minglish", "ekda punha marathit sanga", "language", "circuits", "mr-IN", None, False),
+    ("minglish", "lang_minglish", "parat english madhe sang", "language", "circuits", "en-IN", None, False),
+
+    # --- Python vs spoken language disambiguation ---
+    ("en-IN", "code_en", "In Python", "continue", "circuits", None, None, False),
+    ("hi-IN", "code_hi", "पायथन में", "continue", "circuits", None, None, False),
+    ("mr-IN", "code_mr", "पायथन मध्ये", "continue", "circuits", None, None, False),
+
+    # --- Ordinals & line references (EN/HI/MR + digits) ---
+    ("en-IN", "ordinal_en", "third line", "continue", "circuits", None, 3, False),
+    ("en-IN", "ordinal_en", "line number four", "continue", "circuits", None, 4, False),
+    ("en-IN", "ordinal_en", "explain the fifth line", "continue", "circuits", None, 5, False),
+    ("hi-IN", "ordinal_hi", "चौथी लाइन समझाओ", "continue", "circuits", None, 4, False),
+    ("hi-IN", "ordinal_hi", "पहली लाइन बताओ", "continue", "circuits", None, 1, False),
+    ("hi-IN", "ordinal_hi", "तीसरी लाइन क्या करती है", "continue", "circuits", None, 3, False),
+    ("hi-IN", "ordinal_hi", "लाइन ४ समझाओ", "continue", "circuits", None, 4, False),
+    ("mr-IN", "ordinal_mr", "दुसरी ओळ समजावून सांग", "continue", "circuits", None, 2, False),
+    ("mr-IN", "ordinal_mr", "पहिली ओळ सांग", "continue", "circuits", None, 1, False),
+    ("mr-IN", "ordinal_mr", "तिसरी ओळ समजाव", "continue", "circuits", None, 3, False),
+    ("mr-IN", "ordinal_mr", "पाचवी ओळ सांग", "continue", "circuits", None, 5, False),
+
+    # --- Numerical corrections & Devanagari digits/units ---
+    ("hi-IN", "num_hi", "प्रतिरोध १० ओम कर दो", "continue", "circuits", None, None, True),
+    ("hi-IN", "num_hi", "वोल्टेज २४ वोल्ट है", "continue", "circuits", None, None, True),
+    ("hi-IN", "num_hi", "करंट -2.5 एम्पियर कर दो", "continue", "circuits", None, None, True),
+    ("mr-IN", "num_mr", "व्होल्टेज १५ व्होल्ट करा", "continue", "circuits", None, None, True),
+    ("mr-IN", "num_mr", "रेझिस्टन्स ७.५ ओम ठेवा", "continue", "circuits", None, None, True),
+    ("hinglish", "num_hinglish", "voltage 12 volt kar do", "continue", "circuits", None, None, True),
+    ("hinglish", "num_hinglish", "resistance 8.5 ohm kar do", "continue", "circuits", None, None, True),
+    ("en-IN", "num_en", "Set resistance to 10.5 ohms", "continue", "circuits", None, None, True),
+    ("en-IN", "num_en", "V = -5 volts", "continue", "circuits", None, None, True),
+
+    # --- Multi-word acknowledgements (pure vs ack + follow-up) ---
+    ("en-IN", "ack_en", "okay understood", "acknowledge", "circuits", None, None, False),
+    ("en-IN", "ack_en", "yes got it thanks", "acknowledge", "circuits", None, None, False),
+    ("hi-IN", "ack_hi", "अच्छा समझ गया", "acknowledge", "circuits", None, None, False),
+    ("hi-IN", "ack_hi", "हाँ ठीक है धन्यवाद", "acknowledge", "circuits", None, None, False),
+    ("mr-IN", "ack_mr", "ठीक आहे समजलं", "acknowledge", "circuits", None, None, False),
+    ("mr-IN", "ack_mr", "हो कळलं धन्यवाद", "acknowledge", "circuits", None, None, False),
+    ("hinglish", "ack_hinglish", "achha samajh gaya", "acknowledge", "circuits", None, None, False),
+    ("hinglish", "ack_hinglish", "theek hai samajh aaya", "acknowledge", "circuits", None, None, False),
+    ("minglish", "ack_minglish", "ho barobar ahe", "acknowledge", "circuits", None, None, False),
+    ("minglish", "ack_minglish", "bara samajle", "acknowledge", "circuits", None, None, False),
+
+    # --- Acknowledgement + follow-up MUST NOT be swallowed as acknowledge ---
+    ("hi-IN", "ack_followup", "ठीक है अब दूसरा example दो", "continue", "circuits", None, None, False),
+    ("hi-IN", "ack_followup", "हाँ, इसका एक उदाहरण दो", "continue", "circuits", None, None, False),
+    ("mr-IN", "ack_followup", "हो, याचे दुसरे उदाहरण द्या", "continue", "circuits", None, None, False),
+    ("en-IN", "ack_followup", "okay now give me Python code", "continue", "circuits", None, None, False),
+    ("hinglish", "ack_followup", "theek hai ab graph me node kya hai", "new", "graph", None, None, False),
+
+    # --- Similar-sounding / false-positive traps & negative cases ---
+    ("en-IN", "trap_en", "What is the current line?", "continue", "circuits", None, None, False),
+    ("en-IN", "trap_en", "Explain air resistance in physics", "continue", "circuits", None, None, False),
+    ("en-IN", "trap_en", "Previous step", "continue", "circuits", None, None, False),
+    ("mr-IN", "trap_mr", "मागची पायरी सांग", "continue", "circuits", None, None, False),
+    ("hi-IN", "trap_hi", "पिछला step दिखाओ", "continue", "circuits", None, None, False),
+    ("en-IN", "trap_en", "   ", "clarify", None, None, None, False),
+    ("hi-IN", "trap_hi", "और", "clarify", "circuits", None, None, False),
+    ("mr-IN", "trap_mr", "आणि", "clarify", "circuits", None, None, False),
+
+    # --- Ambiguous STEM words in unrelated active context ("circuits") ---
+    ("en-IN", "ambig_en", "Explain gradient.", "clarify", None, None, None, False),
+    ("en-IN", "ambig_en", "What is a sample?", "clarify", None, None, None, False),
+    ("en-IN", "ambig_en", "What is weight?", "clarify", None, None, None, False),
+    ("en-IN", "ambig_en", "What is a root?", "clarify", None, None, None, False),
+    ("en-IN", "ambig_en", "What is a function?", "clarify", None, None, None, False),
+    ("en-IN", "ambig_en", "Explain frequency.", "clarify", None, None, None, False),
+    ("hi-IN", "ambig_hi", "ग्रेडियंट क्या है?", "clarify", None, None, None, False),
+    ("mr-IN", "ambig_mr", "फ्रिक्वेन्सी म्हणजे काय?", "clarify", None, None, None, False),
+
+    # --- Ambiguous STEM words resolved by matching active context ("circuits") ---
+    ("en-IN", "ambig_ctx", "What is a node?", "continue", "circuits", None, None, False),
+    ("en-IN", "ambig_ctx", "Explain power.", "continue", "circuits", None, None, False),
+    ("en-IN", "ambig_ctx", "Explain bias.", "continue", "circuits", None, None, False),
+    ("en-IN", "ambig_ctx", "Explain field.", "continue", "circuits", None, None, False),
+)
 
 
 class ContextRouterTests(unittest.TestCase):
+    def _fixture_memory(self):
+        mem = TopicMemory(max_threads=6)
+        t1 = mem.create("circuits", "Ohm's law")
+        mem.update(t1["id"], last_question="Explain Ohm's law")
+        t2 = mem.create("complexity", "Binary search")
+        mem.update(
+            t2["id"],
+            last_question="Explain binary search",
+            current_code={"title": "BS", "language": "python", "lines": ["a=1", "b=2", "c=3", "d=4"]},
+        )
+        mem.select(t1["id"])  # t1 active, t2 previous
+        return mem, t1, t2
+
     def test_task2_full_conversation_routing(self):
         mem = TopicMemory()
 
@@ -64,6 +252,93 @@ class ContextRouterTests(unittest.TestCase):
         self.assertEqual(restored["code_version"], 1)
         self.assertEqual(len(restored["current_code"]["lines"]), 4)
 
+    def test_original_33_multilingual_probes_reproducible(self):
+        mem, _, _ = self._fixture_memory()
+        for category, lang, phrase, exp_action, exp_tid, exp_dom, exp_tlang, exp_line, expect_vars in ORIGINAL_33_PROBES:
+            with self.subTest(category=category, phrase=phrase):
+                dec = resolve_context(phrase, mem, language=lang)
+                self.assertEqual(dec["action"], exp_action)
+                if exp_tid is not None:
+                    self.assertEqual(dec["thread_id"], exp_tid)
+                if exp_dom is not None:
+                    self.assertEqual(dec["domain"], exp_dom)
+                if exp_tlang is not None:
+                    self.assertEqual(dec.get("target_language"), exp_tlang)
+                if exp_line is not None:
+                    self.assertEqual(dec.get("code_line"), exp_line)
+                if expect_vars:
+                    self.assertTrue(dec.get("variables_update"))
+
+    def test_expanded_110_plus_multilingual_cases(self):
+        self.assertGreaterEqual(len(EXPANDED_MULTILINGUAL_CASES), 100)
+        mem, _, _ = self._fixture_memory()
+        for lang, category, phrase, exp_action, exp_dom, exp_tlang, exp_line, expect_vars in EXPANDED_MULTILINGUAL_CASES:
+            with self.subTest(lang=lang, category=category, phrase=phrase):
+                dec = resolve_context(phrase, mem, language="en-IN" if lang in {"en-IN", "mixed", "hinglish", "minglish"} else lang)
+                self.assertEqual(dec["action"], exp_action, f"phrase={phrase!r} dec={dec}")
+                if exp_dom is not None:
+                    self.assertEqual(dec["domain"], exp_dom, f"phrase={phrase!r} dec={dec}")
+                if exp_tlang is not None:
+                    self.assertEqual(dec.get("target_language"), exp_tlang, f"phrase={phrase!r} dec={dec}")
+                if exp_line is not None:
+                    self.assertEqual(dec.get("code_line"), exp_line, f"phrase={phrase!r} dec={dec}")
+                if expect_vars:
+                    self.assertTrue(dec.get("variables_update"), f"phrase={phrase!r} dec={dec}")
+
+    def test_resistivity_vs_resistance_and_devanagari_variables(self):
+        mem, t1, _ = self._fixture_memory()
+        d_res = resolve_context("प्रतिरोधकता क्या होती है?", mem, language="hi-IN")
+        self.assertEqual(d_res["action"], "continue")
+        self.assertEqual(d_res["domain"], "circuits")
+        self.assertIsNone(d_res.get("variables_update"))
+
+        d_r_edit = resolve_context("प्रतिरोध १० ओम कर दो", mem, language="hi-IN")
+        self.assertEqual(d_r_edit["action"], "continue")
+        self.assertEqual(d_r_edit["thread_id"], t1["id"])
+        self.assertEqual(d_r_edit["variables_update"]["R"], {"value": 10, "unit": "ohm"})
+
+        d_dec = resolve_context("करंट -2.5 एम्पियर कर दो", mem, language="hi-IN")
+        self.assertEqual(d_dec["variables_update"]["I"], {"value": -2.5, "unit": "ampere"})
+
+    def test_language_switch_vs_python_and_one_turn_flag(self):
+        mem, t1, _ = self._fixture_memory()
+        d_py = resolve_context("In Python", mem, language="en-IN")
+        self.assertNotEqual(d_py["action"], "language")
+        self.assertEqual(d_py.get("code_language"), "python")
+
+        d_one = resolve_context("Please explain that again in Marathi", mem, language="en-IN")
+        self.assertEqual(d_one["action"], "language")
+        self.assertEqual(d_one["target_language"], "mr-IN")
+        self.assertTrue(d_one["one_turn_language"])
+        self.assertEqual(d_one["thread_id"], t1["id"])
+
+        d_pers = resolve_context("switch language to Hindi", mem, language="en-IN")
+        self.assertEqual(d_pers["action"], "language")
+        self.assertEqual(d_pers["target_language"], "hi-IN")
+        self.assertFalse(d_pers["one_turn_language"])
+
+    def test_public_match_clarification_choice_helper(self):
+        bias_choices = [
+            {"domain": "circuits", "sense": "circuit_bias", "label": "Electronics / circuit biasing"},
+            {"domain": "probability", "sense": "statistical_bias", "label": "Statistics / sampling bias"},
+            {"domain": "ml", "sense": "model_bias", "label": "Machine learning model bias"},
+        ]
+        self.assertEqual(match_clarification_choice("electronics", bias_choices)["domain"], "circuits")
+        self.assertEqual(match_clarification_choice("statistics", bias_choices)["domain"], "probability")
+        self.assertEqual(match_clarification_choice("machine learning", bias_choices)["domain"], "ml")
+        self.assertEqual(match_clarification_choice("first", bias_choices)["domain"], "circuits")
+        self.assertEqual(match_clarification_choice("दूसरा", bias_choices)["domain"], "probability")
+        self.assertEqual(match_clarification_choice("तिसरे", bias_choices)["domain"], "ml")
+        self.assertEqual(match_clarification_choice("2", bias_choices)["domain"], "probability")
+        self.assertEqual(match_clarification_choice("sampling", bias_choices)["domain"], "probability")
+
+        # Generic or ambiguous replies must return None.
+        self.assertIsNone(match_clarification_choice("bias", bias_choices))
+        self.assertIsNone(match_clarification_choice("electronics or ml", bias_choices))
+        self.assertIsNone(match_clarification_choice("unrelated", bias_choices))
+        self.assertIsNone(match_clarification_choice("", bias_choices))
+        self.assertIsNone(match_clarification_choice("electronics", []))
+
     def test_same_subject_different_problem_creates_new_thread(self):
         mem = TopicMemory()
         t1 = mem.create("circuits", "Ohm's law")
@@ -81,7 +356,6 @@ class ContextRouterTests(unittest.TestCase):
         self.assertEqual(d_new["domain"], "circuits")
         self.assertIsNone(d_new["thread_id"])
 
-        # Switching away to complexity then asking a distinct subtopic (Kirchhoff) creates new, not Ohm's law.
         t2 = mem.create("complexity", "Binary search")
         mem.update(t2["id"], last_question="Explain binary search")
         d_kcl = resolve_context("Now explain Kirchhoff's laws.", mem, language="en-IN")
@@ -158,7 +432,6 @@ class ContextRouterTests(unittest.TestCase):
                 self.assertEqual(dec["thread_id"], t1["id"])
                 self.assertEqual(dec["query"], "")
 
-        # Ensure resolve_context was strictly read-only.
         self.assertEqual(mem.active()["last_question"], "What is a vertex?")
 
     def test_stem_disambiguation_cold_contextual_and_override(self):
@@ -182,8 +455,6 @@ class ContextRouterTests(unittest.TestCase):
                 self.assertEqual(dec["action"], "clarify")
                 self.assertEqual({c["domain"] for c in dec["choices"]}, expected_domains)
 
-        # Current and resistance resolve to circuits when asked as electrical STEM concepts,
-        # but "current step/mid/line" inside complexity must NOT jump to circuits.
         self.assertEqual(resolve_context("What is current?", cold, language="en-IN")["domain"], "circuits")
         self.assertEqual(resolve_context("Explain resistance.", cold, language="en-IN")["domain"], "circuits")
 
@@ -194,11 +465,9 @@ class ContextRouterTests(unittest.TestCase):
         self.assertEqual(d_curr_idx["action"], "continue")
         self.assertEqual(d_curr_idx["domain"], "complexity")
 
-        # Ambiguous term "bias" inside unrelated domain ("complexity") still clarifies.
         d_bias_in_comp = resolve_context("Explain bias.", comp, language="en-IN")
         self.assertEqual(d_bias_in_comp["action"], "clarify")
 
-        # Matching active domain disambiguates "node" to circuits.
         circ = TopicMemory()
         t_circ = circ.create("circuits", "Circuit A")
         d_node_circ = resolve_context("What is a node?", circ, language="en-IN")
@@ -206,7 +475,6 @@ class ContextRouterTests(unittest.TestCase):
         self.assertEqual(d_node_circ["thread_id"], t_circ["id"])
         self.assertEqual(d_node_circ["domain"], "circuits")
 
-        # Explicit domain override beats active circuits context ("अब graph में node क्या है?").
         d_override = resolve_context("अब graph में node क्या है?", circ, language="hi-IN")
         self.assertEqual(d_override["action"], "new")
         self.assertEqual(d_override["explicit_domain"], "graph")
@@ -225,7 +493,6 @@ class ContextRouterTests(unittest.TestCase):
         self.assertEqual(resolved["explicit_domain"], "graph")
         self.assertEqual(resolved["query"], "What is a node?")
 
-        # Preserves programming identifiers and NFKC symbols without corrupting them.
         dec_id = resolve_context("Explain binary_search(arr, target) with a[mid] and −1", mem, language="en-IN")
         self.assertIn("binary_search(arr, target)", dec_id["query"])
         self.assertIn("a[mid]", dec_id["query"])
