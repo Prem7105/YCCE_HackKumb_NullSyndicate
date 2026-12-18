@@ -282,6 +282,78 @@ def provider_seen(stage: str):
     LIVE_CHECKS[stage] = monotonic()
 
 
+def provider_failed(stage: str):
+    LIVE_CHECKS.pop(stage, None)
+
+
+def provider_kind(stage: str) -> str:
+    if stage.startswith("stt"):
+        return "stt"
+    if stage.startswith("tts"):
+        return "tts"
+    return "chat"
+
+
+def stage_failure_code(code: str, stage: str, status: int | None) -> str:
+    kind = provider_kind(stage)
+    if code in {"stt_quota_exceeded", "tts_quota_exceeded", "chat_quota_exceeded"}:
+        return code
+    if status == 402 or (status != 429 and code in {"quota", "quota_exceeded", "provider_quota_exhausted"}):
+        return f"{kind}_quota_exceeded"
+    if status == 429:
+        return f"{kind}_rate_limited"
+    if status in {401, 403} or code in {"rejected", "provider_credentials"}:
+        return f"{kind}_credentials"
+    if status in {400, 404, 422} or code == "provider_configuration":
+        return f"{kind}_configuration"
+    if status == 408 or code == "provider_timeout":
+        return f"{kind}_timeout"
+    if (status is not None and status >= 500) or code == "provider_unavailable":
+        return f"{kind}_unavailable"
+    if code == "provider_connection_error":
+        return f"{kind}_connection_error"
+    if code == "provider_disconnected":
+        return f"{kind}_disconnected"
+    if code in {"empty_answer", "empty_speech", "missing_audio"}:
+        return f"{kind}_empty_response"
+    return code
+
+
+def provider_error_message(code: str) -> str:
+    return {
+        "stt_quota_exceeded": "Speech recognition credits are exhausted. Check the provider account before reconnecting.",
+        "tts_quota_exceeded": "Speech generation credits are exhausted. Check the provider account before continuing.",
+        "chat_quota_exceeded": "Tutor chat credits are exhausted. Check the selected provider account.",
+        "stt_credentials": "The speech recognition provider rejected its credentials.",
+        "tts_credentials": "The speech generation provider rejected its credentials.",
+        "chat_credentials": "The tutor provider rejected its credentials.",
+        "stt_rate_limited": "Speech recognition is rate limited. Wait before starting another voice session.",
+        "tts_rate_limited": "Speech generation is rate limited. Wait before asking for another spoken reply.",
+        "chat_rate_limited": "Tutor chat is rate limited. Wait before asking another question.",
+        "stt_configuration": "Speech recognition rejected its endpoint or configuration.",
+        "tts_configuration": "Speech generation rejected its model, voice or audio configuration.",
+        "chat_configuration": "Tutor chat rejected its model or request configuration.",
+        "stt_timeout": "Speech recognition timed out. Try speaking again.",
+        "tts_timeout": "Speech generation timed out. You can ask Aaroh to repeat the answer.",
+        "chat_timeout": "Tutor chat timed out. Your next question can be tried in this session.",
+        "stt_unavailable": "Speech recognition is temporarily unavailable after bounded recovery.",
+        "tts_unavailable": "Speech generation is temporarily unavailable. The tutor text may still be available.",
+        "chat_unavailable": "Tutor chat is temporarily unavailable. Try again shortly.",
+        "stt_disconnected": "Speech recognition disconnected. Aaroh is attempting bounded recovery.",
+        "tts_disconnected": "Speech generation disconnected. You can retry after the connection recovers.",
+        "chat_disconnected": "Tutor chat disconnected. Try the next question after the connection recovers.",
+        "stt_connection_error": "The speech recognition network connection failed.",
+        "tts_connection_error": "The speech generation network connection failed.",
+        "chat_connection_error": "The tutor network connection failed.",
+        "stt_empty_response": "Speech recognition returned no usable transcript. Please repeat.",
+        "tts_empty_response": "Speech generation returned no audio. You can request the answer again.",
+        "chat_empty_response": "Tutor chat returned an empty answer. Please try the question again.",
+        "stt_provider_error": "Speech recognition reported a fatal provider error.",
+        "tts_provider_error": "Speech generation failed. You can ask again in this session.",
+        "chat_provider_error": "Tutor chat returned an invalid provider response.",
+    }.get(code, "Tutor generation or speech failed. Please try again.")
+
+
 def failure_code(error: Exception) -> str:
     if isinstance(error, ExceptionGroup):
         return failure_code(error.exceptions[0])
@@ -293,7 +365,9 @@ def failure_code(error: Exception) -> str:
     provider_status = getattr(error, "status", None)
     if provider_code == "timeout":
         return "provider_timeout"
-    if provider_code == "quota" or provider_status in {402, 429}:
+    if provider_status == 402 or provider_code in {"quota", "quota_exceeded"}:
+        return "provider_quota_exhausted"
+    if provider_status == 429:
         return "provider_rate_limit"
     if getattr(error, "provider", None) == "bulbul":
         mapped = {"missing_audio": "empty_speech", "malformed_response": "tts_malformed_response",
@@ -309,7 +383,9 @@ def failure_code(error: Exception) -> str:
     status = getattr(response, "status_code", None)
     if status in {401, 403}:
         return "provider_credentials"
-    if status in {402, 429}:
+    if status == 402:
+        return "provider_quota_exhausted"
+    if status == 429:
         return "provider_rate_limit"
     if status in {400, 404, 422}:
         return 'provider_configuration'
@@ -335,7 +411,9 @@ def provider_failure(error, stage):
     error_type = getattr(error, 'error_type', None) or (type(error).__name__ if type(error).__name__ in known_types else None)
     if getattr(error, "provider", None) == "bulbul" and not stage.startswith("tts"):
         stage = "tts"
-    return ProviderFailure(failure_code(error), stage=getattr(error, 'stage', None) or stage, status=status,
+    resolved_stage = getattr(error, 'stage', None) or stage
+    code = stage_failure_code(failure_code(error), resolved_stage, status)
+    return ProviderFailure(code, stage=resolved_stage, status=status,
                            error_type=error_type)
 
 
@@ -568,9 +646,7 @@ class SarvamSpeech:
                 if isinstance(status, str) and status.isdecimal():
                     status = int(status)
                 status = status if type(status) is int and 100 <= status <= 599 else None
-                code = ('provider_rate_limit' if status in {402, 429} else
-                        'provider_credentials' if status in {401, 403} else
-                        'tts_config' if status in {400, 404, 422} else 'tts_provider_error')
+                code = stage_failure_code("tts_provider_error", "tts", status)
                 raise ProviderFailure(code, stage='tts', status=status)
 
     async def cancel(self):
@@ -1285,6 +1361,7 @@ class VoiceConnection:
                         self.active_config.set_result(accepted)
             elif kind == "error":
                 code = event.get("code")
+                status = event.get("status_code")
                 if (contextual_vocabulary and self.active_config is not None
                         and not self.active_config.done() and event.get("vocabulary") is not None):
                     expected = self.active_config_request or {}
@@ -1302,10 +1379,20 @@ class VoiceConnection:
                         self.report_vocabulary_failure(self.active_config_status)
                 if code == "invalid_config" and self.active_config is not None and not self.active_config.done():
                     self.active_config.set_result(False)
-                elif code in {"invalid_subscription_key", "invalid_model", "invalid_request"} or event.get("status_code") in {401, 403, 429}:
-                    raise ProviderFailure("stt_credentials_or_quota", fatal=True)
+                elif code == "quota_exceeded" or status == 402:
+                    raise ProviderFailure("stt_quota_exceeded", fatal=True, stage="stt", status=402)
+                elif code == "invalid_subscription_key" or status in {401, 403}:
+                    raise ProviderFailure("stt_credentials", fatal=True, stage="stt", status=status)
+                elif status == 429:
+                    raise ProviderFailure("stt_rate_limited", fatal=True, stage="stt", status=429)
+                elif code in {"invalid_model", "invalid_request"} or status in {400, 404, 422}:
+                    raise ProviderFailure("stt_configuration", fatal=True, stage="stt", status=status)
+                elif status == 408:
+                    raise ProviderFailure("stt_timeout", stage="stt", status=status)
+                elif isinstance(status, int) and status >= 500:
+                    raise ProviderFailure("stt_unavailable", stage="stt", status=status)
                 elif event.get("is_fatal") or code in {"chunk_too_large", "audio_decode_error"}:
-                    raise ProviderFailure("recognition_provider")
+                    raise ProviderFailure("stt_provider_error", fatal=True, stage="stt")
             elif kind == "session.end":
                 return
             elif kind in {"transcript.partial", "transcript.final"}:
@@ -1415,8 +1502,15 @@ class VoiceConnection:
                 if epoch != self.epoch:
                     continue
                 status = getattr(getattr(exc, "response", None), "status_code", None)
-                if isinstance(exc, ProviderFailure) and exc.fatal or status in {401, 403, 429}:
-                    self.error("stt_credentials_or_quota", "Check Sarvam speech credentials and quota.", fatal=True)
+                failure = provider_failure(exc, "stt.connect")
+                provider_failed("stt.sarvam")
+                permanent_codes = {
+                    "stt_quota_exceeded", "stt_credentials", "stt_rate_limited", "stt_configuration",
+                    "stt_provider_error",
+                }
+                if (isinstance(exc, ProviderFailure) and exc.fatal) or failure.code in permanent_codes:
+                    message = provider_error_message(failure.code)
+                    self.error(failure.code, message, fatal=True, stage="stt", status=failure.status or status)
                     await self.fatal_sent.wait()
                     return
                 if self.online_since is not None and monotonic() - self.online_since > 10:
@@ -1427,7 +1521,7 @@ class VoiceConnection:
                 self.lose_recognition("stt_disconnected", "Recognition disconnected. Please repeat after recovery.")
                 self.mark("stt.recovery", attempt=attempts, provider="sarvam", epoch=self.epoch)
                 if attempts > MAX_RETRIES:
-                    self.error("stt_unavailable", "Recognition is unavailable. Reopen the voice session.", fatal=True)
+                    self.error("stt_unavailable", "Recognition is unavailable after bounded recovery. Reopen the voice session.", fatal=True, stage="stt", status=failure.status)
                     await self.fatal_sent.wait()
                     return
                 await asyncio.sleep(min(0.15 * 2 ** (attempts - 1) + uniform(0, 0.05), 1.2))
@@ -1535,7 +1629,7 @@ class VoiceConnection:
         if not self.state.current(clause.turn) or asyncio.current_task().cancelling():
             raise asyncio.CancelledError
         if not clause.samples:
-            raise ProviderFailure("empty_speech", stage="tts")
+            raise ProviderFailure("tts_empty_response", stage="tts")
         provider_seen("tts.sarvam")
         self.finish_clause(clause)
 
@@ -2189,16 +2283,20 @@ class VoiceConnection:
             # failure and would create an unnecessary second LLM attempt.
             failure = provider_failure(exc, "generation")
             if failure.stage.startswith("tts"):
+                provider_failed("tts.sarvam")
                 raise
-            if failure.code in {"tts_codec", "tts_provider_error", "empty_speech", "output_backpressure"}:
+            provider_failed(f"chat.{config[0]}")
+            if failure.code in {"tts_codec", "tts_provider_error", "tts_empty_response", "output_backpressure"}:
                 raise
             try:
                 fallback = configured_chat(fallback=True)
             except ProviderFailure:
                 # Invalid fallback configuration must not replace the primary diagnostic.
                 raise exc from None
-            same_quota = fallback and fallback[0] == config[0] and failure.code == "provider_rate_limit"
-            if not fallback or fallback == config or same_quota or not self.state.current(turn) or any(
+            same_permanent_failure = fallback and fallback[0] == config[0] and failure.code in {
+                "chat_quota_exceeded", "chat_rate_limited", "chat_credentials", "chat_configuration",
+            }
+            if not fallback or fallback == config or same_permanent_failure or not self.state.current(turn) or any(
                 clause.samples for clause in self.state.clauses.values()
             ):
                 raise
@@ -2210,6 +2308,9 @@ class VoiceConnection:
             try:
                 async with asyncio.timeout(25):
                     await reply(turn, lang, fallback)
+            except Exception:
+                provider_failed(f"chat.{fallback[0]}")
+                raise
             finally:
                 self.retrying_turn = None
 
@@ -2476,6 +2577,7 @@ class VoiceConnection:
         state.raw_question = state.question
         usage = state.usage
         completion_status = "ok"
+        active_chat = None
         try:
             classification_started = perf_counter()
             variables = tuple(state.variables)
@@ -2637,6 +2739,7 @@ class VoiceConnection:
                     await self.speak_local(turn, lang, localized("unsorted_array", lang))
                 return
             config = configured_chat()
+            active_chat = config[0]
             if state.mode in {"viva", "teach_back"}:
                 if state.mode == "viva" and state.viva and "expected" in state.viva:
                     state.usage.bypass += 1
@@ -2656,6 +2759,10 @@ class VoiceConnection:
             if state.current(turn):
                 self.discard_output()
                 failure = provider_failure(exc, 'generation')
+                if failure.stage.startswith("tts"):
+                    provider_failed("tts.sarvam")
+                elif active_chat:
+                    provider_failed(f"chat.{active_chat}")
                 code = failure.code
                 state.fail_playback()
                 self.emit("playback.cut", turn=turn, reason="provider_failure", code=code, stage=failure.stage)
@@ -2675,7 +2782,7 @@ class VoiceConnection:
                     "tts_provider_error": "Speech generation failed. You can ask again in this session.",
                     "output_backpressure": "Playback delivery fell behind. Please repeat your question.",
                     "math_busy": "The calculation engine is busy. Please repeat your question.",
-                }.get(code, "Tutor generation or speech failed. Please try again.")
+                }.get(code, provider_error_message(code))
                 self.error(code, message, turn=turn, stage=failure.stage, status=failure.status)
         except asyncio.CancelledError:
             completion_status = "cancelled"

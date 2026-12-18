@@ -29,7 +29,7 @@ class ProviderReliabilityTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(app.ProviderFailure) as raised:
                 await voice.speech_worker(asyncio.Queue(), "mr-IN", 1.0)
         self.assertEqual((raised.exception.stage, raised.exception.code, raised.exception.status),
-                         ("tts.connect", "provider_rate_limit", 429))
+                         ("tts.connect", "tts_rate_limited", 429))
 
     async def test_empty_audio_is_classified_as_tts(self):
         class EmptySpeech:
@@ -41,7 +41,7 @@ class ProviderReliabilityTests(unittest.IsolatedAsyncioTestCase):
         voice.state.start_turn(1)
         with self.assertRaises(app.ProviderFailure) as raised:
             await voice.speak_clause(EmptySpeech(), voice.state.new_clause(1, "Reply."))
-        self.assertEqual(raised.exception.stage, "tts")
+        self.assertEqual((raised.exception.stage, raised.exception.code), ("tts", "tts_empty_response"))
 
     async def test_cancelled_transport_cannot_publish_a_late_pcm_frame(self):
         entered = asyncio.Event()
