@@ -208,8 +208,19 @@ python -m stem_rag.validate --json
 # Card, schema, and validation unit tests
 python -m unittest tests.stem_rag.test_cards -v
 
-# Package-wide stem_rag test discovery (includes retrieval tests once integrated)
+# Package-wide stem_rag test discovery (includes card, retrieval, and embedding tests)
 python -m unittest discover -s tests/stem_rag -v
+
+# Existing 74-case synthetic benchmark (requires AAROH_RAG_MODE=lexical)
+$env:AAROH_RAG_MODE = "lexical"
+python -m tests.stem_rag.test_retrieval --benchmark
+Remove-Item Env:AAROH_RAG_MODE
+
+# Reproducible 150-case evaluation + comparative benchmark + Phase 4 & 5 checks
+python -m tests.stem_rag.eval_150 --mode all --repeats 20
+
+# Optional: validate an external kit fixture without committing it
+python -m tests.stem_rag.eval_150 --mode lexical --fixture path/to/retrieval.json
 
 # Whitespace and diff hygiene
 git diff --check
@@ -238,3 +249,104 @@ With the reference Python 3.11 virtual environment, substitute its `python.exe` 
   - Physical weight (Newtons, `W = mg`) is omitted because classical mechanics is outside the eight canonical domains.
 - **Dense retrieval measurement status**: Dense/hybrid retrieval accuracy, memory footprint, and warm/cold p50/p95 latencies are **unmeasured** when `multilingual-e5-small` weights are absent; do not report unmeasured dense numbers.
 - **Package integration ownership**: Corpus, schema, validator, card tests, and this document are maintained separately from Codex's retrieval engine modules (`__init__.py`, `lexical.py`, `rank.py`, `dense.py`, `build_index.py`, `test_retrieval.py`).
+
+---
+
+## 14. Reproducible 150-Case Evaluation & Provenance (Phase 1)
+
+- **Runner**: `tests/stem_rag/eval_150.py` (`python -m tests.stem_rag.eval_150 --mode all --repeats 20`).
+- **Dataset**: `tests/stem_rag/eval_150_cases.json` (`corpus_version: stem-v1-c9c2675b1d12`):
+  - `cases` (`Q001`–`Q150`): frozen 150-case synthetic developer-authored suite covering all 8 canonical domains plus cross-domain ambiguity, homonyms, invalid controls, unreviewed drafts, `mode=off`, and invalid-mode handling.
+  - `unseen_probes` (`U01`–`U24`): separate stress probe set containing unseen paraphrases, misspellings, code-mixed questions, and out-of-domain distractors (reported separately so `Q001`–`Q150` stays frozen).
+  - `disambiguation_cases` (`D01`–`D26`): Phase 4 contextual disambiguation probes across all seven contrast pairs.
+- **Provenance boundary**: Synthetic developer-authored only. Never commit `suite.tsv`, independent judge datasets, private recordings, held-out transcripts, evaluator annotations, or answer keys into Git.
+- **Comparison with published 74-case benchmark**: `tests/stem_rag/test_retrieval.py --benchmark` runs `CONTRASTS` (15×4 = 60) + `AMBIGUOUS` (6) + `MISSES` (8) = 74 cases; with `AAROH_RAG_MODE=lexical`, it reports `74/74` (`wrong_resolved=0`, `sourced=60/60`, `cold_warmup_ms=25.593`, `warm_p50_ms=0.3796`, `warm_p95_ms=0.4904`).
+
+---
+
+## 15. `intfloat/multilingual-e5-small` Verification (Phase 2)
+
+| Property | Verified Value |
+|---|---|
+| Repository | `intfloat/multilingual-e5-small` |
+| License | MIT |
+| Pinned revision (`dense.REVISION`) | `614241f622f53c4eeff9890bdc4f31cfecc418b3` |
+| `onnx/model.onnx` | ~470 MB (`470,268,510` bytes FP32), LFS SHA-256 `ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665` |
+| `onnx/tokenizer.json` | ~17.1 MB (`17,082,730` bytes), LFS SHA-256 `0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39` |
+| Embedding width / max length | `384` dims (`float32`), `max_seq_length = 512` |
+| Pooling & normalization | Attention-masked mean pooling (`pooling_mode_mean_tokens`) + L2 normalization |
+| Prefixes | `"query: "` for queries, `"passage: "` for corpus passages (including non-English) |
+| Inference backend | Optional ONNX Runtime (`CPUExecutionProvider`, `intra_op_num_threads=1`) + `tokenizers` + `numpy` (`stem_rag/requirements-optional.txt`) |
+| Git & startup policy | Models/indexes stay outside Git (`build_index.py` refuses any directory inside a `.git` tree); no automatic download on import or startup |
+
+*Verification caveat*: Checksums, license, pooling mode, prefixes, and sizes were cross-checked against public Hugging Face / upstream metadata; direct model download and real ONNX inference were not executed in this session because optional packages (`onnxruntime`, `tokenizers`) and local weights were absent and hotspot DNS intermittently failed for `huggingface.co` and `pypi.org`.
+
+To run real E5 checks on a host with staged local weights outside Git:
+
+```powershell
+# Install optional deps into a separate environment (not root requirements.txt)
+pip install -r stem_rag/requirements-optional.txt
+$env:AAROH_E5_DIR = "C:\path\outside\git\multilingual-e5-small"
+python -m stem_rag.build_index
+python -m unittest tests.stem_rag.test_embeddings -v
+python -m tests.stem_rag.eval_150 --mode all --repeats 20
+```
+
+---
+
+## 16. Comparative Benchmark Results (Phase 3)
+
+Measured on Windows (Intel Core i9-9980HK, 8C/16T, 64 GB RAM, no CUDA/NVIDIA GPU), Python 3.11.9 venv (`numpy` present; `onnxruntime`, `tokenizers`, `psutil` absent), corpus `stem-v1-c9c2675b1d12`. Latency loops run outside `tracemalloc`.
+
+| Mode | Dataset | Exact Match | Top-1 | Recall@2 | Wrong Res. | FCR | Clarify | Unknown Rej. | Source OK | Cold (import / warmup / 1st) | Warm p50 / p95 / p99 / max (ms) | CPU avg / Tracemalloc peak |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|
+| Lexical | `eval_150` (150) | 150/150 (100.00%) | 123/123 | 123/123 | 0 | 0/27 | 15/15 | 10/10 | 123/123 | 44.439 / 27.172 / 1.222 ms | 0.4436 / 0.6426 / 0.8138 / 1.0343 | 0.4487 ms / 739.56 KB |
+| Lexical | `unseen_probes` (24) | 8/24 (33.33%) | 6/22 | 6/22 | 0 | 0/2 | 0/0 | 2/2 | 6/6 | (warm cache) | 0.4600 / 0.5902 / 0.7123 / 0.7172 | 0.3906 ms / 21.83 KB |
+| Dense (real E5) | `eval_150` / `unseen` | UNAVAILABLE | — | — | — | — | — | — | — | — | — | Missing `onnxruntime`, `tokenizers`, weights |
+| Hybrid (real E5) | `eval_150` / `unseen` | UNAVAILABLE | — | — | — | — | — | — | — | — | — | Missing `onnxruntime`, `tokenizers`, weights |
+| Hybrid (missing assets) | `eval_150` (150) | 150/150 (100.00%) | 123/123 | 123/123 | 0 | 0/27 | 15/15 | 10/10 | 123/123 | 45.714 / 27.103 / 1.231 ms | 0.4387 / 0.6162 / 0.8246 / 1.2234 | 0.4381 ms / 100.73 KB |
+
+- **Per-language (`eval_150`, lexical & hybrid-missing)**: `en-IN=38/38`, `hi-IN=29/29`, `mr-IN=30/30`, `rom=26/26`, `mix=27/27`.
+- **Per-domain (`eval_150`, lexical & hybrid-missing)**: `circuits=20/20`, `graph=18/18`, `calculus=15/15`, `signals=17/17`, `complexity=15/15`, `algebra=15/15`, `probability=16/16`, `ml=16/16`, `cross_domain=18/18`.
+- **Unseen probe breakdown (`lexical`)**: `code_mixed=4/4`, `unknown=2/2`, `paraphrase=2/12` (10 missed/clarify: `U01`–`U05`, `U07`–`U10`, `U12`), `misspelling=0/6` (`U13`–`U18`). Zero wrong confident resolutions (`miss_precision=2/17`).
+- **RSS & GPU memory**: Process RSS unavailable (`psutil` not installed in venv); GPU memory `N/A (no CUDA/nvidia-smi; dense.py uses ONNX Runtime CPUExecutionProvider)`.
+
+---
+
+## 17. Contextual Disambiguation & Reliability (Phases 4 & 5)
+
+### Phase 4 — All Seven Disambiguation Pairs (`disambiguation_lexical`: 26/26)
+
+| Pair | Status in `stem-v1` | Result | Notes |
+|---|---|---|---|
+| Electrical node vs graph node | In corpus (`circuits.junction.v1`, `graph.vertex.v1`) | 4/4 | Ambiguous clarifies; comparison clarifies; `explicit_domain` overrides conflicting hint/recent; prior context orders choices only. |
+| Electrical power vs mathematical power | In corpus (`circuits.electric_power.v1`, `algebra.exponent.v1`, `signals.signal_power.v1`) | 4/4 | Fixed `"mathematical power"` / `"math power"` as phrase clues and `versus` tie promotion in `lexical.py`. |
+| Electronic bias vs ML bias | In corpus (`circuits.dc_bias.v1`, `ml.model_bias.v1`, `probability.estimator_bias.v1`) | 6/6 | Added `"electronic"` to `circuits` context terms and `versus` tie promotion so `"electronic bias vs machine learning bias"` clarifies cleanly. |
+| Calculus gradient vs ML gradient | In corpus (`calculus.vector_gradient.v1`, `ml.loss_gradient.v1`) | 4/4 | `"mathematical gradient"` stays `clarify` (no leak into `algebra`). |
+| Electrical current vs ordinary language | `circuits.electric_current.v1` + homonym guards | 4/4 | Expanded `_UNSUPPORTED["current"]` to reject everyday phrases (`current president`, `current weather`, `current year`, `current status`, `current version`, `current price`, `current month`, `current situation`, `current trend`, `current temperature`). |
+| Signal frequency vs statistical frequency | **Out of taxonomy** (no dedicated card for either sense) | 2/2 `miss` | Abstains cleanly with zero false confident resolutions. |
+| Mathematical function vs programming function | **Out of taxonomy** (no dedicated card for either sense) | 2/2 `miss` | Abstains cleanly with zero false confident resolutions. |
+
+### Phase 5 — Reliability Checks (`eval_150 --mode reliability`: 8/8 PASS)
+
+- `default_off_and_invalid_mode`: **PASS**
+- `corrupt_assets_fallback`: **PASS** (corrupt `model.onnx` / `tokenizer.json` / `.npz` degrades to identical lexical output)
+- `invalid_index_version`: **PASS** (stale key, reversed IDs, wrong shape/dtype, non-unit norm, and pickled object arrays rejected)
+- `concurrent_offline_isolation`: **PASS** (8 threads × 160 calls, sockets blocked, return-value mutation isolated)
+- `timeout_and_cancellation`: **PASS** (`asyncio.wait_for` timeout and `CancelledError` leave subsequent calls clean)
+- `cross_session_isolation`: **PASS** (interleaved sessions with distinct `explicit_domain`/`recent_concepts`/`language`)
+- `unreviewed_excluded`: **PASS** (`circuits.mutual_inductance.v1` and `signals.laplace_transform.v1` never returned)
+- `source_url_sanitization`: **PASS** (`http://`, non-allowlisted hosts, non-443 ports stripped to `null`)
+
+---
+
+## 18. Recommended Demo Configuration & Remaining Limitations
+
+- **Default production configuration**: Keep `AAROH_RAG_MODE=off` by default (preserves Contract v1 fail-closed startup).
+- **Recommended demo configuration**: Use **`AAROH_RAG_MODE=lexical`** (zero extra dependencies, `< 0.7 ms` warm p95, `150/150` frozen synthetic accuracy, `26/26` Phase 4 disambiguation, `0` false confident resolutions, offline-safe).
+- **Do NOT enable `AAROH_RAG_MODE=hybrid` for production/demo yet**: Real `intfloat/multilingual-e5-small` accuracy, RRF thresholds (`0.80` cosine / `0.03` margin), cold ONNX load time, RAM footprint, and warm CPU p50/p95/p99 latency remain unmeasured until weights and optional dependencies are staged on a machine with reliable access.
+- **Remaining limitations**:
+  - Lexical retrieval misses unseen paraphrases (`2/12`) and misspellings (`0/6`) on `unseen_probes`, abstaining safely rather than guessing.
+  - No dedicated reviewed cards exist for signal/statistical frequency or math/programming function (`miss`).
+  - `eval_150` is synthetic developer-authored; independent judge evaluation remains separate and outside Git.
+  - Real `intfloat/multilingual-e5-small` inference, cosine calibration, and RSS memory (`psutil`) remain unmeasured in this environment.

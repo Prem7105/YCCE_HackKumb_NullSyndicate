@@ -22,7 +22,7 @@ _SHARED = {
 # These clues can disambiguate an anchored concept, never supply one by
 # themselves. E.g. "population" distinguishes a sample from an audio sample.
 _CONTEXT = {
-    "circuits": """circuit circuits circuitry electrical electric electronics resistor
+    "circuits": """circuit circuits circuitry electrical electric electronic electronics resistor
         battery kcl kirchhoff voltage current ampere diode transistor junction dc
         परिपथ सर्किट सर्किटमध्ये विद्युत करंट धारा वोल्टेज व्होल्टेज डायोड वीज बिजली डीसी
         paripath vidyut bijli sarkit""",
@@ -49,7 +49,7 @@ _PHRASE_CLUES = {
     "probability": ("expected value", "sampling distribution"),
     "calculus": ("partial derivative", "partial derivatives", "steepest ascent",
                  "scalar field", "of a function", "of function"),
-    "algebra": ("power of a number", "raised to", "integer power"),
+    "algebra": ("power of a number", "raised to", "integer power", "mathematical power", "math power"),
 }
 
 # Common out-of-taxonomy homonyms that otherwise contain a valid alias.
@@ -62,7 +62,10 @@ _UNSUPPORTED = {
     "bias": ("social", "racial", "gender", "cognitive", "confirmation bias", "media"),
     "gradient": ("css", "color", "colour", "road gradient", "pressure gradient", "temperature gradient"),
     "current": ("ocean", "river", "current affairs", "current date", "current time", "current events",
-                "current account", "current news", "current location"),
+                "current account", "current news", "current location", "current president",
+                "current weather", "current year", "current month", "current price",
+                "current version", "current status", "current situation", "current trend",
+                "current temperature"),
     "limit": ("speed limit", "credit limit", "age limit", "time limit"),
 }
 _NEGATE = frozenset("not except excluding without nahi nahin नको नहीं नाही".split())
@@ -312,7 +315,7 @@ def analyze(query: str, entries: tuple[Entry, ...], explicit: str | None = None)
         # Preserve both choices instead of each one excluding the other.
         if explicit_shared or compare and len(domains) > 1 and domain in domains and concept in _SHARED:
             excluded = False
-        if versus and strength >= 3:
+        if versus and (strength >= 3 or (len(domains) > 1 and domain in domains and concept in _SHARED and strength >= 1)):
             strength = max(strength, 5)
             excluded = False
         results.append(Evidence(card, strength, domain in domains, unit, excluded, overlap))

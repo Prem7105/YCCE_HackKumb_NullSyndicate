@@ -372,6 +372,105 @@ assert not ({"app", "session", "providers", "tutor", "stt", "httpx", "onnxruntim
         self.assertEqual(retrieve(request("node"))["status"], "clarify")
         self.assertEqual(retrieve(request("in Marathi"))["status"], "miss")
 
+    def test_phase4_contextual_disambiguation_pairs(self):
+        # 1-4: in-corpus contrast pairs (comparisons, domain clues, explicit overrides, prior context)
+        for query, expected in (
+            ("electrical node vs graph node", {"junction", "vertex"}),
+            ("electrical power vs mathematical power", {"electric_power", "exponent"}),
+            ("electronic bias vs machine learning bias", {"dc_bias", "model_bias"}),
+            ("calculus gradient vs ML gradient", {"vector_gradient", "loss_gradient"}),
+        ):
+            with self.subTest(comparison=query):
+                result = retrieve(request(query))
+                self.assertEqual((result["status"], result["hits"]), ("clarify", []))
+                self.assertEqual({c["sense"] for c in result["choices"]}, expected)
+        for query, expected in (
+            ("electronic bias", "dc_bias"),
+            ("math power", "exponent"),
+            ("electric current in amperes", "electric_current"),
+        ):
+            with self.subTest(resolved=query):
+                result = retrieve(request(query))
+                self.assertEqual(result["status"], "resolved")
+                self.assertEqual(result["sense"], expected)
+        # Phrase clue "mathematical power" must not pull "mathematical gradient" into algebra.
+        math_grad = retrieve(request("mathematical gradient"))
+        self.assertEqual(math_grad["status"], "clarify")
+        self.assertEqual({c["sense"] for c in math_grad["choices"]}, {"vector_gradient", "loss_gradient"})
+        # Explicit domain overrides conflicting hint and prior context.
+        self.assertEqual(
+            retrieve(request("bias", domain_hint="ml", explicit_domain="circuits",
+                             recent_concepts=["model_bias"]))["sense"],
+            "dc_bias",
+        )
+        self.assertEqual(
+            retrieve(request("bias", domain_hint="circuits", explicit_domain="ml",
+                             recent_concepts=["dc_bias"]))["sense"],
+            "model_bias",
+        )
+        # Ambiguous term stays clarify even with prior context (prior only orders choices).
+        with_prior = retrieve(request("Explain bias", recent_concepts=["dc_bias"]))
+        without_prior = retrieve(request("Explain bias"))
+        self.assertEqual(with_prior["status"], "clarify")
+        self.assertEqual(without_prior["status"], "clarify")
+        self.assertEqual(with_prior["choices"][0]["sense"], "dc_bias")
+        # 5: electrical current vs ordinary-language collocations
+        for query in ("current affairs", "ocean current", "current president", "current weather",
+                      "current year", "current status", "current version", "current price",
+                      "current month", "current situation", "current trend", "current temperature"):
+            with self.subTest(ordinary_current=query):
+                self.assertEqual(retrieve(request(query))["status"], "miss")
+        # 6-7: out-of-taxonomy pairs abstain cleanly (no dedicated frequency/function cards).
+        for query, explicit in (
+            ("What is signal frequency?", None),
+            ("What is frequency?", "signals"),
+            ("What is statistical frequency in a histogram?", None),
+            ("What is frequency?", "probability"),
+            ("What is a mathematical function f(x)?", None),
+            ("What is a function?", "calculus"),
+            ("What is a programming function def foo()?", None),
+            ("What is a function?", "complexity"),
+        ):
+            with self.subTest(out_of_taxonomy=query, explicit=explicit):
+                self.assertEqual(retrieve(request(query, explicit_domain=explicit))["status"], "miss")
+
+    def test_phase5_cross_session_isolation_and_timeout(self):
+        session_a = request("node", language="mr-IN", domain_hint="circuits",
+                            explicit_domain="circuits", recent_concepts=["junction"])
+        session_b = request("node", language="hi-IN", domain_hint="graph",
+                            explicit_domain="graph", recent_concepts=["vertex"])
+        session_c = request("in Marathi", language="mr-IN", recent_concepts=[])
+        for _ in range(10):
+            res_a = retrieve(session_a)
+            res_b = retrieve(session_b)
+            res_c = retrieve(session_c)
+            self.assertEqual((res_a["domain"], res_a["sense"]), ("circuits", "junction"))
+            self.assertEqual((res_b["domain"], res_b["sense"]), ("graph", "vertex"))
+            self.assertEqual(res_c["status"], "miss")
+
+        started, release = Event(), Event()
+        analyze = lexical.analyze
+
+        def slow_call(query, entries, explicit):
+            if query == "slow circuit node":
+                started.set()
+                release.wait(5)
+            return analyze(query, entries, explicit)
+
+        async def exercise_timeout():
+            task = asyncio.create_task(asyncio.to_thread(retrieve, request("slow circuit node")))
+            try:
+                self.assertTrue(await asyncio.to_thread(started.wait, 2))
+                with self.assertRaises(asyncio.TimeoutError):
+                    await asyncio.wait_for(asyncio.shield(task), timeout=0.05)
+                self.assertEqual(retrieve(request("graph node"))["sense"], "vertex")
+            finally:
+                release.set()
+            await task
+
+        with patch.object(lexical, "analyze", side_effect=slow_call):
+            asyncio.run(exercise_timeout())
+
 
 class DenseTests(unittest.TestCase):
     def setUp(self):
