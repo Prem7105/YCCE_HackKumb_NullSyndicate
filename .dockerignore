@@ -1,0 +1,13 @@
+.git
+.venv
+.env*
+**/__pycache__
+*.log
+*.wav
+session*.json
+results.json
+clean/
+mixed/
+evaluation/private/
+tests/
+.vscode/

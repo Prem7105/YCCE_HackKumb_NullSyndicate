@@ -1,89 +1,2152 @@
-import asyncio as aio, json, os, re, httpx, websockets
-from fastapi import FastAPI, WebSocket
-from fastapi.staticfiles import StaticFiles
+"""Aaroh's local FastAPI voice transport and provider orchestration."""
+import asyncio
+import ast
+import json
+import inspect
+import os
+import re
+from contextlib import aclosing
+from collections import deque
+from collections.abc import AsyncIterator
+from concurrent.futures import ThreadPoolExecutor
+from threading import BoundedSemaphore
+from pathlib import Path
+from random import uniform
+from time import monotonic
+from typing import Protocol
 from urllib.parse import urlparse
-app = FastAPI()
-STT = 'wss://api.sarvam.ai/speech-to-text-realtime/ws?model=saaras:v4&language_code=auto&mode=codemix&stream_type=fast&endpointing=manual&encoding=linear16&sample_rate=16000'
+
+import httpx
+import websockets
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketException
+
+from contracts import (
+    SAMPLE_RATE, SERVER, Hint, LanguageChange, ModeChange, Ping, PlaybackReceipt, SessionControl,
+    SpeechBoundary, Terms, parse_client, validate_mic,
+)
+from math_engine import MathError, calculate, describe_result, grade_quantity, modify
+from router import Intent, classify, localized, numeric_candidate, normalize
+from session import Session
+from visual_state import SceneError, SearchCursor, build_scene, describe_scene, validate_scene
 from tutor import tutor
 
-@app.websocket('/voice')
-async def session(ui: WebSocket):
-    origin=urlparse(ui.headers.get('origin',''))
-    if origin.hostname not in ('localhost','127.0.0.1') or origin.netloc!=ui.headers.get('host'):
-        return await ui.close()
-    await ui.accept()
-    key=os.getenv('SARVAM_API_KEY')
-    if not key:
-        await ui.send_json(dict(kind='error',text='Set SARVAM_API_KEY and restart'))
-        return await ui.close()
-    headers={'Api-Subscription-Key':key}
-    turn=0
-    history=[]
-    waiting=aio.Queue()
-    reply=None
-    preference='auto'
-    async def run(t,lang):
-        try: await tutor(ui,headers,http,t,lang,history)
-        except Exception as e:
-            await ui.send_json(dict(kind='error',text='Tutor or TTS failed '+type(e).__name__,turn=t))
-    async def uplink():
-        nonlocal turn,reply,preference
+app = FastAPI()
+REPLY_LANGUAGES = {'en-IN': 'English', 'hi-IN': 'Hindi in Devanagari (not Marathi)',
+                   'mr-IN': 'Marathi in Devanagari (not Hindi)'}
+
+
+def code_requested(text):
+    return bool(re.search(r'\b(?:code|implementation|implement|write a function|write a program)\b', normalize(text)))
+
+
+def needs_structured_reply(text):
+    return bool(numeric_candidate(text) or code_requested(text)
+                or re.search(r'\bbinary search\b.*\d', normalize(text)))
+LIVE_CHECKS = {}
+STT = (
+    "wss://api.sarvam.ai/speech-to-text-realtime/ws?model=saaras:v4"
+    "&language_code=auto&mode=codemix&stream_type=fast&endpointing=manual"
+    "&encoding=linear16&sample_rate=16000"
+)
+FINAL_TIMEOUT = 3
+CONFIG_TIMEOUT = 3
+INPUT_QUEUE = 256
+MEDIA_QUEUE = 48
+MAX_RETRIES = 3
+MATH_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="aaroh-math")
+MATH_SLOTS = BoundedSemaphore(4)
+MATH_TIMEOUT = 2
+
+
+class ProviderFailure(Exception):
+    def __init__(self, code: str, *, fatal: bool = False, stage=None, status=None, error_type=None):
+        super().__init__(code)
+        self.code = code
+        self.fatal = fatal
+        self.stage = stage
+        self.status = status
+        self.error_type = error_type
+
+
+class ReplacedStream(Exception):
+    """A new recognition boundary invalidated the previous socket."""
+
+
+class RecognitionProvider(Protocol):
+    async def connect(self) -> None: ...
+    async def send_start(self) -> None: ...
+    async def send_pcm(self, payload: bytes) -> None: ...
+    async def send_end(self) -> None: ...
+    async def update_terms(self, terms: list[str], **context) -> None: ...
+    async def ping(self) -> None: ...
+    def events(self) -> AsyncIterator[dict]: ...
+    async def close(self) -> None: ...
+
+
+class SarvamRecognition:
+    def __init__(self, headers: dict):
+        self.headers = headers
+        self.socket = None
+
+    async def connect(self):
+        self.socket = await websockets.connect(
+            STT, additional_headers=self.headers, open_timeout=4, close_timeout=0.5,
+            ping_interval=20, ping_timeout=10, max_size=64 * 1024, max_queue=16,
+        )
+
+    async def send_start(self):
+        await self.socket.send('{"event":"speech_start"}')
+
+    async def send_pcm(self, payload):
+        # Saaras fast streaming accepts at most 16,000 bytes per message.
+        for index in range(0, len(payload), 16_000):
+            await self.socket.send(payload[index:index + 16_000])
+
+    async def send_end(self):
+        await self.socket.send('{"event":"speech_end"}')
+
+    async def update_terms(self, terms):
+        await self.socket.send(json.dumps({"event": "config.update", "keyterms": terms}))
+
+    async def ping(self):
+        await self.socket.send('{"event":"ping"}')
+
+    async def events(self):
+        async for message in self.socket:
+            event = json.loads(message)
+            if isinstance(event, dict):
+                yield event
+
+    async def close(self):
+        if self.socket is not None:
+            await self.socket.close()
+
+
+def recognition_factory(headers: dict) -> RecognitionProvider:
+    if USE_INDIC_ADAPTERS:
+        from providers.core import CoreRecognition
+        return CoreRecognition(headers, config_timeout=CONFIG_TIMEOUT - 0.25)
+    return SarvamRecognition(headers)
+
+
+def provider_seen(stage: str):
+    LIVE_CHECKS[stage] = monotonic()
+
+
+def failure_code(error: Exception) -> str:
+    if isinstance(error, ExceptionGroup):
+        return failure_code(error.exceptions[0])
+    if isinstance(error, ProviderFailure):
+        return error.code
+    if isinstance(error, (TimeoutError, httpx.TimeoutException)):
+        return "provider_timeout"
+    provider_code = getattr(error, "code", None)
+    provider_status = getattr(error, "status", None)
+    if provider_code == "timeout":
+        return "provider_timeout"
+    if provider_code == "quota" or provider_status == 429:
+        return "provider_rate_limit"
+    if provider_status in {401, 403}:
+        return "provider_credentials"
+    if provider_code == "rejected":
+        return "provider_credentials" if provider_status in {401, 403} else "tutor_failed"
+    response = getattr(error, "response", None)
+    status = getattr(response, "status_code", None)
+    if status in {401, 403}:
+        return "provider_credentials"
+    if status == 429:
+        return "provider_rate_limit"
+    if status in {400, 404, 422}:
+        return 'provider_configuration'
+    if isinstance(error, ConnectionClosed):
+        return 'provider_disconnected'
+    if isinstance(error, httpx.NetworkError):
+        return 'provider_connection_error'
+    if isinstance(error, (httpx.ProtocolError, WebSocketException)):
+        return 'provider_protocol_error'
+    return "tutor_failed"
+
+
+def provider_failure(error, stage):
+    """Keep structured diagnostics only; never copy exception text or URLs."""
+    if isinstance(error, ExceptionGroup):
+        return provider_failure(error.exceptions[0], stage)
+    status = getattr(error, 'status', None) or getattr(getattr(error, 'response', None), 'status_code', None)
+    status = status if type(status) is int and 100 <= status <= 599 else None
+    known_types = {'ReadTimeout','ConnectTimeout','TimeoutError','ReadError','ConnectError',
+                   'RemoteProtocolError','ConnectionClosedError','ConnectionClosedOK','InvalidStatus',
+                   'JSONDecodeError','ValidationError','ValueError','TypeError','KeyError','RuntimeError'}
+    error_type = getattr(error, 'error_type', None) or (type(error).__name__ if type(error).__name__ in known_types else None)
+    return ProviderFailure(failure_code(error), stage=getattr(error, 'stage', None) or stage, status=status,
+                           error_type=error_type)
+
+
+class ChatProvider(Protocol):
+    name: str
+    def stream_response(self, messages: list[dict], max_tokens: int) -> AsyncIterator[str]: ...
+    async def cancel(self) -> None: ...
+    def get_usage(self) -> dict: ...
+
+
+class SpeechProvider(Protocol):
+    async def connect(self, language: str, pace: float) -> None: ...
+    def stream_audio(self, text: str) -> AsyncIterator[str]: ...
+    async def flush(self) -> None: ...
+    async def cancel(self) -> None: ...
+    async def close(self) -> None: ...
+
+
+CHAT_DEFAULTS = {
+    "sarvam": "sarvam-105b-conversations",
+    "sarvam-legacy": "sarvam-105b-conversations",
+    "gemini": "gemini-3.1-flash-lite",
+    "groq": "",
+    "ollama": "gemma3:4b",
+}
+CHAT_KEYS = {"gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY"}
+TOKEN_EVAL_MODE = os.getenv("TOKEN_EVAL_MODE", "optimized").strip().lower()
+if TOKEN_EVAL_MODE not in {"optimized", "baseline"}:
+    raise ValueError("TOKEN_EVAL_MODE must be optimized or baseline")
+USE_INDIC_ADAPTERS = os.getenv("AAROH_INDIC_ADAPTERS", "0").strip().lower() in {"1", "true", "yes"}
+
+
+def evaluation_route(intent: str, mode: str = TOKEN_EVAL_MODE) -> tuple[str, bool]:
+    """Choose a measured ablation arm; baseline intentionally always calls chat."""
+    if mode == "baseline":
+        return "baseline.full_context", False
+    return (intent, intent != "question")
+
+
+def configured_chat(fallback=False):
+    provider_var = "CHAT_FALLBACK_PROVIDER" if fallback else "CHAT_PROVIDER"
+    model_var = "CHAT_FALLBACK_MODEL" if fallback else "CHAT_MODEL"
+    name = os.getenv(provider_var, "" if fallback else "sarvam").strip().lower()
+    if fallback and not name:
+        return None
+    if name not in CHAT_DEFAULTS or fallback and name == "sarvam-legacy":
+        raise ProviderFailure("invalid_chat_provider", fatal=True)
+    model = os.getenv(model_var, CHAT_DEFAULTS[name]).strip()
+    if not re.fullmatch(r"[A-Za-z0-9._:/-]{1,128}", model) or name == "gemini" and "/" in model:
+        raise ProviderFailure("invalid_chat_model", fatal=True)
+    key_name = CHAT_KEYS.get(name)
+    key = os.getenv(key_name, "").strip() if key_name else ""
+    if key_name and not key:
+        raise ProviderFailure("missing_" + key_name.lower(), fatal=True)
+    endpoint = None
+    if name == "ollama":
+        endpoint = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
+        try:
+            address = urlparse(endpoint)
+            _ = address.port
+        except ValueError as exc:
+            raise ProviderFailure("invalid_ollama_url", fatal=True) from exc
+        if address.scheme != "http" or address.hostname not in {"127.0.0.1", "localhost", "::1"} or address.path or address.username or address.query or address.fragment:
+            raise ProviderFailure("invalid_ollama_url", fatal=True)
+    return name, model, key, endpoint
+
+
+class StreamingChat:
+    def __init__(self, http, sarvam_headers, config):
+        self.http = http
+        self.name, self.model, self.key, self.endpoint = config
+        self.sarvam_headers = sarvam_headers
+        self.response = None
+        self.usage = {}
+
+    def get_usage(self):
+        return self.usage.copy()
+
+    async def cancel(self):
+        if self.response is not None:
+            await self.response.aclose()
+
+    async def stream_response(self, messages, max_tokens):
+        data = {"model": self.model, "messages": messages, "stream": True, "max_tokens": max_tokens}
+        if self.name == "gemini":
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:streamGenerateContent?alt=sse"
+            headers = {"x-goog-api-key": self.key}
+            data = {
+                "systemInstruction": {"parts": [{"text": messages[0]["content"]}]},
+                "contents": [
+                    {"role": "model" if item["role"] == "assistant" else "user",
+                     "parts": [{"text": item["content"]}]}
+                    for item in messages[1:]
+                ],
+                "generationConfig": {"maxOutputTokens": max_tokens},
+            }
+        elif self.name == "groq":
+            url = "https://api.groq.com/openai/v1/chat/completions"
+            headers = {"Authorization": f"Bearer {self.key}"}
+        elif self.name == "ollama":
+            url = f"{self.endpoint}/api/chat"
+            headers = {}
+            data.pop("max_tokens")
+            data["options"] = {"num_predict": max_tokens, "num_ctx": 2048}
+        else:
+            url = "https://api.sarvam.ai/v2/chat/completions"
+            headers = self.sarvam_headers
+        try:
+            async with self.http.stream("POST", url, headers=headers, json=data) as response:
+                self.response = response
+                response.raise_for_status()
+                async for line in response.aiter_lines():
+                    if self.name == "ollama":
+                        if not line.strip():
+                            continue
+                        body = line
+                    elif line.startswith("data:"):
+                        body = line[5:].strip()
+                    else:
+                        continue
+                    if body == "[DONE]":
+                        break
+                    try:
+                        parsed = json.loads(body)
+                    except (TypeError, ValueError):
+                        raise ProviderFailure('chat_malformed_response', stage='llm', error_type='JSONDecodeError') from None
+                    delta = self.read_delta(parsed)
+                    if delta:
+                        yield delta
+        finally:
+            self.response = None
+
+    def remember_usage(self, **counts):
+        self.usage.update({key: value for key, value in counts.items() if type(value) is int and value >= 0})
+
+    def read_delta(self, data):
+        if not isinstance(data, dict):
+            raise ProviderFailure('chat_malformed_response', stage='llm')
+        if data.get("error"):
+            raise ProviderFailure("chat_provider_error")
+        if self.name == "gemini":
+            usage = data.get("usageMetadata")
+            if usage:
+                self.remember_usage(input_tokens=usage.get("promptTokenCount"),
+                                    output_tokens=usage.get("candidatesTokenCount"),
+                                    total_tokens=usage.get("totalTokenCount"),
+                                    cached_tokens=usage.get("cachedContentTokenCount"),
+                                    reasoning_tokens=usage.get("thoughtsTokenCount"))
+            candidates = data.get("candidates") or []
+            if not candidates:
+                return ""
+            return "".join(
+                part.get("text", "") for part in candidates[0].get("content", {}).get("parts", [])
+                if not part.get("thought")
+            )
+        if self.name == "ollama":
+            if data.get("done"):
+                self.remember_usage(input_tokens=data.get("prompt_eval_count"),
+                                    output_tokens=data.get("eval_count"))
+            return (data.get("message") or {}).get("content") or ""
+        usage = data.get("usage") or (data.get("x_groq") or {}).get("usage")
+        if usage:
+            self.remember_usage(input_tokens=usage.get("prompt_tokens"),
+                                output_tokens=usage.get("completion_tokens"),
+                                total_tokens=usage.get("total_tokens"),
+                                cached_tokens=(usage.get("prompt_tokens_details") or {}).get("cached_tokens", usage.get("cached_tokens")),
+                                reasoning_tokens=(usage.get("completion_tokens_details") or {}).get("reasoning_tokens", usage.get("reasoning_tokens")))
+        choices = data.get("choices") or []
+        if not choices:
+            return ""
+        return (choices[0].get("delta") or {}).get("content") or ""
+
+
+class SarvamSpeech:
+    URL = "wss://api.sarvam.ai/text-to-speech/ws?model=bulbul:v4-flash&send_completion_event=true"
+
+    def __init__(self, headers):
+        self.headers = headers
+        self.socket = None
+
+    async def connect(self, language, pace):
+        self.socket = await websockets.connect(
+            self.URL, additional_headers=self.headers, open_timeout=4, close_timeout=0.5,
+            max_size=512 * 1024, max_queue=16,
+        )
+        await self.socket.send(json.dumps({
+            "type": "config", "data": {
+                "language_code": language, "speaker": os.getenv("TTS_SPEAKER", "simran_en_customer"),
+                "output_audio_codec": "linear16", "speech_sample_rate": 16000,
+                "min_buffer_size": 50, "pace": pace, "enable_preprocessing": True,
+            },
+        }))
+
+    async def flush(self):
+        await self.socket.send('{"type":"flush"}')
+
+    async def stream_audio(self, text):
+        await self.socket.send(json.dumps({"type": "text", "data": {"text": text}}))
+        await self.flush()
         while True:
-            m=await ui.receive()
-            if m['type']=='websocket.disconnect': return
-            if m.get('bytes'):
-                await stt.send(m['bytes'])
-                continue
-            d=json.loads(m['text'])
-            if d['event']=='speech_start':
-                turn=d['turn']
-                if reply: reply.cancel()
-                await stt.send('{"event":"speech_start"}')
-            elif d['event']=='speech_end':
-                waiting.put_nowait(turn)
-                await stt.send('{"event":"speech_end"}')
-            elif d['event']=='terms':
-                terms=list(dict.fromkeys(s.strip() for s in d['terms'] if s.strip()))
-                if len(terms)>50 or any(len(s)>64 for s in terms):
-                    await ui.send_json(dict(kind='error',text='Max 50 terms, 64 characters each'))
-                else: await stt.send(json.dumps(dict(event='config.update',keyterms=terms)))
-            elif d['event']=='language': preference=d['value']
-    async def downlink():
-        nonlocal reply
-        async for msg in stt:
-            d=json.loads(msg)
-            event=d['event']
-            if event=='session.begin': await ui.send_json(dict(kind='ready'))
-            if event=='config.updated': await ui.send_json(dict(kind='ack'))
-            if event=='error':
-                await ui.send_json(dict(kind='error',text=str(d.get('code'))))
-                if d.get('is_fatal'): return
-            if event.startswith('transcript.'):
-                t=turn
-                if event=='transcript.final':
-                    if waiting.empty(): continue
-                    t=waiting.get_nowait()
-                    if t!=turn: continue
-                lang=preference if preference!='auto' else d.get('language')
-                lang='mr-IN' if str(lang).startswith('mr') else 'hi-IN'
-                await ui.send_json(dict(kind=event,turn=t,text=d['text'],lang=lang,detected=d.get('language')))
-                if event=='transcript.final' and d['text'].strip():
-                    history.append(dict(role='user',content=d['text']))
-                    reply=aio.create_task(run(t,lang))
-    try:
-        async with httpx.AsyncClient() as http, websockets.connect(STT,additional_headers=headers) as stt:
-            jobs=[aio.create_task(f()) for f in (uplink,downlink)]
             try:
-                done,_=await aio.wait(jobs,return_when=aio.FIRST_COMPLETED)
-                for job in done: job.result()
+                event = json.loads(await self.socket.recv())
+            except (ValueError, TypeError):
+                raise ProviderFailure('tts_malformed_response', stage='tts') from None
+            if not isinstance(event, dict) or not isinstance(event.get('data', {}), dict):
+                raise ProviderFailure('tts_malformed_response', stage='tts')
+            kind = event.get("type")
+            data = event.get("data") or {}
+            if kind == "audio":
+                if data.get("content_type") not in {None, "audio/pcm", "audio/linear16", "audio/raw"}:
+                    raise ProviderFailure("tts_codec")
+                if data.get("audio"):
+                    yield data["audio"]
+            elif kind == "event" and data.get("event_type") == "final":
+                return
+            elif kind == "error":
+                status = data.get('status_code', data.get('code'))
+                if isinstance(status, str) and status.isdecimal():
+                    status = int(status)
+                status = status if type(status) is int and 100 <= status <= 599 else None
+                code = ('provider_rate_limit' if status in {402, 429} else
+                        'provider_credentials' if status in {401, 403} else
+                        'tts_config' if status in {400, 404, 422} else 'tts_provider_error')
+                raise ProviderFailure(code, stage='tts', status=status)
+
+    async def cancel(self):
+        await self.close()
+
+    async def close(self):
+        if self.socket is not None:
+            await self.socket.close()
+
+
+def chat_factory(http, headers, config, *, session_id=None, turn_id=None, retry=False,
+                 on_attempt=None) -> ChatProvider:
+    if USE_INDIC_ADAPTERS and config[0] in {"sarvam", "sarvam-legacy", "gemini"}:
+        from providers.core import CoreChat
+        return CoreChat(http, headers, config, session_id=session_id, turn_id=turn_id,
+                        retry=retry, on_attempt=on_attempt)
+    return StreamingChat(http, headers, config)
+
+
+def speech_factory(headers) -> SpeechProvider:
+    if USE_INDIC_ADAPTERS:
+        from providers.core import CoreSpeech
+        return CoreSpeech(headers)
+    return SarvamSpeech(headers)
+
+
+def extract_clause(buffer):
+    """Wait for whitespace after a dot so a split decimal survives streaming."""
+    for match in re.finditer(r"[।!?\n]|\.(?=\s)", buffer):
+        end = match.end()
+        first = buffer[:end].strip()
+        if re.search(r"\b(?:[A-Za-z]|e\.g|i\.e|Mr|Dr|Prof)\.$", first):
+            continue
+        if first:
+            return first, buffer[end:].lstrip()
+    return None, buffer
+
+
+def spoken_text(text):
+    return " ".join(re.sub(r"[*#_\x60]+", "", text).split())[:1024]
+
+
+CHAT_CANCEL_TIMEOUT = 1.0
+
+
+async def cancel_chat(provider):
+    try:
+        async with asyncio.timeout(CHAT_CANCEL_TIMEOUT):
+            await provider.cancel()
+    except (TimeoutError, OSError, httpx.HTTPError):
+        pass
+
+
+async def stop_tasks(tasks):
+    for task in tasks:
+        if not task.done():
+            task.cancel()
+    if tasks:
+        await asyncio.wait(tasks, timeout=2)
+        for task in tasks:
+            if task.done() and not task.cancelled():
+                task.exception()
+
+
+class LegacyOutput:
+    """Keep the starter callable on a turn-scoped, write-only transport."""
+
+    def __init__(self, connection, turn):
+        self.connection = connection
+        self.turn = turn
+        self.clause = None
+
+    async def send_json(self, payload):
+        voice = self.connection
+        if not voice.state.current(self.turn):
+            voice.stale += 1
+            raise asyncio.CancelledError
+        kind = payload.get("kind")
+        if kind == "pcm":
+            if self.clause is None:
+                self.clause = voice.state.new_clause(self.turn)
+            voice.send_audio(self.clause, payload["audio"])
+        elif kind == "card" and payload.get("text"):
+            if self.clause is None:
+                self.clause = voice.state.new_clause(self.turn)
+            self.clause.formula = payload["text"]
+            voice.emit("card", turn=self.turn, clause=self.clause.clause, text=payload["text"])
+
+    def finish(self, history):
+        if self.clause is None or not self.connection.state.current(self.turn):
+            return
+        if history and history[-1]["role"] == "assistant":
+            self.clause.text = history[-1]["content"][:1024]
+        self.connection.finish_clause(self.clause)
+
+
+class VoiceConnection:
+    def __init__(self, ui, headers, http, make_recognition=None):
+        self.ui = ui
+        self.headers = headers
+        self.http = http
+        self.make_recognition = make_recognition or recognition_factory
+        self.state = Session()
+        self.state.evaluation_mode = TOKEN_EVAL_MODE
+        self.control = deque()
+        self.media = deque()
+        self.metrics = deque(maxlen=32)
+        self.writable = asyncio.Event()
+        self.inputs = asyncio.Queue(maxsize=INPUT_QUEUE)
+        self.term_updates = asyncio.Queue(maxsize=1)
+        self.epoch = 0
+        self.replace = asyncio.Event()
+        self.ready = False
+        self.stale = 0
+        self.stale_recognition = 0
+        self.rejected_receipts = 0
+        self.overflows = 0
+        self.audio_in_bytes = 0
+        self.audio_out_samples = 0
+        self.input_samples = 0
+        self.input_bytes = 0
+        self.fatal_sent = asyncio.Event()
+        self.final_timer = None
+        self.active_config = None
+        self.active_config_request = None
+        self.active_config_status = None
+        self.active_config_error_emitted = False
+        self.config_timer = None
+        self.last_partial = 0.0
+        self.online_since = None
+
+    def emit(self, kind, *, turn=None, **payload):
+        if kind != "telemetry" and turn is not None and not self.state.current(turn):
+            self.stale += 1
+            return
+        data = {"kind": kind, "session": self.state.id, **payload}
+        if turn is not None:
+            data["turn"] = turn
+        value = SERVER.validate_python(data).model_dump(exclude_none=True)
+        # Keep visual, card, PCM and the end marker in their original order.
+        if kind in {"pcm", "visual", "card", "playback.end"}:
+            if len(self.media) >= MEDIA_QUEUE:
+                self.overflows += 1
+                raise ProviderFailure("output_backpressure")
+            self.media.append(value)
+        elif kind == "telemetry":
+            self.metrics.append(value)
+        elif len(self.control) < 64:
+            self.control.append(value)
+        else:
+            self.overflows += 1
+            raise ProviderFailure("control_backpressure", fatal=True)
+        self.writable.set()
+
+    def mark(self, name, turn=None, **metrics):
+        now = monotonic()
+        elapsed = round((now - self.state.started) * 1000, 3)
+        if turn is not None and self.state.current(turn):
+            self.state.turn_times.setdefault(name, now)
+            end = self.state.turn_times.get("speech.end")
+            if end is not None:
+                metrics["since_speech_end_ms"] = round((now - end) * 1000, 3)
+            first_pcm = self.state.turn_times.get("pcm.transmitted")
+            if end is not None and first_pcm is not None:
+                metrics["backend_first_pcm_ms"] = round((first_pcm - end) * 1000, 3)
+        self.state.latency.append((name, turn, elapsed))
+        self.emit(
+            "telemetry", turn=turn, clause=metrics.get("clause"), event=name, ms=elapsed,
+            metrics={
+                **metrics, "turn": turn, "input_queue": self.inputs.qsize(),
+                "input_queue_bytes": self.input_bytes, "output_queue": len(self.media),
+                "stale_dropped": self.stale, "stale_recognition_dropped": self.stale_recognition,
+                "rejected_playback_receipts": self.rejected_receipts, "queue_overflows": self.overflows,
+                "mic_pcm_bytes_received": self.audio_in_bytes, "tts_pcm_samples_sent": self.audio_out_samples,
+                "language": self.state.language, "detected": self.state.detected,
+                "keyterm_count": len(self.state.terms), "keyterm_revision": self.state.terms_revision,
+                "health": self.state.health, "audible_ttfa_ms": None, "measured_cutoff_ms": None,
+                "stale_rendered_frames": None,
+                "token_eval_mode": TOKEN_EVAL_MODE,
+            },
+        )
+
+    def begin_llm_attempt(self, turn, config, *, retry=False):
+        provider = config[0] if config else "unknown"
+        model = config[1] if len(config) > 1 and config[1] else CHAT_DEFAULTS.get(provider, "unknown")
+        attempt = self.state.begin_attempt(turn, provider, model, retry=retry)
+        self.state.usage.calls += 1
+        return attempt
+
+    def finish_llm_attempt(self, turn, attempt, provider, status):
+        try:
+            usage = provider.get_usage()
+        except Exception:
+            usage = None
+        self.state.finish_attempt(turn, attempt, status, usage)
+
+    def provider_attempt_sink(self, turn, attempt):
+        def capture(record):
+            self.state.capture_provider_attempt(turn, attempt, record)
+        return capture
+
+    def make_chat(self, config, *, turn, retry, attempt):
+        options = {
+            "session_id": self.state.id, "turn_id": turn, "retry": retry,
+            "on_attempt": self.provider_attempt_sink(turn, attempt) if USE_INDIC_ADAPTERS else None,
+        }
+        try:
+            parameters = inspect.signature(chat_factory).parameters.values()
+            supports_options = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in parameters)
+            names = {p.name for p in parameters}
+            supports_options |= "session_id" in names
+        except (TypeError, ValueError):
+            supports_options = False
+        if supports_options:
+            return chat_factory(self.http, self.headers, config, **options)
+        return chat_factory(self.http, self.headers, config)
+
+    @staticmethod
+    def supports_vocabulary_context(provider):
+        try:
+            parameters = inspect.signature(provider.update_terms).parameters.values()
+            return any(p.kind == inspect.Parameter.VAR_KEYWORD or p.name == "session" for p in parameters)
+        except (AttributeError, TypeError, ValueError):
+            return False
+
+    def error(self, code, text, *, fatal=False, turn=None, revision=None, stage=None, status=None):
+        self.emit("error", code=code, text=text, fatal=fatal, turn=turn, revision=revision, stage=stage, status=status)
+
+    async def writer(self):
+        media_burst = 0
+        while True:
+            await self.writable.wait()
+            while self.control or self.media or self.metrics:
+                if self.control:
+                    queue = self.control
+                elif self.metrics and (not self.media or media_burst >= 8):
+                    queue = self.metrics
+                    media_burst = 0
+                else:
+                    queue = self.media
+                    media_burst += 1
+                message = queue.popleft()
+                turn = message.get("turn")
+                kind = message["kind"]
+                if kind != "telemetry" and turn is not None and not self.state.current(turn):
+                    self.stale += 1
+                    continue
+                clause = self.state.clauses.get(message.get("clause"))
+                # Make receipt bookkeeping available before the transport yields to the reader.
+                samples = 0
+                if clause and kind == "pcm":
+                    samples = pcm_samples(message["audio"])
+                    clause.sent_samples += samples
+                if clause and kind == "playback.end":
+                    clause.end_sent = True
+                async with asyncio.timeout(3):
+                    await self.ui.send_json(message)
+                if samples:
+                    self.audio_out_samples += samples
+                    if self.state.current(turn) and "pcm.transmitted" not in self.state.turn_times:
+                        self.mark("pcm.transmitted", turn)
+                if kind == "visual":
+                    self.mark("visual.dispatched", turn, clause=message["clause"])
+                if kind == "error" and message["fatal"]:
+                    self.fatal_sent.set()
+                    return
+                await asyncio.sleep(0)
+            self.writable.clear()
+
+    def send_audio(self, clause, audio):
+        if not self.state.current(clause.turn):
+            self.stale += 1
+            raise asyncio.CancelledError
+        if "pcm.received" not in self.state.turn_times:
+            self.mark("pcm.received", clause.turn)
+        self.emit("pcm", turn=clause.turn, clause=clause.clause, audio=audio,
+                  text=clause.text if not clause.samples and clause.text else None)
+        clause.samples += pcm_samples(audio)
+
+    def finish_clause(self, clause):
+        if clause.samples:
+            self.emit("playback.end", turn=clause.turn, clause=clause.clause, samples=clause.samples,
+                      text=clause.text or None)
+
+    def discard_output(self):
+        self.stale += len(self.media)
+        self.media.clear()
+
+    def invalidate_stt(self):
+        # Capture the failed revision before retiring its recognition stream.
+        # A queued update may not have reached send_config yet; in that case
+        # use only its pending revision, never a previous request's turn.
+        context = {}
+        pending = self.state.pending_terms
+        if pending is not None:
+            context['revision'] = pending[0]
+            request = self.active_config_request or {}
+            if request.get('session') == self.state.id and request.get('revision') == pending[0]:
+                turn = request.get('turn')
+                if turn is not None and self.state.current(turn):
+                    context['turn'] = turn
+        if self.ready:
+            self.state.health = "recovering"
+        self.epoch += 1
+        self.replace.set()
+        self.active_config = None
+        self.active_config_request = None
+        self.active_config_status = None
+        self.active_config_error_emitted = False
+        if self.config_timer is not None and self.config_timer is not asyncio.current_task():
+            self.config_timer.cancel()
+        self.config_timer = None
+        if self.state.pending_terms is not None:
+            self.state.abandon_terms()
+            self.error("terms_interrupted", "Vocabulary update was interrupted. Retry after recovery.", **context)
+        self.cancel_final_timer()
+        self.inputs = asyncio.Queue(maxsize=INPUT_QUEUE)
+        self.term_updates = asyncio.Queue(maxsize=1)
+        self.input_bytes = 0
+        return context
+
+    def cancel_final_timer(self):
+        if self.final_timer and self.final_timer is not asyncio.current_task():
+            self.final_timer.cancel()
+        self.final_timer = None
+
+    async def final_deadline(self, turn, epoch):
+        await asyncio.sleep(FINAL_TIMEOUT)
+        if self.epoch == epoch and self.state.current(turn) and self.state.recognition == "finalizing":
+            self.lose_recognition("stt_timeout", "Recognition timed out. Please repeat your question.")
+
+    def lose_recognition(self, code, message):
+        if self.state.recognition in {"speaking", "finalizing"}:
+            self.state.recognition = "idle"
+        context = self.invalidate_stt()
+        self.error(code, message, **(context if code.startswith('terms_') else {}))
+
+    async def track_cancellation(self, jobs, old_turn, start):
+        pending = set()
+        if jobs:
+            _, pending = await asyncio.wait(jobs, timeout=2)
+        self.mark(
+            "cancellation.completed" if not pending else "cancellation.timeout",
+            cancelled_turn=old_turn, cancellation_ms=round((monotonic() - start) * 1000, 3),
+        )
+
+    def queue_input(self, command, value=None):
+        try:
+            if value is not None and self.input_bytes + len(value) > 64_000:
+                raise asyncio.QueueFull
+            self.inputs.put_nowait((self.epoch, self.state.turn, command, value))
+            if value is not None:
+                self.input_bytes += len(value)
+        except asyncio.QueueFull:
+            self.overflows += 1
+            self.lose_recognition("input_backpressure", "Microphone backlog exceeded. Please repeat.")
+
+    async def reader(self):
+        while not self.state.expired():
+            message = await asyncio.wait_for(
+                self.ui.receive(), timeout=max(0.01, self.state.idle_seconds - (monotonic() - self.state.last_activity)),
+            )
+            if message["type"] == "websocket.disconnect":
+                return
+            self.state.touch()
+            try:
+                if message.get("bytes") is not None:
+                    payload = message["bytes"]
+                    validate_mic(payload)
+                    self.audio_in_bytes += len(payload)
+                    if self.state.recognition == "speaking":
+                        self.input_samples += len(payload) // 2
+                        if self.input_samples > 16_000 * 60:
+                            self.lose_recognition("utterance_limit", "Please limit each question to one minute.")
+                        else:
+                            self.queue_input("pcm", payload)
+                    continue
+                event = parse_client(message.get("text") or "")
+            except (ValueError, UnicodeError):
+                self.error("invalid_message", "Invalid voice event or microphone frame.")
+                continue
+            if not self.state.accepts(event.session):
+                self.rejected_receipts += int(isinstance(event, PlaybackReceipt))
+                self.error("invalid_session", "Event belongs to a different session.")
+                continue
+            self.control_event(event)
+
+    def control_event(self, event):
+        state = self.state
+        if isinstance(event, SpeechBoundary):
+            if event.event == "speech_start":
+                old_turn = state.turn
+                jobs = {job for job in (state.generation, state.tts) if job and not job.done()}
+                ambiguous = state.recognition in {"speaking", "finalizing"}
+                start = monotonic()
+                if not state.start_turn(event.turn):
+                    self.error("stale_turn", "Speech start must advance the turn.")
+                    return
+                self.discard_output()
+                if ambiguous:
+                    self.invalidate_stt()
+                if old_turn:
+                    self.mark("cancellation.requested", event.turn, cancelled_turn=old_turn)
+                    if len(state.tasks) < 32:
+                        state.register_background(self.track_cancellation(jobs, old_turn, start))
+                    self.emit("playback.cut", turn=event.turn, cancelled_turn=old_turn, reason="barge_in")
+                self.input_samples = 0
+                self.last_partial = 0
+                self.mark("speech.start", event.turn, vad_start_frame=event.frame, offset=event.offset)
+                self.queue_input("start")
+            elif state.current(event.turn) and state.recognition == "speaking":
+                state.recognition = "finalizing"
+                if event.decision_frame is not None:
+                    state.speech_end_frame = event.decision_frame
+                elif event.frame is not None:
+                    state.speech_end_frame = event.frame + (event.offset or 0)
+                self.mark("speech.end", event.turn, vad_end_frame=state.speech_end_frame)
+                self.queue_input("end")
+                if state.recognition == "finalizing":
+                    self.final_timer = state.register_background(self.final_deadline(event.turn, self.epoch))
+            else:
+                self.error("invalid_boundary", "Speech end has no matching start.")
+        elif isinstance(event, Terms):
+            revision = state.begin_terms(event.terms, event.revision, event.topic)
+            if revision is None:
+                self.error("terms_pending", "Wait for the current vocabulary update or use a newer revision.")
+            else:
+                request_turn = state.turn if state.active else None
+                self.term_updates.put_nowait((revision, event.terms, request_turn))
+                self.queue_input("terms")
+                self.mark("terms.pending", revision=revision, pending_count=len(event.terms))
+        elif isinstance(event, LanguageChange):
+            state.preference = event.value
+            state.preference_source = 'manual'
+            self.mark("language.changed", preference=event.value)
+        elif isinstance(event, PlaybackReceipt):
+            previous_mode = state.mode
+            if state.receipt(event):
+                if state.mode != previous_mode:
+                    self.emit("mode", value=state.mode)
+                render_ms = None
+                if (event.event == "playback.start" and event.clause == state.first_playback_clause
+                        and state.speech_end_frame is not None):
+                    delta = event.frame + event.offset - state.speech_end_frame
+                    if delta >= 0:
+                        render_ms = round(delta * 1000 / SAMPLE_RATE, 3)
+                self.mark(event.event, event.turn, clause=event.clause, frame=event.frame,
+                          offset=event.offset, clock="browser_samples", render_ttfa_ms=render_ms)
+            else:
+                self.rejected_receipts += 1
+        elif isinstance(event, Hint):
+            if not state.current(event.turn) or state.recognition != "idle":
+                self.error("stale_hint", "Request a hint on the current viva turn after recognition finishes.")
+            elif any(job and not job.done() for job in (state.generation, state.tts)) or any(
+                clause.samples and clause.status in {"pending", "started"} for clause in state.clauses.values()
+            ):
+                self.error("hint_busy", "Wait for the current reply to finish.")
+            else:
+                self.queue_hint(event.turn, event.question_id)
+        elif isinstance(event, ModeChange):
+            self.set_mode(event.value)
+        elif isinstance(event, SessionControl):
+            if event.event == "reset":
+                self.invalidate_stt()
+                self.discard_output()
+                self.control.clear()
+                self.metrics.clear()
+                state.reset()
+                self.emit("reset")
+            self.emit("snapshot", state=state.snapshot())
+        elif isinstance(event, Ping):
+            self.emit("pong", nonce=event.nonce)
+
+    def reserve_hint(self, question_id=None):
+        active = self.state.viva
+        if (self.state.mode != "viva" or not active or active["status"] != "pending"
+                or question_id is not None and question_id != active["id"]):
+            self.error("invalid_hint", "There is no matching active viva question.")
+            return None
+        if active["used_hint"] or active["hint_pending"]:
+            self.error("duplicate_hint", "A hint was already requested for this question.")
+            return None
+        active["hint_pending"] = True
+        return active
+
+    def queue_hint(self, turn, question_id):
+        active = self.reserve_hint(question_id)
+        if active:
+            self.state.register(self.deliver_hint(turn, self.state.language, active))
+
+    async def deliver_hint(self, turn, lang, active):
+        if self.state.viva is not active or not self.state.current(turn):
+            return
+        try:
+            async with asyncio.timeout(15):
+                await self.speak_local(turn, lang, active["hint"], viva_hint_id=active["id"])
+        except Exception:
+            active["hint_pending"] = False
+            if self.state.current(turn):
+                self.error("hint_failed", "The hint could not be delivered. Please try again.", turn=turn)
+
+    def set_mode(self, value):
+        self.state.set_mode(value)
+        self.emit("mode", value=value)
+
+    async def send_config(self, provider, terms, *, revision=None, turn=None):
+        done = asyncio.get_running_loop().create_future()
+        self.active_config = done
+        pending = self.state.pending_terms
+        revision = revision if revision is not None else (pending[0] if pending else self.state.terms_revision)
+        turn = turn if turn is not None else (self.state.turn if self.state.active else None)
+        self.active_config_request = {
+            "session": self.state.id, "turn": turn, "revision": revision, "terms": list(terms),
+        }
+        self.active_config_status = None
+        self.active_config_error_emitted = False
+        async with asyncio.timeout(CONFIG_TIMEOUT):
+            if self.supports_vocabulary_context(provider):
+                await provider.update_terms(terms, session=self.state.id, turn=turn, revision=revision)
+            else:
+                await provider.update_terms(terms)
+        return done
+
+    async def await_config(self, done, epoch, revision=None):
+        try:
+            if epoch != self.epoch or self.active_config is not done:
+                return False
+            async with asyncio.timeout(CONFIG_TIMEOUT):
+                accepted = await done
+            if isinstance(accepted, dict):
+                accepted = accepted.get("status") == "applied"
+            if epoch != self.epoch or self.active_config is not done:
+                return False
+            if revision is not None and (self.state.pending_terms is None or self.state.pending_terms[0] != revision):
+                return False
+            if revision is not None:
+                if accepted and self.state.confirm_terms(revision):
+                    request = self.active_config_request or {}
+                    confirmed_turn = request.get("turn")
+                    if confirmed_turn is not None and not self.state.current(confirmed_turn):
+                        confirmed_turn = None
+                    self.emit("ack", turn=confirmed_turn, revision=revision, terms=self.state.terms,
+                              topic=self.state.vocabulary_topic)
+                    self.mark("terms.confirmed", revision=revision)
+                elif not accepted:
+                    self.state.abandon_terms()
+                    status = self.active_config_status or "rejected"
+                    code, message = {
+                        "unsupported": ("terms_unsupported", "Provider cannot confirm this vocabulary update. Previous terms remain active."),
+                        "timeout": ("terms_timeout", "Vocabulary acknowledgement timed out. Previous terms remain active."),
+                        "failed": ("terms_failed", "Vocabulary update failed. Previous terms remain active."),
+                        "rejected": ("terms_rejected", "Provider rejected vocabulary. Previous terms remain active."),
+                    }.get(status, ("terms_rejected", "Vocabulary was not confirmed. Previous terms remain active."))
+                    if not self.active_config_error_emitted:
+                        request = self.active_config_request or {}
+                        turn = request.get("turn")
+                        if turn is not None and not self.state.current(turn):
+                            turn = None
+                        self.error(code, message, turn=turn, revision=revision)
+            return accepted
+        except TimeoutError:
+            if epoch != self.epoch or self.active_config is not done:
+                return False
+            if revision is not None and (self.state.pending_terms is None or self.state.pending_terms[0] != revision):
+                return False
+            if revision is not None:
+                self.lose_recognition("terms_timeout", "Vocabulary acknowledgement timed out. Previous terms will be restored.")
+                return False
+            raise
+        finally:
+            if self.active_config is done:
+                self.active_config = None
+                self.active_config_request = None
+                self.active_config_status = None
+                self.active_config_error_emitted = False
+
+    async def recognition_input(self, provider, epoch, started, boundary, inputs):
+        async with asyncio.timeout(4):
+            await started.wait()
+        if self.state.terms:
+            done = await self.send_config(provider, self.state.terms, revision=self.state.terms_revision)
+            if not await self.await_config(done, epoch):
+                raise ProviderFailure("restore_terms")
+        self.state.health = "online"
+        self.online_since = monotonic()
+        provider_seen("stt.sarvam")
+        if not self.ready:
+            self.ready = True
+            self.emit("ready", provider="sarvam", features={"modes": True, "hints": True})
+        self.mark("stt.connected", epoch=epoch)
+        while True:
+            try:
+                async with asyncio.timeout(15):
+                    entry_epoch, turn, command, value = await inputs.get()
+            except TimeoutError:
+                async with asyncio.timeout(2):
+                    await provider.ping()
+                continue
+            if epoch != self.epoch:
+                raise ReplacedStream
+            if entry_epoch != epoch:
+                continue
+            if value is not None:
+                self.input_bytes -= len(value)
+            if command == "terms":
+                if not self.term_updates.empty():
+                    revision, terms, turn = self.term_updates.get_nowait()
+                    done = await self.send_config(provider, terms, revision=revision, turn=turn)
+                    self.config_timer = self.state.register_background(self.await_config(done, epoch, revision))
+                continue
+            if not self.state.current(turn):
+                self.stale_recognition += 1
+                continue
+            async with asyncio.timeout(2):
+                if command == "start":
+                    boundary["turn"] = turn
+                    boundary["ended"] = False
+                    boundary["utterance"] = None
+                    await provider.send_start()
+                elif boundary["turn"] == turn and command == "pcm" and not boundary["ended"]:
+                    await provider.send_pcm(value)
+                elif boundary["turn"] == turn and command == "end":
+                    boundary["ended"] = True
+                    await provider.send_end()
+
+    async def recognition_output(self, provider, epoch, started, boundary):
+        contextual_vocabulary = self.supports_vocabulary_context(provider)
+        async for event in provider.events():
+            if epoch != self.epoch:
+                self.stale_recognition += 1
+                return
+            kind = event.get("event")
+            if kind == "session.begin":
+                started.set()
+            elif kind == "config.updated":
+                if self.active_config is not None and not self.active_config.done():
+                    if contextual_vocabulary:
+                        expected = self.active_config_request or {}
+                        received = event.get("vocabulary")
+                        accepted = (
+                            isinstance(received, dict)
+                            and received.get("session") == expected.get("session")
+                            and received.get("turn") == expected.get("turn")
+                            and received.get("revision") == expected.get("revision")
+                            and received.get("status") == "applied"
+                            and received.get("terms") == expected.get("terms")
+                        )
+                        self.active_config_status = received.get("status") if isinstance(received, dict) else "failed"
+                        self.active_config.set_result(bool(accepted))
+                        if not accepted:
+                            self.report_vocabulary_failure(self.active_config_status)
+                    else:
+                        # Saaras lists applied settings; any other update is not a keyterm ack.
+                        applied = event.get("applied")
+                        accepted = isinstance(applied, list) and any(
+                            item == "keyterms" or str(item).startswith("keyterms=") for item in applied
+                        )
+                        self.active_config_status = "applied" if accepted else "unsupported"
+                        self.active_config.set_result(accepted)
+            elif kind == "error":
+                code = event.get("code")
+                if (contextual_vocabulary and self.active_config is not None
+                        and not self.active_config.done() and event.get("vocabulary") is not None):
+                    expected = self.active_config_request or {}
+                    received = event.get("vocabulary")
+                    accepted = isinstance(received, dict) and (
+                        received.get("session") == expected.get("session")
+                        and received.get("turn") == expected.get("turn")
+                        and received.get("revision") == expected.get("revision")
+                        and received.get("status") == "applied"
+                        and received.get("terms") == expected.get("terms")
+                    )
+                    self.active_config_status = received.get("status") if isinstance(received, dict) else "failed"
+                    self.active_config.set_result(bool(accepted))
+                    if not accepted:
+                        self.report_vocabulary_failure(self.active_config_status)
+                if code == "invalid_config" and self.active_config is not None and not self.active_config.done():
+                    self.active_config.set_result(False)
+                elif code in {"invalid_subscription_key", "invalid_model", "invalid_request"} or event.get("status_code") in {401, 403, 429}:
+                    raise ProviderFailure("stt_credentials_or_quota", fatal=True)
+                elif event.get("is_fatal") or code in {"chunk_too_large", "audio_decode_error"}:
+                    raise ProviderFailure("recognition_provider")
+            elif kind == "session.end":
+                return
+            elif kind in {"transcript.partial", "transcript.final"}:
+                self.transcript(event, boundary)
+
+    def report_vocabulary_failure(self, status):
+        code, message = {
+            "unsupported": ("terms_unsupported", "Provider cannot confirm this vocabulary update. Previous terms remain active."),
+            "timeout": ("terms_timeout", "Vocabulary acknowledgement timed out. Previous terms remain active."),
+            "failed": ("terms_failed", "Vocabulary update failed. Previous terms remain active."),
+            "rejected": ("terms_rejected", "Provider rejected vocabulary. Previous terms remain active."),
+        }.get(status, ("terms_unconfirmed", "Vocabulary update was not confirmed. Previous terms remain active."))
+        request = self.active_config_request or {}
+        turn = request.get("turn")
+        if turn is not None and not self.state.current(turn):
+            turn = None
+        self.error(code, message, turn=turn, revision=request.get("revision"))
+        self.active_config_error_emitted = True
+
+    def transcript(self, event, boundary):
+        state = self.state
+        turn = boundary["turn"]
+        if not state.current(turn):
+            self.stale_recognition += 1
+            return
+        kind = event["event"]
+        utterance = event.get("utterance_id")
+        if type(utterance) in (str, int):
+            if utterance in boundary["completed_ids"]:
+                self.stale_recognition += 1
+                return
+            if boundary["utterance"] is not None and boundary["utterance"] != utterance:
+                self.lose_recognition("ambiguous_transcript", "Recognition boundaries were unclear. Please repeat.")
+                return
+            boundary["utterance"] = utterance
+        final = kind == "transcript.final"
+        if final:
+            if state.recognition != "finalizing" or not boundary["ended"]:
+                self.lose_recognition("ambiguous_transcript", "Recognition ended early. Please repeat.")
+                return
+            self.cancel_final_timer()
+            if boundary["utterance"] is not None:
+                boundary["completed_ids"].append(boundary["utterance"])
+            boundary["turn"] = 0
+            state.recognition = "idle"
+            self.mark("stt.final", turn)
+        elif monotonic() - self.last_partial < 0.06:
+            return
+        self.last_partial = monotonic()
+        text = event.get("text")
+        text = text[:4096] if isinstance(text, str) else ""
+        detected = event.get("language")
+        state.detected = detected[:32] if isinstance(detected, str) else None
+        language = state.detected.split("-")[0] if state.detected else ""
+        state.language = state.preference if state.preference != "auto" else {
+            "mr": "mr-IN", "en": "en-IN",
+        }.get(language, "hi-IN")
+        self.emit(kind, turn=turn, text=text, lang=state.language, detected=state.detected)
+        if final:
+            if text.strip() and len(state.tasks) < 32:
+                state.question = text.strip()[:1024]
+                state.usage.turns += 1
+                state.register(self.respond(turn, state.language))
+            else:
+                state.ledger_route(turn, "empty_or_busy", local_bypass=False)
+                state.finish_ledger(turn, "failed")
+                self.error("empty_or_busy", "No usable question received. Please try again.", turn=turn)
+
+    async def recognition_cycle(self, provider, epoch):
+        connection = asyncio.create_task(provider.connect())
+        replacement = asyncio.create_task(self.replace.wait())
+        jobs = [connection, replacement]
+        try:
+            async with asyncio.timeout(5):
+                await asyncio.wait(jobs, return_when=asyncio.FIRST_COMPLETED)
+            if epoch != self.epoch:
+                raise ReplacedStream
+            connection.result()
+            started = asyncio.Event()
+            boundary = {"turn": 0, "ended": False, "utterance": None, "completed_ids": deque(maxlen=16)}
+            jobs = [
+                asyncio.create_task(self.recognition_input(provider, epoch, started, boundary, self.inputs)),
+                asyncio.create_task(self.recognition_output(provider, epoch, started, boundary)),
+                replacement,
+            ]
+            done, _ = await asyncio.wait(jobs, return_when=asyncio.FIRST_COMPLETED)
+            if epoch != self.epoch or jobs[-1] in done:
+                raise ReplacedStream
+            for job in done:
+                job.result()
+            raise ProviderFailure("stt_closed")
+        finally:
+            await stop_tasks(jobs)
+            try:
+                async with asyncio.timeout(1):
+                    await provider.close()
+            except (TimeoutError, OSError, WebSocketException):
+                pass
+
+    async def recognition(self):
+        attempts = 0
+        while True:
+            self.replace.clear()
+            epoch = self.epoch
+            try:
+                await self.recognition_cycle(self.make_recognition(self.headers), epoch)
+            except ReplacedStream:
+                continue
+            except (ProviderFailure, InvalidStatus, ConnectionClosed, WebSocketException, TimeoutError, ValueError, OSError) as exc:
+                if epoch != self.epoch:
+                    continue
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                if isinstance(exc, ProviderFailure) and exc.fatal or status in {401, 403, 429}:
+                    self.error("stt_credentials_or_quota", "Check Sarvam speech credentials and quota.", fatal=True)
+                    await self.fatal_sent.wait()
+                    return
+                if self.online_since is not None and monotonic() - self.online_since > 10:
+                    attempts = 0
+                self.online_since = None
+                attempts += 1
+                self.state.health = "recovering"
+                self.lose_recognition("stt_disconnected", "Recognition disconnected. Please repeat after recovery.")
+                self.mark("stt.recovery", attempt=attempts, provider="sarvam", epoch=self.epoch)
+                if attempts > MAX_RETRIES:
+                    self.error("stt_unavailable", "Recognition is unavailable. Reopen the voice session.", fatal=True)
+                    await self.fatal_sent.wait()
+                    return
+                await asyncio.sleep(min(0.15 * 2 ** (attempts - 1) + uniform(0, 0.05), 1.2))
+
+    async def legacy_reply(self, turn, lang, config=None, *, retry=False):
+        state = self.state
+        if not state.current(turn):
+            return
+        config = config or ("sarvam-legacy", CHAT_DEFAULTS["sarvam-legacy"], "", None)
+        usage = state.usage
+        attempt = self.begin_llm_attempt(turn, config, retry=retry)
+        self.mark("llm.started", turn, provider="sarvam")
+        history = state.history() + [{"role": "user", "content": state.question}]
+        output = LegacyOutput(self, turn)
+        status = "ok"
+        reported_counts = {}
+        try:
+            options = {}
+            parameters = inspect.signature(tutor).parameters
+            if "session_id" in parameters:
+                options = {
+                    "session_id": state.id, "retry": retry,
+                    "on_attempt": self.provider_attempt_sink(turn, attempt),
+                }
+                if "is_current" in parameters:
+                    options["is_current"] = state.current
+                if "snapshot" in parameters and USE_INDIC_ADAPTERS:
+                    from providers.core import learning_snapshot
+                    options["snapshot"] = learning_snapshot(state)
+            async with asyncio.timeout(25):
+                result = await tutor(output, self.headers, self.http, turn, lang, history, **options)
+            voice_result = getattr(result, "voice", None)
+            reported = getattr(voice_result, "usage", None)
+            if isinstance(reported, dict):
+                reported_counts = reported
+            elif reported is not None and hasattr(reported, "__dict__"):
+                reported_counts = vars(reported)
+            if reported is not None and "_started" in attempt:
+                self.state.finish_attempt(turn, attempt, "ok", reported_counts)
+            # Core owns the learning state. Member 3's legacy TutorTurn may
+            # propose a rubric-backed question, but it is activated only by
+            # the browser's playback receipt. We deliberately do not pass a
+            # second Viva/transfer state into tutor(), so answers have one
+            # authoritative grader: Core's grade_viva_record call below.
+            candidate_viva = getattr(result, "viva", None)
+            candidate_question = getattr(candidate_viva, "current", None)
+            teach_back_result = getattr(result, "teach_back", None)
+            proposed_transfer = getattr(teach_back_result, "question", None)
+            if candidate_question is None:
+                candidate_question = proposed_transfer
+            if output.clause is not None and candidate_question is not None:
+                from providers.core import viva_question_payload
+                payload = viva_question_payload(candidate_question)
+                if (isinstance(payload, dict) and isinstance(payload.get("prompt"), str)
+                        and payload.get("speech_question") is candidate_question):
+                    if proposed_transfer is candidate_question and teach_back_result is not None:
+                        payload["transfer_misconception"] = getattr(teach_back_result, "misconception", None)
+                    output.clause.viva_question = payload
+                    output.clause.topic = payload.get("topic")
+            elif output.clause is not None and getattr(result, "teach_back_requested", False):
+                output.clause.learning_mode = "teach_back"
+            output.finish(history)
+            if output.clause and output.clause.samples:
+                provider_seen("chat.sarvam-legacy")
+                provider_seen("tts.sarvam")
+        except asyncio.CancelledError:
+            usage.cancelled += 1
+            status = "cancelled"
+            raise
+        except (TimeoutError, httpx.TimeoutException):
+            status = "timeout"
+            raise
+        except Exception:
+            status = "error"
+            raise
+        finally:
+            usage.record(config[0], reported_counts)
+            self.state.finish_attempt(turn, attempt, status, None)
+
+    async def speak_clause(self, provider, clause):
+        if not self.state.current(clause.turn):
+            raise asyncio.CancelledError
+        if clause.scene is not None:
+            self.emit("visual", turn=clause.turn, clause=clause.clause, scene=clause.scene)
+        if clause.formula:
+            self.emit("card", turn=clause.turn, clause=clause.clause, text=clause.formula[:180])
+        self.mark("tts.started", clause.turn, clause=clause.clause, provider="sarvam")
+        try:
+            async with asyncio.timeout(10), aclosing(provider.stream_audio(clause.text)) as stream:
+                async for audio in stream:
+                    self.send_audio(clause, audio)
+        except Exception as exc:
+            raise provider_failure(exc, 'tts') from None
+        if not clause.samples:
+            raise ProviderFailure("empty_speech")
+        provider_seen("tts.sarvam")
+        self.finish_clause(clause)
+
+    async def speech_worker(self, queue, lang, pace):
+        speech = speech_factory(self.headers)
+        try:
+            try:
+                async with asyncio.timeout(5):
+                    await speech.connect(lang, pace)
+            except Exception as exc:
+                raise provider_failure(exc, 'tts.connect') from None
+            while (clause := await queue.get()) is not None:
+                await self.speak_clause(speech, clause)
+        except asyncio.CancelledError:
+            try:
+                async with asyncio.timeout(1):
+                    await speech.cancel()
+            except (TimeoutError, OSError, WebSocketException):
+                pass
+            raise
+        finally:
+            try:
+                async with asyncio.timeout(1):
+                    await speech.close()
+            except (TimeoutError, OSError, WebSocketException):
+                pass
+
+    async def stream_tutor(self, turn, lang, config):
+        state = self.state
+        usage = state.usage
+        retry = getattr(self, "retrying_turn", None) == turn
+        attempt = self.begin_llm_attempt(turn, config, retry=retry)
+        try:
+            provider = self.make_chat(config, turn=turn, retry=retry, attempt=attempt)
+        except Exception:
+            self.state.finish_attempt(turn, attempt, "error", None)
+            raise
+        if attempt and provider.name != attempt["provider"]:
+            attempt["provider"] = provider.name
+            if config and len(config) > 1 and config[1]:
+                attempt["model"] = config[1]
+        self.mark("llm.started", turn, provider=provider.name)
+        instruction = (
+            f"Teach STEM in {REPLY_LANGUAGES.get(lang, lang)}, with English technical terms. "
+            "Use this requested reply language even if earlier answers used another language. "
+            "Do not announce language preferences or say you are ready to teach. "
+            "Previous language promises are obsolete: answer the actual STEM question directly in the requested language. "
+            "Start with one direct short sentence answering the actual question. "
+            "Then explain the reasoning in two to five concise sentences, with an example when useful. "
+            "For a requested step-by-step explanation, give up to six short spoken steps. "
+            "Do not omit essential reasoning just to shorten the answer. "
+            "Answer the latest learner question. Older topics or variables in session state must not replace it. "
+            "Follow-up examples must stay on the learner's current subject; never switch to an unrelated law. "
+            "An example request needs a concrete case, not another definition. A numerical example needs "
+            "explicit quantities, units and a result; label any invented example assumptions. "
+            "Do not call calculations verified unless the supplied trusted calculation result is verified. "
+            f"Recent learner requests (not delivered answers): {json.dumps(list(state.user_requests), ensure_ascii=False)}. "
+            "Use Devanagari for Hindi or Marathi. Speak quantities naturally. Avoid greetings, filler, markdown and derivation traces. "
+            "Clarify missing assumptions. After the spoken text, optionally append | and a plain-text formula or concept. "
+            "In revision mode, prioritize topics the learner struggled with and ask one short check. "
+            f"Confirmed lesson state: {json.dumps(state.context(), ensure_ascii=False, separators=(',', ':'))[:1400]}"
+        )
+        history = state.full_history() if TOKEN_EVAL_MODE == "baseline" else state.history()
+        messages = [{"role": "system", "content": instruction}, *history,
+                    {"role": "user", "content": state.question}]
+        queue = asyncio.Queue(maxsize=4)
+        buffer = card = ""
+        card_started = False
+        first_clause = None
+
+        async def publish(text):
+            nonlocal first_clause
+            text = spoken_text(text)
+            if not text:
+                return
+            if not state.current(turn):
+                raise asyncio.CancelledError
+            clause = state.new_clause(turn, text)
+            if first_clause is None:
+                first_clause = clause
+                self.mark("llm.first_clause", turn, provider=provider.name)
+            await queue.put(clause)
+
+        status = "ok"
+        try:
+            async with asyncio.TaskGroup() as tasks:
+                worker = tasks.create_task(self.speech_worker(queue, lang, 0.8 if state.slow else 1.0))
+                state.tts = worker
+                async with aclosing(provider.stream_response(messages, 384)) as stream:
+                    async for delta in stream:
+                        if not state.current(turn):
+                            raise asyncio.CancelledError
+                        if card_started:
+                            card = (card + delta)[:180]
+                            continue
+                        text, separator, anchor = delta.partition("|")
+                        buffer += text
+                        card_started = bool(separator)
+                        if card_started:
+                            card = anchor[:180]
+                        while buffer:
+                            clause, buffer = extract_clause(buffer)
+                            if clause is None:
+                                if card_started or len(buffer) > 360:
+                                    await publish(buffer)
+                                    buffer = ""
+                                break
+                            await publish(clause)
+                await publish(buffer)
+                if first_clause is None:
+                    raise ProviderFailure("empty_answer")
+                provider_seen(f"chat.{provider.name}")
+                if card.strip():
+                    self.emit("card", turn=turn, clause=first_clause.clause, text=card.strip())
+                await queue.put(None)
+        except asyncio.CancelledError:
+            usage.cancelled += 1
+            status = "cancelled"
+            await cancel_chat(provider)
+            raise
+        except (TimeoutError, httpx.TimeoutException):
+            status = "timeout"
+            raise
+        except Exception as exc:
+            status = "error"
+            raise provider_failure(exc, 'llm') from None
+        finally:
+            self.finish_llm_attempt(turn, attempt, provider, status)
+            usage.record(provider.name, provider.get_usage())
+
+    async def speak_local(self, turn, lang, text, **details):
+        if not self.state.current(turn):
+            return
+        clause = self.state.new_clause(turn, spoken_text(text), **details)
+        queue = asyncio.Queue(maxsize=2)
+        queue.put_nowait(clause)
+        queue.put_nowait(None)
+        worker = self.state.register(self.speech_worker(queue, lang, 0.8 if self.state.slow else 1.0), tts=True)
+        await worker
+
+    async def math_work(self, operation, *args):
+        # Bound both outstanding jobs and caller wait time. A running job retains its slot
+        # until it completes, including when the caller is cancelled by speech onset.
+        slots = MATH_SLOTS
+        if not slots.acquire(blocking=False):
+            raise ProviderFailure("math_busy")
+        try:
+            future = MATH_POOL.submit(operation, *args)
+        except RuntimeError:
+            slots.release()
+            raise
+        future.add_done_callback(lambda _: slots.release())
+        async with asyncio.timeout(MATH_TIMEOUT):
+            return await asyncio.wrap_future(future)
+
+    async def speak_calculation(self, turn, lang, result, request):
+        text = describe_result(result, lang)
+        await self.speak_local(
+            turn, lang, text, scene=validate_scene(result["scene"]), formula=result["formula"],
+            calculation={**result, "request": request}, topic="Verified calculation",
+        )
+
+    async def local_reply(self, turn, lang, intent):
+        state = self.state
+        name = intent.intent
+        options = intent.values
+        if name == 'code_explain':
+            await self.explain_code(turn, lang, options.get('line'))
+            return
+        if name in {"stop", "reset"}:
+            if name == "reset":
+                self.control_event(SessionControl(event="reset"))
+            return
+        if name in {'reexplain', 'followup'}:
+            await self.speak_local(turn, lang, localized('missing_repeat', lang))
+            return
+        if name == "language":
+            if state.preference_source != 'manual' or state.preference == 'auto':
+                state.preference = options["value"]
+                state.preference_source = 'voice'
+            if state.preference != "auto":
+                state.language = lang = state.preference
+            self.mark("language.changed", turn, preference=state.preference)
+            await self.speak_local(turn, lang, localized("language", lang))
+            return
+        if name == "mode":
+            self.set_mode(options["value"])
+            await self.speak_local(turn, lang, localized(state.mode, lang))
+            return
+        if name == "hint":
+            active = self.reserve_hint()
+            if active:
+                await self.deliver_hint(turn, lang, active)
+            return
+        if name == "notes":
+            self.emit("snapshot", state=state.snapshot())
+            return
+        if name in {"bookmark", "doubt"}:
+            completed = state.completed[-1] if state.completed else None
+            entry = {
+                "turn": state.turn,
+                "text": options.get("text") or (completed or {}).get("question") or state.question,
+            }
+            if name == "bookmark":
+                if state.visible:
+                    entry["scene"] = state.visible
+                if state.formula:
+                    entry["formula"] = state.formula
+            target = state.bookmarks if name == "bookmark" else state.doubts
+            if not any(item["text"] == entry["text"] and item.get("scene") == entry.get("scene") for item in target):
+                target.append(entry)
+            self.emit("snapshot", state=state.snapshot())
+            await self.speak_local(turn, lang, localized(name, lang))
+            return
+        if name == "clarify":
+            await self.speak_local(turn, lang, localized(f"clarify_{options['reason']}", lang))
+            return
+        if name == "modify_variable":
+            if state.calculation is None or "variables" not in state.calculation:
+                await self.speak_local(turn, lang, localized("missing_calculation", lang))
+                return
+            try:
+                request, result = await self.math_work(modify, state.calculation["request"], options)
+            except MathError:
+                await self.speak_local(turn, lang, localized("clarify_variable", lang))
+                return
+            await self.speak_calculation(turn, lang, result, request)
+            return
+        if name == "slow":
+            state.slow = True
+            name = "repeat"
+        if name in {"binary_search", "array_edit", "target", "midpoint", "next", "previous", "resume", "repeat"}:
+            cursor = state.visual_cursor
+            visible_turn = state.search_visible_clause[0] if state.search_visible_clause else 0
+            if name == "repeat" and state.completed and (not cursor or state.completed[-1]["turn"] > visible_turn):
+                await self.speak_local(turn, lang, state.completed[-1]["text"])
+                return
+            if name == "binary_search":
+                cursor = SearchCursor.start(options["values"], options["target"])
+            elif cursor is None:
+                message = "missing_repeat" if name in {"repeat", "resume"} else "missing_array"
+                await self.speak_local(turn, lang, localized(message, lang))
+                return
+            elif name == "target":
+                cursor = SearchCursor.start(cursor.values, options["target"])
+            elif name == "array_edit":
+                cursor = SearchCursor.start(options["values"], cursor.target)
+            elif name == "next" or name == "resume" and state.search_visible_clause == state.search_completed_clause:
+                cursor = cursor.move(1)
+            elif name == "previous":
+                cursor = cursor.move(-1)
+            scene = cursor.explain_midpoint() if name == "midpoint" else cursor.scene()
+            await self.speak_local(turn, lang, describe_scene(scene, lang, cursor), scene=scene,
+                                   cursor=cursor if name != "midpoint" else None, topic="Binary search")
+            return
+        if name == "formula":
+            if state.calculation:
+                await self.speak_calculation(turn, lang, state.calculation, state.calculation["request"])
+            elif state.formula:
+                scene = build_scene({"type": "formula"}, state.context())
+                await self.speak_local(turn, lang, state.formula, scene=scene, formula=state.formula)
+            else:
+                await self.speak_local(turn, lang, localized("missing_calculation", lang))
+
+    async def explain_code(self, turn, lang, requested_line=None):
+        scene = self.state.current_code
+        if scene is None:
+            await self.speak_local(turn, lang, localized('code_missing', lang))
+            return
+        if requested_line is not None and not 1 <= requested_line <= len(scene['lines']):
+            await self.speak_local(turn, lang, localized('code_line_missing', lang))
+            return
+        instruction = (
+            f'Explain the supplied displayed code in {REPLY_LANGUAGES.get(lang, lang)}. '
+            'Return only JSON {"steps":[{"line":1,"text":"short explanation"}]}. '
+            'Use at most eight short steps, grouping adjacent lines if necessary. '
+            'Each text must be at most 240 characters. line is the one-based line to highlight. '
+            'If requested_line is specified, explain only that line. Do not ask to paste code, '
+            'invent replacement code, execute code, or claim a runtime verification.'
+        )
+        output = await self.request_json(turn, configured_chat(), instruction,
+                                         json.dumps({'lines': scene['lines'], 'requested_line': requested_line}),
+                                         'code.explain', max_tokens=1000)
+        steps = output.get('steps')
+        if not isinstance(steps, list) or not 1 <= len(steps) <= 8 or any(
+            not isinstance(step, dict) or type(step.get('line')) is not int or
+            not 1 <= step['line'] <= len(scene['lines']) or
+            requested_line is not None and step['line'] != requested_line or
+            not isinstance(step.get('text'), str) or not 1 <= len(step['text'].strip()) <= 240
+            for step in steps
+        ):
+            raise ProviderFailure('invalid_code_explanation')
+        queue = asyncio.Queue(maxsize=4)
+        async with asyncio.TaskGroup() as tasks:
+            worker = tasks.create_task(self.speech_worker(queue, lang, .8 if self.state.slow else 1))
+            self.state.tts = worker
+            for step in steps:
+                clause = self.state.new_clause(turn, step['text'], scene={**scene, 'line': step['line']})
+                await queue.put(clause)
+            await queue.put(None)
+
+    async def extract_request(self, turn, lang, config):
+        state = self.state
+        instruction = (
+            "Return a single JSON object. Use only the actual values, units and constraints the learner supplied. "
+            "To compute a problem use {\"kind\":\"math\",\"request\":{...}}. "
+            "Available requests: calculate (relation, target, variables keyed by symbol with value and unit, optional output_unit), "
+            "convert (value, from_unit, to_unit), percentage (value, percent, unit), "
+            "solve/differentiate/integrate (expression tree, variable, optional bounds for integral), "
+            "matrix (action add/multiply/transpose/determinant/inverse, left and optional right). "
+            "Expression trees are numbers, variable names, or {\"op\":\"multiply\",\"args\":[\"I\",\"R\"]}. "
+            "Ops are add, subtract, multiply, divide, power, sin, cos, exp. Equation expressions equal zero. "
+            "For an explicitly supplied binary search array and target use {\"kind\":\"visual\","
+            "\"intent\":{\"type\":\"binary_search\",\"values\":[...],\"target\":number}}. "
+            'For code requests return {"kind":"visual","text":"short spoken introduction",'
+            '"intent":{"type":"code","title":"requested language and topic","lines":["code line"],"line":1}}. '
+            "Keep code within 24 lines of at most 180 characters. Preserve indentation. Do not read code aloud. "
+            "Otherwise use {\"kind\":\"explanation\",\"text\":\"one short localized answer or clarification\"}. "
+            f"Reply only in {REPLY_LANGUAGES.get(lang, lang)} and keep English STEM vocabulary. "
+            f"Recent learner requests: {json.dumps(list(state.user_requests), ensure_ascii=False)}. "
+            "Confirmed state for resolving references: "
+            f"{json.dumps(state.context(), ensure_ascii=False, separators=(',', ':'))[:1000]}"
+        )
+        return await self.request_json(turn, config, instruction, state.question, "structured")
+
+    async def request_json(self, turn, config, instruction, content, route, *, max_tokens=600):
+        state = self.state
+        usage = state.usage
+        retry = getattr(self, "retrying_turn", None) == turn
+        attempt = self.begin_llm_attempt(turn, config, retry=retry)
+        try:
+            provider = self.make_chat(config, turn=turn, retry=retry, attempt=attempt)
+        except Exception:
+            self.state.finish_attempt(turn, attempt, "error", None)
+            raise
+        self.mark("llm.started", turn, provider=provider.name, route=route)
+        history = state.full_history() if TOKEN_EVAL_MODE == "baseline" else []
+        messages = [{"role": "system", "content": instruction}, *history,
+                    {"role": "user", "content": content}]
+        buffer = ""
+        status = "ok"
+        try:
+            async with asyncio.timeout(12), aclosing(provider.stream_response(messages, max_tokens)) as stream:
+                async for delta in stream:
+                    if not state.current(turn):
+                        raise asyncio.CancelledError
+                    buffer += delta
+                    if len(buffer) > 8192:
+                        raise ProviderFailure("structured_response_limit")
+            text = buffer.strip()
+            if text.startswith("\x60\x60\x60"):
+                parts = text.splitlines()
+                text = "\n".join(parts[1:-1])
+            decoded = json.loads(text)
+            if not isinstance(decoded, dict):
+                raise ValueError("Expected a structured request object")
+            provider_seen(f"chat.{provider.name}")
+            return decoded
+        except asyncio.CancelledError:
+            usage.cancelled += 1
+            status = "cancelled"
+            await cancel_chat(provider)
+            raise
+        except (TimeoutError, httpx.TimeoutException):
+            status = "timeout"
+            raise
+        except Exception as exc:
+            status = "error"
+            raise provider_failure(exc, 'llm') from None
+        finally:
+            self.finish_llm_attempt(turn, attempt, provider, status)
+            usage.record(provider.name, provider.get_usage())
+
+    async def structured_reply(self, turn, lang, config):
+        if code_requested(self.state.question):
+            instruction = (
+                'Return only JSON with title, lines and text. Provide one complete implementation '
+                'in the requested programming language. lines is an array of at most 24 code lines, '
+                'each at most 180 characters. Preserve indentation; no markdown fences. '
+                'text is one short spoken introduction; do not read source code aloud. '
+                f'Write text in {REPLY_LANGUAGES.get(lang, lang)}. '
+                'If the algorithm or required task is unclear, return only a text clarification with lines=[]. '
+                'Never execute generated code.'
+            )
+            try:
+                output = await self.request_json(turn, config, instruction, self.state.question,
+                                                 'code.visual', max_tokens=1100)
+                text = output.get('text')
+                if output.get('lines') == [] and isinstance(text, str) and text.strip():
+                    await self.speak_local(turn, lang, text)
+                    return
+                scene = build_scene({'type': 'code', 'title': output.get('title', 'Code'),
+                                     'lines': output.get('lines'), 'line': 1})
+                source = '\n'.join(scene['lines'])
+                request = normalize(self.state.question)
+                if 'python' in request:
+                    ast.parse(source)  # Bounded syntax check only; code is never executed.
+                if ('binary search' in request and not re.search(r'binary.?search|bisect|(?:low|left|lo).*?(?:high|right|hi)', source, re.I | re.S)):
+                    raise ValueError('code_subject_mismatch')
+                if 'sliding window' in request and not re.search(r'window|(?:left|start).*?(?:right|end)', source, re.I | re.S):
+                    raise ValueError('code_subject_mismatch')
+                await self.speak_local(turn, lang,
+                                       text if isinstance(text, str) and text.strip() else localized('code_ready', lang),
+                                       scene=scene)
+            except (ValueError, SceneError, SyntaxError) as exc:
+                self.state.code_failed = True
+                reason = ('code_invalid_json' if isinstance(exc, json.JSONDecodeError) else
+                          'code_invalid_syntax' if isinstance(exc, SyntaxError) else
+                          'code_subject_mismatch' if exc.args == ('code_subject_mismatch',) else 'code_invalid_scene')
+                self.mark('code.rejected', turn, code=reason, stage='code')
+                await self.speak_local(turn, lang, localized('code_failed', lang))
+            return
+        try:
+            output = await self.extract_request(turn, lang, config)
+            if output.get("kind") == "math":
+                request = output.get("request")
+                result = await self.math_work(calculate, request)
+                await self.speak_calculation(turn, lang, result, request)
+                return
+            if output.get("kind") == "visual" and isinstance(output.get("intent"), dict):
+                intent = output["intent"]
+                scene = build_scene(intent)
+                if intent.get("type") == "binary_search":
+                    cursor = SearchCursor.start(intent.get("values"), intent.get("target"))
+                    await self.speak_local(turn, lang, describe_scene(scene, lang, cursor),
+                                           scene=scene, cursor=cursor, topic="Binary search")
+                    return
+                text = output.get("text")
+                if scene.get('type') == 'code' and (not isinstance(text, str) or not text.strip()):
+                    text = localized('code_ready', lang)
+                if isinstance(text, str) and text.strip():
+                    await self.speak_local(turn, lang, text, scene=scene)
+                    return
+            if output.get("kind") == "explanation" and isinstance(output.get("text"), str) and output["text"].strip():
+                await self.speak_local(turn, lang, output["text"])
+                return
+        except (MathError, ValueError):
+            pass
+        await self.speak_local(turn, lang, localized("clarify_calculation", lang))
+
+    async def learning_reply(self, turn, lang, config, *, next_question=False):
+        state = self.state
+        active = state.viva if state.mode in {"viva", "teach_back"} else None
+        if active and any(item.get("turn") == turn for item in active["attempts"]):
+            return
+        if state.mode == "teach_back" and (active is None or active["status"] != "pending"):
+            # Member 3's teach_back result proposes a transfer question; Core
+            # owns activation, answer grading, and receipt-confirmed progress.
+            proposal = None
+            try:
+                from learning import Answer, teach_back
+                from providers.core import learning_snapshot, viva_question_payload
+                proposal = teach_back(
+                    learning_snapshot(state), Answer(state.question, bool(state.question.strip()))
+                )
+            except (ImportError, AttributeError, TypeError, ValueError):
+                # Older adapter versions keep the existing core grading path.
+                proposal = None
+            transfer = getattr(proposal, "question", None)
+            if transfer is not None and isinstance(getattr(transfer, "prompt", None), str):
+                payload = viva_question_payload(transfer)
+                payload["transfer_misconception"] = getattr(proposal, "misconception", None)
+                await self.speak_local(
+                    turn, lang, transfer.prompt, viva_question=payload, topic=payload.get("topic"),
+                )
+                return
+        if state.mode == "viva" and (next_question or active is None):
+            topic = state.topic if next_question else state.question
+            topic = (topic or state.question)[:160]
+            instruction = (
+                f"Write one short viva question about this learner-selected topic in {lang}. "
+                "Return only JSON with short string fields topic, prompt, rubric, hint. "
+                "The hint should guide without revealing the answer. "
+                "If it is a numeric problem, include a fully specified numeric_request with operation calculate, "
+                "variables as named {value,unit} entries, explicit relation {op,args}, target, and output_unit. "
+                "Use add, subtract, multiply, divide or power. State the desired answer unit aloud."
+            )
+            question = await self.request_json(turn, config, instruction, topic, "viva.question")
+            fields = ("topic", "prompt", "rubric", "hint")
+            if any(not isinstance(question.get(key), str) or not question[key].strip() for key in fields):
+                raise ProviderFailure("invalid_viva_question")
+            bounded = {key: question[key].strip()[:360] for key in fields}
+            if question.get("numeric_request") is not None:
+                try:
+                    verified = await self.math_work(calculate, question["numeric_request"])
+                except MathError:
+                    verified = None
+                if verified and isinstance(verified["value"], (int, float)):
+                    bounded["expected"] = {"value": verified["value"], "unit": verified["unit"]}
+            await self.speak_local(turn, lang, bounded["prompt"], viva_question=bounded, topic=bounded["topic"])
+            return
+
+        if state.mode in {"viva", "teach_back"} and active and active["status"] != "pending":
+            await self.speak_local(turn, lang, localized("viva_next", lang))
+            return
+        if active and active.get("speech_question") is not None:
+            if any(item.get("turn") == turn for item in active["attempts"]):
+                return
+            from providers.core import grade_viva_record
+            grade = grade_viva_record(active, state.question, clear=bool(state.question.strip()))
+            active["speech_question"] = grade.question
+            active["used_hint"] = active["used_hint"] or grade.attempt.hint_used
+            outcome = grade.attempt.outcome
+            result = "correct" if outcome in {"independent", "assisted"} else outcome
+            status = state.record_answer(state.question, result, "indic_learning")
+            if grade.question.finished and status == "unresolved":
+                active["status"] = "unresolved"
+            await self.speak_local(
+                turn, lang, grade.feedback,
+                correction=(active.get("transfer_misconception") or grade.resolved_concept)
+                if outcome in {"independent", "assisted"} else None,
+            )
+            return
+        if active and "expected" in active and TOKEN_EVAL_MODE != "baseline":
+            result = grade_quantity(state.question, active["expected"])
+            status = state.record_answer(state.question, result, "verified_math")
+            response = {"independent": "viva_correct", "assisted": "viva_correct",
+                        "unresolved": "viva_incorrect", "ungraded": "viva_ungraded"}
+            await self.speak_local(turn, lang, localized(response.get(status, "viva_ungraded"), lang))
+            return
+
+        instruction = (
+            f"Assess the following student's explanation in {lang}. "
+            "Return only JSON with result equal to correct, unresolved, or ungraded, "
+            "feedback as one short sentence, and misconception as a short technical concept or empty string. "
+            "Use ungraded if speech is ambiguous or insufficient. Grade against the rubric when supplied. "
+            "When wrong, give a hint that preserves the chance to try again."
+        )
+        content = {"topic": state.topic, "answer": state.question}
+        if active:
+            content.update({"prompt": active["prompt"], "rubric": active["rubric"]})
+        output = await self.request_json(
+            turn, config, instruction, json.dumps(content, ensure_ascii=False), "learning.grade",
+        )
+        result = output.get("result")
+        if result not in ("correct", "unresolved", "ungraded"):
+            result = "ungraded"
+        feedback = output.get("feedback")
+        if not isinstance(feedback, str) or not feedback.strip() or result == "ungraded":
+            feedback = localized("viva_ungraded", lang)
+        misconception = output.get("misconception")
+        if result == "unresolved" and isinstance(misconception, str) and misconception.strip():
+            state.remember_misconception(misconception)
+            if active:
+                active["misconception"] = misconception
+        if active:
+            state.record_answer(state.question, result, config[0])
+        else:
+            state.learning.append({
+                "kind": "teach_back", "turn": turn, "topic": state.topic,
+                "text": state.question[:512], "status": result,
+            })
+        await self.speak_local(
+            turn, lang, feedback, viva_hint_id=active["id"] if active and result == "unresolved" else None,
+            correction=active.get("misconception") if active and result == "correct" else None,
+        )
+
+    async def run_chat_reply(self, turn, lang, config, reply):
+        try:
+            async with asyncio.timeout(25):
+                await reply(turn, lang, config)
+        except Exception as exc:
+            # Retrying a chat model cannot repair a speech transport/config
+            # failure and would create an unnecessary second LLM attempt.
+            if (provider_failure(exc, 'generation').stage or '').startswith('tts'):
+                raise
+            if failure_code(exc) in {"tts_codec", "tts_provider_error", "empty_speech", "output_backpressure"}:
+                raise
+            fallback = configured_chat(fallback=True)
+            if not fallback or fallback == config or not self.state.current(turn) or any(
+                clause.samples for clause in self.state.clauses.values()
+            ):
+                raise
+            self.discard_output()
+            self.state.usage.retried += 1
+            self.retrying_turn = turn
+            self.mark("llm.retry", turn, provider=fallback[0], previous_provider=config[0],
+                      comparison_valid=False)
+            try:
+                async with asyncio.timeout(25):
+                    await reply(turn, lang, fallback)
             finally:
-                if reply: jobs.append(reply)
-                for job in jobs: job.cancel()
-                await aio.gather(*jobs,return_exceptions=True)
-    except Exception as e:
-        try: await ui.send_json(dict(kind='error',text='Session failed '+type(e).__name__))
-        except Exception: pass
-    finally:
-        try: await ui.close()
-        except Exception: pass
-app.mount('/',StaticFiles(directory='static',html=True))
+                self.retrying_turn = None
+
+    async def respond(self, turn, lang):
+        state = self.state
+        if state.preference != 'auto':
+            state.language = lang = state.preference
+        usage = state.usage
+        if not state.current(turn):
+            return
+        completion_status = "ok"
+        try:
+            variables = tuple(state.variables)
+            visual = None
+            if USE_INDIC_ADAPTERS:
+                from providers.core import visual_command
+                visual = visual_command(state.question, state.visual_cursor)
+            intent = Intent(visual[0], 0.98, visual[1]) if visual else classify(
+                state.question, variables, mode=state.mode,
+            )
+            if intent.intent == 'language' and state.last_question and state.mode == 'tutor':
+                if state.preference_source != 'manual' or state.preference == 'auto':
+                    state.preference = state.language = lang = intent.values['value']
+                    state.preference_source = 'voice'
+                self.mark('language.changed', turn, preference=state.preference)
+                state.question = state.last_question
+                intent = classify(state.question, variables, mode=state.mode)
+            elif intent.intent == 'reexplain' and state.last_question:
+                state.question = state.last_question
+                if state.preference != 'auto':
+                    state.language = lang = state.preference
+                intent = classify(state.question, variables, mode=state.mode)
+            elif intent.intent == 'followup' and state.last_question:
+                if intent.values.get('language') and state.preference_source != 'manual':
+                    state.preference = state.language = lang = intent.values['language']
+                    state.preference_source = 'voice'
+                state.question = f"{state.last_question}\nFollow-up: {intent.values['request']}"[:1024]
+                intent = Intent('question')
+            elif intent.intent in {'question', 'binary_search'} and state.mode == 'tutor':
+                if state.preference_source == 'voice':
+                    detected = (state.detected or '').split('-')[0]
+                    new_language = {'en': 'en-IN', 'hi': 'hi-IN', 'mr': 'mr-IN'}.get(detected)
+                    if re.match(r'^(?:tell me|explain|what|give me|about)\b', normalize(state.question)) and not re.search(r'[\u0900-\u097f]', state.question):
+                        new_language = 'en-IN'
+                    if new_language:
+                        state.preference = 'auto'
+                        state.preference_source = 'auto'
+                        state.language = lang = new_language
+                if normalize(state.question).rstrip('.') not in {'hello', 'hi', 'नमस्ते', 'नमस्कार'}:
+                    state.last_question = state.question
+                    self.state.current_code = None
+                    self.state.code_failed = False
+            if intent.intent == 'question' and state.mode == 'tutor':
+                if not state.user_requests or state.user_requests[-1] != state.question:
+                    state.user_requests.append(state.question[:1024])
+            self.mark("intent.classified", turn, intent=intent.intent, confidence=intent.confidence)
+            route, bypass = evaluation_route(intent.intent)
+            if intent.intent == 'code_explain' and state.current_code is not None:
+                route, bypass = 'code.explain', False
+            if TOKEN_EVAL_MODE == "optimized" and intent.intent == "next" and state.mode == "viva" and state.topic:
+                route, bypass = "viva.question", False
+            if (TOKEN_EVAL_MODE == "optimized" and state.mode == "viva" and state.viva
+                    and "expected" in state.viva and intent.intent == "question"):
+                route, bypass = "viva.verified_math", True
+            state.ledger_route(turn, route, local_bypass=bypass)
+            if TOKEN_EVAL_MODE == "baseline":
+                config = configured_chat()
+                if state.mode in {"viva", "teach_back"}:
+                    await self.run_chat_reply(
+                        turn, lang, config,
+                        lambda t, l, c: self.learning_reply(t, l, c, next_question=intent.intent == "next"),
+                    )
+                else:
+                    structured = needs_structured_reply(state.question)
+                    reply = self.structured_reply if structured else self.stream_tutor
+                    await self.run_chat_reply(turn, lang, config, reply)
+                return
+            if intent.intent == "next" and state.mode == "viva":
+                if state.topic:
+                    await self.learning_reply(turn, lang, configured_chat(), next_question=True)
+                else:
+                    state.usage.bypass += 1
+                    await self.speak_local(turn, lang, localized("viva", lang))
+                return
+            if intent.intent != "question":
+                if bypass:
+                    state.usage.bypass += 1
+                try:
+                    await self.local_reply(turn, lang, intent)
+                except SceneError:
+                    await self.speak_local(turn, lang, localized("unsorted_array", lang))
+                return
+            config = configured_chat()
+            if state.mode in {"viva", "teach_back"}:
+                if state.mode == "viva" and state.viva and "expected" in state.viva:
+                    state.usage.bypass += 1
+                await self.learning_reply(turn, lang, config)
+                return
+            if config[0] == "sarvam-legacy":
+                async with asyncio.timeout(25):
+                    await self.legacy_reply(
+                        turn, lang, config, retry=getattr(self, "retrying_turn", None) == turn,
+                    )
+                return
+            structured = needs_structured_reply(state.question)
+            reply = self.structured_reply if structured else self.stream_tutor
+            await self.run_chat_reply(turn, lang, config, reply)
+        except Exception as exc:
+            completion_status = "failed"
+            if state.current(turn):
+                self.discard_output()
+                failure = provider_failure(exc, 'generation')
+                code = failure.code
+                self.emit("playback.cut", turn=turn, reason="provider_failure", code=code, stage=failure.stage)
+                self.mark('provider.failed', turn, code=code, stage=failure.stage, status=failure.status,
+                          error_type=failure.error_type, output_queue=len(self.media), clause=state.clause or None)
+                message = {
+                    "provider_credentials": "Check the active tutor and speech credentials.",
+                    "provider_rate_limit": "The selected provider reached its rate limit. Please try again.",
+                    "provider_timeout": "The tutor response timed out. Please repeat your question.",
+                    "provider_disconnected": "The provider connection closed. You can ask again in this session.",
+                    "provider_connection_error": "The provider network connection failed. Please try again.",
+                    "provider_protocol_error": "The provider stream ended unexpectedly or used an invalid protocol. Please try again.",
+                    "chat_malformed_response": "The tutor provider returned malformed data. Please try again.",
+                    "provider_configuration": "The provider rejected its model or request configuration. Check server settings.",
+                    "tts_config": "Speech configuration was rejected. Check the selected model, voice and audio format.",
+                    "tts_malformed_response": "The speech provider returned malformed data. Please try again.",
+                    "tts_provider_error": "Speech generation failed. You can ask again in this session.",
+                    "output_backpressure": "Playback delivery fell behind. Please repeat your question.",
+                    "math_busy": "The calculation engine is busy. Please repeat your question.",
+                }.get(code, "Tutor generation or speech failed. Please try again.")
+                self.error(code, message, turn=turn, stage=failure.stage, status=failure.status)
+        except asyncio.CancelledError:
+            completion_status = "cancelled"
+            raise
+        finally:
+            state.finish_ledger(turn, completion_status)
+            if state.usage is usage:
+                self.mark("usage.updated", turn, usage=usage.snapshot())
+
+    async def run(self):
+        jobs = [asyncio.create_task(operation()) for operation in (self.reader, self.writer, self.recognition)]
+        try:
+            done, _ = await asyncio.wait(jobs, return_when=asyncio.FIRST_COMPLETED)
+            for job in done:
+                job.result()
+        except (WebSocketDisconnect, RuntimeError, TimeoutError, ProviderFailure, OSError):
+            pass
+        finally:
+            self.state.closed = True
+            await stop_tasks(jobs)
+            await self.state.close()
+
+
+def pcm_samples(audio):
+    padding = 2 if audio.endswith("==") else int(audio.endswith("="))
+    return (len(audio) // 4 * 3 - padding) // 2
+
+
+def _https_origin_key(value):
+    if not value or "\\" in value or any(char.isspace() for char in value):
+        return None
+    try:
+        parsed = urlparse(value)
+        port = parsed.port
+    except ValueError:
+        return None
+    if (parsed.scheme.lower() != "https" or not parsed.hostname or parsed.username is not None
+            or parsed.password is not None or parsed.query or parsed.fragment):
+        return None
+    host = parsed.hostname.lower()
+    if ":" in host:
+        host = f"[{host}]"
+    if port and port != 443:
+        host = f"{host}:{port}"
+    return f"https://{host}"
+
+
+def deployed_origins() -> set[str]:
+    """Parse explicitly allowed hosted HTTPS origins; malformed entries fail closed."""
+    allowed = set()
+    for item in os.getenv("AAROH_ALLOWED_ORIGINS", "").split(","):
+        value = item.strip()
+        try:
+            parsed = urlparse(value)
+        except ValueError:
+            continue
+        if parsed.path not in {"", "/"}:
+            continue
+        key = _https_origin_key(value)
+        if key:
+            allowed.add(key)
+    return allowed
+
+
+@app.websocket("/voice")
+async def session(ui: WebSocket):
+    try:
+        raw_origin = ui.headers.get("origin", "")
+        origin = urlparse(raw_origin)
+        local = (
+            origin.scheme in {"http", "https"} and origin.hostname in {"localhost", "127.0.0.1"}
+            and origin.netloc == ui.headers.get("host") and not origin.path and not origin.query
+            and not origin.fragment and origin.username is None and origin.password is None
+        )
+        hosted = not origin.path and _https_origin_key(raw_origin) in deployed_origins()
+        allowed = local or hosted
+    except ValueError:
+        allowed = False
+    if not allowed:
+        await ui.close(code=1008)
+        return
+    await ui.accept()
+    key = os.getenv("SARVAM_API_KEY", "").strip()
+    if not key:
+        await ui.send_json({"kind": "error", "code": "missing_credentials",
+                            "text": "Set SARVAM_API_KEY and restart.", "fatal": True})
+        await ui.close(code=1011)
+        return
+    try:
+        configured_chat()
+        configured_chat(fallback=True)
+    except ProviderFailure as exc:
+        await ui.send_json({"kind": "error", "code": exc.code,
+                            "text": "Check the selected chat provider, model and server-side credentials.",
+                            "fatal": True})
+        await ui.close(code=1011)
+        return
+    async with httpx.AsyncClient(timeout=httpx.Timeout(15, connect=4)) as http:
+        connection = VoiceConnection(ui, {"Api-Subscription-Key": key}, http)
+        connection.mark("session.start")
+        await connection.run()
+    try:
+        await ui.close()
+    except (RuntimeError, WebSocketDisconnect):
+        pass
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
+
+@app.get("/ready")
+async def readiness():
+    try:
+        if not os.getenv("SARVAM_API_KEY", "").strip():
+            raise ProviderFailure("missing_credentials")
+        chat = configured_chat()
+        configured_chat(fallback=True)
+    except ProviderFailure as exc:
+        return JSONResponse(status_code=503, content={"status": exc.code, "live_provider_verified": False})
+    stages = ("stt.sarvam", "tts.sarvam", f"chat.{chat[0]}")
+    now = monotonic()
+    observed = {stage: now - LIVE_CHECKS.get(stage, float("-inf")) < 300 for stage in stages}
+    live = all(observed.values())
+    return JSONResponse(status_code=200 if live else 503, content={
+        "status": "ready" if live else "configured", "checks": observed,
+        "stt": "sarvam", "tts": "sarvam", "chat": chat[0], "live_provider_verified": live,
+    })
+
+
+app.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True))

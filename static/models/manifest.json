@@ -1,0 +1,90 @@
+{
+  "model": {
+    "name": "Silero VAD",
+    "version": "v5.1.2",
+    "license": "MIT",
+    "source": "https://raw.githubusercontent.com/snakers4/silero-vad/v5.1.2/src/silero_vad/data/silero_vad.onnx",
+    "referenceWrapper": "https://raw.githubusercontent.com/snakers4/silero-vad/v5.1.2/src/silero_vad/utils_vad.py",
+    "sampleRate": 16000,
+    "newSamples": 512,
+    "contextSamples": 64,
+    "initialContextAndState": "zeros",
+    "inputs": {
+      "input": "float32[1,576], previous 64 samples followed by 512 mono float samples",
+      "sr": "int64 scalar, 16000",
+      "state": "float32[2,1,128]"
+    },
+    "outputs": {
+      "output": "float32[1,1], speech probability",
+      "stateN": "float32[2,1,128], next state"
+    },
+    "graphShapes": {
+      "input": [
+        "dynamic",
+        "dynamic"
+      ],
+      "sr": [],
+      "state": [
+        2,
+        "dynamic",
+        128
+      ],
+      "output": [
+        "dynamic",
+        1
+      ],
+      "stateN": [
+        "dynamic",
+        "dynamic",
+        "dynamic"
+      ]
+    }
+  },
+  "runtime": {
+    "name": "onnxruntime-web",
+    "version": "1.20.1",
+    "provider": "wasm",
+    "numThreads": 1,
+    "license": "MIT; bundled component notices in ThirdPartyNotices.txt",
+    "source": "https://github.com/microsoft/onnxruntime/tree/v1.20.1/js/web",
+    "distribution": "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.20.1.tgz",
+    "deployment": "https://onnxruntime.ai/docs/tutorials/web/deploy.html"
+  },
+  "files": {
+    "LICENSE-ORT.txt": {
+      "bytes": 1073,
+      "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+      "source": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.20.1/LICENSE"
+    },
+    "LICENSE-Silero.txt": {
+      "bytes": 1075,
+      "sha256": "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b",
+      "source": "https://raw.githubusercontent.com/snakers4/silero-vad/v5.1.2/LICENSE"
+    },
+    "ort-wasm-simd-threaded.mjs": {
+      "bytes": 24618,
+      "sha256": "745eb7c0ce6f18a6aa521971b2877babc7ffb27eecb58ab3bc6e5ef4692672e8",
+      "source": "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.20.1.tgz#package/dist/ort-wasm-simd-threaded.mjs"
+    },
+    "ort-wasm-simd-threaded.wasm": {
+      "bytes": 11246032,
+      "sha256": "207d02be4591c156b0a98f024f3d58005b5b04c92274d759fb390338c63559ea",
+      "source": "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.20.1.tgz#package/dist/ort-wasm-simd-threaded.wasm"
+    },
+    "ort.wasm.min.mjs": {
+      "bytes": 48904,
+      "sha256": "f53ed4792e758e7232f779d479eb8931b97ff3ab2e3b9a33ee00d1251ffdaad6",
+      "source": "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.20.1.tgz#package/dist/ort.wasm.min.mjs"
+    },
+    "silero_vad.onnx": {
+      "bytes": 2327524,
+      "sha256": "2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f",
+      "source": "https://raw.githubusercontent.com/snakers4/silero-vad/v5.1.2/src/silero_vad/data/silero_vad.onnx"
+    },
+    "ThirdPartyNotices.txt": {
+      "bytes": 338538,
+      "sha256": "cf7342f7ba482ef715ae58f5f497a8d3564fa255164175aea324cd293c5701a0",
+      "source": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.20.1/ThirdPartyNotices.txt"
+    }
+  }
+}
