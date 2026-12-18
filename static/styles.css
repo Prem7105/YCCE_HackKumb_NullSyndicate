@@ -276,7 +276,7 @@ body:has(#go:not([hidden])) #levels{display:none}
 .blush #transcript #log article[data-speaker=tutor]{margin-right:8%;border:1px solid var(--line);border-radius:18px 18px 18px 6px;background:#fff}
 .blush #transcript #log article[data-speaker=tutor] b{color:var(--blush-ink)}
 /* Partial speech: still arriving. Dashed edge plus a written label, not colour alone. */
-.blush #transcript #log article.partial{border:1.5px dashed rgba(201,52,111,.45);border-radius:18px 18px 6px 18px;background:rgba(255,255,255,.72);color:var(--blush-ink-2);font-style:italic}
+.blush #transcript #log article.partial{border:1.5px dashed rgba(201,52,111,.45);border-radius:18px 18px 6px 18px;background:rgba(255,255,255,.72);color:var(--blush-ink-2);font-style:normal}
 .blush #transcript #log article.partial>div>b::after{content:" · hearing";font-weight:600;font-style:normal;color:var(--blush-ink-2)}
 .blush #transcript #log article.interruption{margin:4px auto 12px;padding:6px 14px;max-width:100%;border:1px solid rgba(201,138,27,.4);border-radius:14px;background:var(--warning-wash);color:var(--warning-text);font-style:normal;font-size:14px}
 .blush #transcript #log article.interruption b{color:var(--warning-text)}
@@ -286,7 +286,7 @@ body:has(#go:not([hidden])) #levels{display:none}
 .blush #transcript #log article.interruption[data-note=provider]>div>b::before{content:"";display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px;background:currentColor;-webkit-mask:var(--i-alert) center/contain no-repeat;mask:var(--i-alert) center/contain no-repeat}
 .blush #transcript #log mark{padding:0 .15em;border-radius:4px;background:var(--blush-soft);color:var(--blush-pink-text);font-weight:600}
 .blush #transcript{position:relative}
-.blush #transcript #latest{position:absolute;right:20px;bottom:16px;z-index:2;min-height:40px;margin:0;padding:6px 16px;border:0;border-radius:9999px;background:var(--blush-pink-strong);color:#fff;font-size:14px;font-weight:600;box-shadow:var(--shadow-lift)}
+.blush #transcript #latest{position:absolute;right:20px;bottom:16px;z-index:2;min-height:44px;margin:0;padding:6px 16px;border:0;border-radius:9999px;background:var(--blush-pink-strong);color:#fff;font-size:14px;font-weight:600;box-shadow:var(--shadow-lift)}
 .blush #transcript #latest:hover{background:#B42D62;color:#fff}
 
 /* ---------- Lesson ---------- */
@@ -300,7 +300,7 @@ body:has(#go:not([hidden])) #levels{display:none}
 .blush #lesson #step{padding:5px 14px;border-radius:9999px;background:var(--blush-soft);color:var(--blush-pink-text);font-size:13px;font-weight:700;letter-spacing:.04em}
 .blush .lesson-tools{display:flex;align-items:center;gap:8px;margin-left:auto}
 .blush #lesson #paused{padding:5px 12px;border:1px solid rgba(201,138,27,.45);border-radius:9999px;background:var(--warning-wash);color:var(--warning-text);font-size:13px;font-weight:700}
-.blush #lessonExpand{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 14px;border:1px solid var(--line);border-radius:9999px;background:rgba(255,255,255,.9);color:var(--blush-ink);font-size:14px;font-weight:600;transition:transform var(--dur) var(--ease),box-shadow var(--dur) var(--ease)}
+.blush #lessonExpand{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:9999px;background:rgba(255,255,255,.9);color:var(--blush-ink);font-size:14px;font-weight:600;transition:transform var(--dur) var(--ease),box-shadow var(--dur) var(--ease)}
 .blush #lessonExpand svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .blush #lessonExpand:hover{transform:translateY(-1px);box-shadow:var(--shadow-lift);color:var(--blush-pink-strong)}
 .blush #lesson:has(#paused:not([hidden]))>.row{background:rgba(255,255,255,.96);border-radius:16px}
@@ -344,7 +344,7 @@ body:has(#go:not([hidden])) #levels{display:none}
 .blush #lesson .code{margin:0;border:1px solid #3B2231;border-radius:18px;background:#24111D;color:#F7EAF0;box-shadow:0 18px 40px rgba(42,16,32,.22);font-size:clamp(.875rem,2.2cqi,1rem)}
 .blush #lesson .codeTop{padding:8px 10px 8px 16px;background:#2F1826;color:#E9D3DE;font:600 13px/1.4 var(--font-ui);border-bottom:1px solid #3B2231}
 .blush #lesson .codeTop::before{content:"";width:10px;height:10px;margin-right:4px;border-radius:50%;background:#FF8FBF;box-shadow:16px 0 0 #FFB199,32px 0 0 #A66BD6;flex:none;margin-right:36px}
-.blush #lesson .codeTop button{min-height:40px;padding:6px 16px;border:0;border-radius:9999px;background:var(--blush-pink-strong);color:#fff;font-weight:600;margin-left:auto}
+.blush #lesson .codeTop button{min-height:44px;padding:6px 16px;border:0;border-radius:9999px;background:var(--blush-pink-strong);color:#fff;font-weight:600;margin-left:auto}
 .blush #lesson .codeTop button:hover{background:#B42D62;color:#fff}
 .blush #lesson .code code{padding:12px 0;font:400 1em/1.6 var(--lesson-mono);color:#F7EAF0}
 .blush #lesson .code code>div{border-inline-start:3px solid transparent}
@@ -396,7 +396,10 @@ body:has(#go:not([hidden])) #levels{display:none}
   background:var(--glass-float);color:var(--blush-ink);box-shadow:var(--glass-inner),var(--shadow-float);
 }
 .blush .session-dock .controls,.blush .session-dock .hud{display:contents}
-.blush .levels-well{order:1;display:flex;align-items:center;flex:0 1 160px;min-width:96px;height:48px;padding:0 8px;border-radius:14px;background:var(--blush-light);border:1px solid rgba(232,69,139,.12)}
+/* Default slots for controls added later: new .controls children sit with the session buttons, new .hud children with Details/Notes. */
+.blush .session-dock :where(.controls>*){order:3}
+.blush .session-dock :where(.hud>*){order:7}
+.blush .levels-well{order:1;display:flex;align-items:center;flex:0 1 160px;min-width:96px;height:48px;padding:0 8px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(transparent calc(50% - .5px),rgba(201,52,111,.16) 0 calc(50% + .5px),transparent 0),rgba(255,251,253,.8)}
 .blush body:has(#go:not([hidden])) .levels-well{display:none}
 /* hud.js paints violet bars; a hue shift renders them in the brand pink without touching its code. */
 .blush .session-dock #levels{flex:1;width:100%;min-width:0;max-width:none;height:40px;border-radius:0;background:transparent;filter:hue-rotate(58deg) saturate(1.1)}
@@ -437,8 +440,8 @@ body:has(#go:not([hidden])) #levels{display:none}
 .blush .session-dock #hudToggle[aria-expanded=true]{border-color:var(--blush-pink-strong);background:var(--blush-light);color:var(--blush-pink-text)}
 .blush .session-dock :is(#details,#notes,#hudToggle):hover{background:var(--blush-light);color:var(--blush-pink-text);transform:translateY(-1px)}
 /* Metrics stay inline on wide screens and open on demand elsewhere. */
-@media (min-width:1500px){.blush .session-dock #hudToggle{display:none}.blush .session-dock .hud>div:first-child{margin-left:auto}.blush .session-dock #details{margin-left:4px}}
-@media (max-width:1499px){
+@media (min-width:1700px){.blush .session-dock #hudToggle{display:none}.blush .session-dock .hud>div:first-child{margin-left:auto}.blush .session-dock #details{margin-left:4px}}
+@media (max-width:1699px){
   .blush .session-dock .hud>div{display:none}
   .blush .session-dock #details{margin-left:auto}
   .blush .session-dock.hud-open::before{content:"";order:9;flex-basis:100%;height:0}
@@ -463,7 +466,7 @@ body:has(#go:not([hidden])) #levels{display:none}
 .blush #panel input[type=range]{width:100%}
 .blush #panel :is(#ack,#confirmed,#device,#summary,#timing){color:var(--blush-ink-2)}
 .blush #panel #detector{color:var(--blush-pink-text)}
-.blush #panel details>summary{color:var(--blush-ink);font-weight:600}
+.blush #panel details>summary{min-height:44px;color:var(--blush-ink);font-weight:600}
 .blush #panel #stats{border:1px solid var(--line);background:#FBF6F8;color:var(--blush-ink)}
 .blush #preview>#markdown{border:1px solid var(--line);background:#FFFDFE;color:var(--blush-ink)}
 .blush #preview>small{color:var(--blush-ink-2)}
@@ -479,6 +482,8 @@ body:has(#go:not([hidden])) #levels{display:none}
   .blush .workspace{min-height:0}
   .blush #transcript[open]{min-height:0;overflow:hidden}
   .blush #transcript[open] #log{flex:1 1 0;min-height:0}
+  /* Viva content scrolls inside its card so the lesson keeps most of the height. */
+  .blush #practice{max-height:clamp(140px,28vh,300px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#E3B9CB transparent}
 }
 @media (min-width:1024px) and (max-height:599px){
   .blush .workspace{grid-template-rows:auto minmax(280px,auto) auto}
@@ -494,8 +499,9 @@ body:has(#go:not([hidden])) #levels{display:none}
 @media (min-width:1024px) and (max-width:1279px){
   .blush .workspace{grid-template-columns:minmax(300px,.85fr) minmax(0,1.25fr)}
   .blush .levels-well{display:none}
-  .blush .stage{grid-template-columns:1fr;justify-items:center;text-align:center}
-  .blush .stage-copy{align-items:center}
+  /* Keep orb and copy side by side so the transcript keeps its reading height. */
+  .blush .orb-wrap{width:min(var(--orb),32cqi)}
+  .blush .stage #activity{font-size:18px}
 }
 @media (min-width:1600px){
   .blush{--rail:96px}
@@ -533,12 +539,16 @@ body:has(#go:not([hidden])) #levels{display:none}
   .blush .session-dock{row-gap:0}
   .blush .session-dock::after{content:"";order:4;flex-basis:100%;height:0}
   .blush .session-dock :is(#details,#notes,#hudToggle),.blush .session-dock.hud-open .hud>div{margin-top:8px}
+  /* A control added later (e.g. hold-to-talk) gets a full-width row instead of squeezing Start/Mute/End. */
+  .blush .session-dock .controls>:where(:not(.levels-well,.lang-field,#go,#mute,#stop,#hudToggle)){flex:1 1 100%;margin-top:8px}
   .blush .session-dock.hud-open .hud>div{flex:1 1 calc(33.333% - 8px)}
   .blush .session-dock.hud-open{max-height:calc(100dvh - 80px);overflow:auto}
 }
 /* Very short viewports (e.g. 200% zoom on a laptop): the dock joins the page flow
    instead of covering a third of the screen. Still last in tab order and on Alt shortcuts. */
 @media (max-width:1023px) and (max-height:520px){
+  html.blush{--orb:96px}
+  .blush .stage{padding-block:12px}
   .blush body{padding-bottom:16px}
   .blush .session-dock{position:static;margin:16px 16px 0;max-height:none}
   .blush .app-nav{position:static}
@@ -554,8 +564,8 @@ body:has(#go:not([hidden])) #levels{display:none}
   .blush{--orb:112px}
   .blush .shell{padding:0 12px}
   .blush .app-header{gap:8px}
-  .blush .app-header{flex-wrap:nowrap}
-  .blush #topicButton{flex:1 1 auto;min-width:0;padding-inline:14px;font-size:14px}
+  .blush .app-header{flex-wrap:wrap}
+  .blush #topicButton{flex:1 1 150px;min-width:0;padding-inline:14px;font-size:14px}
   .blush #topicButton>span{display:none}
   .blush #topicButton b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .blush .header-meta{flex:none;gap:8px}
@@ -600,8 +610,8 @@ body:has(#go:not([hidden])) #levels{display:none}
  #preview[open]{position:static;max-width:none;display:block;overflow:visible;border:none;padding:0;width:auto;max-height:none;box-shadow:none}
  #preview::backdrop{background:none}
  #markdown{font:12pt/1.6 "Segoe UI","Nirmala UI",sans-serif;orphans:3;widows:3}
- .skip-link{display:none}
- .session-dock{display:none}
+ .skip-link,.blush .skip-link{display:none}
+ .session-dock,.blush .session-dock,.blush .app-nav{display:none}
 }
 /* Native dialogs are centered in the top layer. Long notes must start at the
    page origin when printed, rather than losing their opening pages above it. */

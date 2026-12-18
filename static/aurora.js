@@ -64,26 +64,35 @@
   })
 
   // Transcript: separate a genuine barge-in from a provider failure; both keep their text.
-  const tag = () => {
-    for (const row of el('log').querySelectorAll('article.interruption:not([data-note])'))
+  // Only newly added rows are inspected, so long transcripts never trigger a full rescan.
+  const tag = row => {
+    if (row.matches?.('article.interruption') && !row.dataset.note)
       row.dataset.note = /^Ⅱ Provider/.test(row.querySelector('b')?.textContent || '') ? 'provider' : 'barge-in'
   }
-  watch([el('log')],tag,{childList:true})
+  el('log').querySelectorAll('article').forEach(tag)
+  new MutationObserver(records => { for (const r of records) r.addedNodes.forEach(tag) }).observe(el('log'),{childList:true})
 
   // Binary search markers: name the cells the renderer already labels low / mid / high.
   watch([el('card')],() => {
     for (const cell of el('card').querySelectorAll('.cell')) {
-      const marks = (cell.lastChild?.nodeType === 3 ? cell.lastChild.textContent : '').match(/low|mid|high/g)
-      if (marks) cell.dataset.mark = marks.join(' ')
+      // The renderer appends exactly "low", "mid", "high" or a " / " list as the cell's last text.
+      const text = cell.lastChild?.nodeType === 3 ? cell.lastChild.textContent.trim() : ''
+      if (/^(low|mid|high)( \/ (low|mid|high))*$/.test(text)) cell.dataset.mark = text.split(' / ').join(' ')
+      else delete cell.dataset.mark
     }
   },{childList:true})
 
   // Full view of the real lesson element: Fullscreen API, else an overlay.
   const lesson = el('lesson'), expand = el('lessonExpand'), label = expand.querySelector('span')
+  // While the overlay covers the page, everything behind it leaves the tab order.
+  // Alt shortcuts still reach mute, end and start because main.js clicks them directly.
+  const behind = () => [...document.querySelectorAll('.skip-link,.app-nav,.app-header,.workspace>*,.session-dock')].filter(n => n !== lesson)
   const setExpanded = on => {
     expand.setAttribute('aria-pressed',String(on))
     label.textContent = on ? 'Exit full view' : 'Full view'
     body.classList.toggle('lesson-full',on)
+    const overlay = on && lesson.classList.contains('is-expanded')
+    for (const node of behind()) node.inert = overlay
   }
   const closeOverlay = () => { lesson.classList.remove('is-expanded'); setExpanded(false); expand.focus() }
   expand.onclick = () => {
@@ -104,6 +113,11 @@
   // Dock: collapsible metrics and its measured height for content padding.
   const dock = document.querySelector('.session-dock'), toggle = el('hudToggle')
   toggle.onclick = () => toggle.setAttribute('aria-expanded',String(dock.classList.toggle('hud-open')))
+  // Keep the class and aria-expanded in step even if another script toggles the class.
+  new MutationObserver(() => {
+    const open = String(dock.classList.contains('hud-open'))
+    if (toggle.getAttribute('aria-expanded') !== open) toggle.setAttribute('aria-expanded',open)
+  }).observe(dock,{attributes:true,attributeFilter:['class']})
   let height = 0
   new ResizeObserver(() => {
     const next = Math.ceil(dock.getBoundingClientRect().height)
