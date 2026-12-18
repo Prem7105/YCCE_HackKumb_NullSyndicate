@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketException
 
 from contracts import (
-    SERVER, Hint, LanguageChange, ModeChange, Ping, PlaybackReceipt, SessionControl,
+    SAMPLE_RATE, SERVER, Hint, LanguageChange, ModeChange, Ping, PlaybackReceipt, SessionControl,
     SpeechBoundary, Terms, parse_client, validate_mic,
 )
 from math_engine import MathError, calculate, describe_result, grade_quantity, modify
@@ -638,7 +638,9 @@ class VoiceConnection:
                 self.queue_input("start")
             elif state.current(event.turn) and state.recognition == "speaking":
                 state.recognition = "finalizing"
-                if event.frame is not None:
+                if event.decision_frame is not None:
+                    state.speech_end_frame = event.decision_frame
+                elif event.frame is not None:
                     state.speech_end_frame = event.frame + (event.offset or 0)
                 self.mark("speech.end", event.turn, vad_end_frame=state.speech_end_frame)
                 self.queue_input("end")
@@ -660,10 +662,11 @@ class VoiceConnection:
         elif isinstance(event, PlaybackReceipt):
             if state.receipt(event):
                 render_ms = None
-                if event.event == "playback.start" and state.speech_end_frame is not None:
+                if (event.event == "playback.start" and event.clause == state.first_playback_clause
+                        and state.speech_end_frame is not None):
                     delta = event.frame + event.offset - state.speech_end_frame
                     if delta >= 0:
-                        render_ms = round(delta / 16, 3)
+                        render_ms = round(delta * 1000 / SAMPLE_RATE, 3)
                 self.mark(event.event, event.turn, clause=event.clause, frame=event.frame,
                           offset=event.offset, clock="browser_samples", render_ttfa_ms=render_ms)
             else:

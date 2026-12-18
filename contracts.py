@@ -50,7 +50,14 @@ class ClientEvent(WireModel):
 
 
 class SpeechBoundary(ClientEvent):
+    """frame is the render block start; offset is an index inside that block.
+
+    For speech_end, decisionFrame is the absolute sample just after the last
+    input block. It takes precedence over frame + offset when supplied.
+    """
+
     event: Literal["speech_start", "speech_end"]
+    decision_frame: Turn | None = Field(default=None, alias="decisionFrame")
     turn: Annotated[Turn, Field(gt=0)]
     frame: Turn | None = None
     offset: Annotated[int, Field(ge=0, le=4095)] | None = None

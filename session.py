@@ -113,6 +113,7 @@ class Session:
         self.latency = deque(maxlen=128)
         self.turn_times = {}
         self.speech_end_frame = None
+        self.first_playback_clause = None
         self.health = "connecting"
         self.question = ""
 
@@ -139,6 +140,7 @@ class Session:
         self.clauses.clear()
         self.turn_times.clear()
         self.speech_end_frame = None
+        self.first_playback_clause = None
         self.recognition = "speaking"
         self.question = ""
         self.touch()
@@ -204,6 +206,8 @@ class Session:
         if event.event == "playback.start" and clause.status == "pending":
             clause.start = frame
             clause.status = "started"
+            if self.first_playback_clause is None:
+                self.first_playback_clause = clause.clause
             if clause.viva_hint_id is not None and self.viva and self.viva["id"] == clause.viva_hint_id:
                 self.viva["used_hint"] = True
                 self.viva["hint_pending"] = False
