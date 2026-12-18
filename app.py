@@ -979,7 +979,13 @@ class VoiceConnection:
                         if not accepted:
                             self.report_vocabulary_failure(self.active_config_status)
                     else:
-                        self.active_config.set_result(True)
+                        # Saaras lists applied settings; any other update is not a keyterm ack.
+                        applied = event.get("applied")
+                        accepted = isinstance(applied, list) and any(
+                            item == "keyterms" or str(item).startswith("keyterms=") for item in applied
+                        )
+                        self.active_config_status = "applied" if accepted else "unsupported"
+                        self.active_config.set_result(accepted)
             elif kind == "error":
                 code = event.get("code")
                 if (contextual_vocabulary and self.active_config is not None
