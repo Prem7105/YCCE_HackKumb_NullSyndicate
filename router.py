@@ -78,6 +78,12 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
     aliases.update(known)
     variable_names = "|".join(re.escape(name) for name in sorted(aliases, key=len, reverse=True))
     direct = text.rstrip(".")
+    if direct in {"and", "आणि", "और"}:
+        return Intent("clarify", 0.5, {"reason": "incomplete"})
+    if re.fullmatch(r"(?:मला\s+)?मराठी(?:मध्ये|त)?\s+(?:explain\s+कर|समजावून\s+सांग(?:ा)?|सांग(?:ा)?)", direct) or re.fullmatch(
+        r"(?:mala\s+)?marathi(?:t|madhe|\s+madhe)?\s+(?:sang|sanga|song|explain\s+kar)", direct
+    ):
+        return Intent("language", values={"value": "mr-IN", "explain": True})
     if mode == "viva" and direct in {"next question", "another question", "अगला सवाल", "पुढचा प्रश्न"}:
         return Intent("next")
     action = ACTIONS.get(direct)
@@ -159,6 +165,7 @@ MESSAGES = {
     "bookmark": ("I saved your bookmark.", "मैंने इसे बुकमार्क कर लिया।", "मी हा बुकमार्क जतन केला।"),
     "doubt": ("I saved your doubt for later.", "मैंने तुम्हारा सवाल बाद के लिए रख लिया।", "मी तुमची शंका नंतरसाठी जतन केली।"),
     "clarify_language": ("Choose Hindi, Marathi, or English.", "हिंदी, मराठी या English चुनो।", "हिंदी, मराठी किंवा English निवडा।"),
+    "clarify_incomplete": ("Please finish your question.", "कृपया अपना सवाल पूरा बताइए।", "कृपया तुमचा प्रश्न पूर्ण सांगा।"),
     "clarify_variable": ("Which independent quantity and unit should I change?", "कौन सी दी हुई राशि और unit बदलनी है?", "कोणते दिलेले परिमाण आणि unit बदलायचे?"),
     "clarify_calculation": ("Please provide the quantities, units, and what I should calculate.", "दी हुई राशियाँ, units और क्या निकालना है, बताओ।", "दिलेली परिमाणे, units आणि काय काढायचे ते सांगा।"),
     "missing_calculation": ("Tell me the formula or quantities first.", "पहले formula या राशियाँ बताओ।", "आधी formula किंवा परिमाणे सांगा।"),

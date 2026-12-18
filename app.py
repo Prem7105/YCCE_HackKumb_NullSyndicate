@@ -1292,6 +1292,7 @@ class VoiceConnection:
             "Then explain the reasoning in two to five concise sentences, with an example when useful. "
             "For a requested step-by-step explanation, give up to six short spoken steps. "
             "Do not omit essential reasoning just to shorten the answer. "
+            "Answer the latest learner question. Older topics or variables in session state must not replace it. "
             "Use Devanagari for Hindi or Marathi. Speak quantities naturally. Avoid greetings, filler, markdown and derivation traces. "
             "Clarify missing assumptions. After the spoken text, optionally append | and a plain-text formula or concept. "
             "In revision mode, prioritize topics the learner struggled with and ask one short check. "
@@ -1741,6 +1742,14 @@ class VoiceConnection:
             intent = Intent(visual[0], 0.98, visual[1]) if visual else classify(
                 state.question, variables, mode=state.mode,
             )
+            if intent.intent == 'language' and intent.values.get('explain') and state.last_question and state.mode == 'tutor':
+                state.preference = state.language = lang = intent.values['value']
+                self.mark('language.changed', turn, preference=state.preference)
+                state.question = state.last_question
+                intent = classify(state.question, variables, mode=state.mode)
+            elif intent.intent in {'question', 'binary_search'} and state.mode == 'tutor':
+                if normalize(state.question).rstrip('.') not in {'hello', 'hi', 'नमस्ते', 'नमस्कार'}:
+                    state.last_question = state.question
             self.mark("intent.classified", turn, intent=intent.intent, confidence=intent.confidence)
             route, bypass = evaluation_route(intent.intent)
             if TOKEN_EVAL_MODE == "optimized" and intent.intent == "next" and state.mode == "viva" and state.topic:
