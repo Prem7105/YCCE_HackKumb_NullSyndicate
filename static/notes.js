@@ -5,12 +5,13 @@ const Notes = (() => {
     mr:'विषय|संकल्पना|आकृत्या आणि सूत्रे|उदाहरणे|शंका|चुका आणि दुरुस्त्या|तोंडी परीक्षा|खुणा|उजळणी|अपूर्ण|स्वतंत्र|मदतीने|न सुटलेले|गुणांकन नाही'
   }
   const grades = ['independent','assisted','unresolved','ungraded']
-  let rows, snapshot, job, language
+  let rows, snapshot, job, language, topic, duration
   function reset() {
     clearTimeout(job)
     el('preview').close()
     show('markdown','')
     rows = []
+    topic = 'Open lesson'; duration = '00:00'
     snapshot = {}
     language = 'en'
     el('practice').hidden = true
@@ -71,7 +72,7 @@ const Notes = (() => {
     for (const r of results()) {
       add(6,r,[titles[10+grades.indexOf(r.status)],r.question,r.original,r.correction].filter(Boolean).join(' · '))
     }
-    return '# Aaroh\n\n'+sections.map((list,i) => list.length ?
+    return '# Aaroh — '+topic+'\n\n'+duration+'\n\n'+sections.map((list,i) => list.length ?
       '## '+titles[i]+'\n'+[...new Set(list)].join('\n') : '').filter(Boolean).join('\n\n')+'\n'
   }
   function render() {
@@ -93,5 +94,5 @@ const Notes = (() => {
   el('copy').onclick = () => copyText(el('copy'),el('markdown').textContent)
   el('print').onclick = () => window.print()
   reset()
-  return {reset,update,confirmed,add:row => rows.push(row),lang(code){language = labels[code?.slice(0,2)] ? code.slice(0,2) : 'en'}}
+  return {reset,update,confirmed,metadata(t,d){topic=t;duration=d},add:row => rows.push(row),lang(code){language = labels[code?.slice(0,2)] ? code.slice(0,2) : 'en'}}
 })()

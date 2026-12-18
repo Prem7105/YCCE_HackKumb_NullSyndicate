@@ -43,7 +43,7 @@ const HUD = (() => {
     if (!/^[a-zA-Z. _-]{1,40}$/.test(event)) return
     const row = {event,session,turn:d.turn ?? turn,ms:performance.now()}
     for (const k of ['clause','frame','offset','revision','ttfa_ms','cutoff_ms','cut','commit','visible','audible','skew',
-      'queueDepth','staleSamples','input_tokens','output_tokens','cost','stt_ms','llm_ms','tts_ms','sequence']) {
+      'queueDepth','queueSamples','rejectedPackets','underruns','renderedSamples','firstSilentSample','candidateOnsetFrame','acceptedOnsetFrame','detectionDelaySamples','staleSamples','input_tokens','output_tokens','cost','stt_ms','llm_ms','tts_ms','sequence']) {
       if (Number.isFinite(d[k]) || typeof d[k] === 'boolean') row[k] = d[k]
     }
     if (event.startsWith('scene.')) row.scene = [session,row.turn,d.clause].join('/')
@@ -52,6 +52,7 @@ const HUD = (() => {
     }
     if (event === 'scene.paint') detail({lastPaintSkewMs:d.skew})
     if (event === 'packet.drop' || event === 'scene.drop') detail({[event]:(stats[event] || 0)+1})
+    if (log.length >= 20000) log.shift()
     log.push(row)
   }
   function reset(id,replay) {
@@ -68,6 +69,7 @@ const HUD = (() => {
     record('session.open',{mode:stats.input})
   }
   function begin(t) {
+    if (end && started == null) { timeouts++; record('reply.interrupted') }
     turn = t
     end = started = null
     clearTimeout(timer)
@@ -90,6 +92,7 @@ const HUD = (() => {
       ts.performanceTime+1000*(seconds(d)-ts.contextTime) : null
   }
   function speechEnd(ctx,d) {
+    if (!Number.isFinite(seconds(d))) { show('timing','VAD frame unavailable'); return }
     end = {sec:seconds(d),at:performance.now()-1000*(ctx.currentTime-seconds(d))}
     timer = setTimeout(() => {
       if (started != null) return
@@ -119,10 +122,18 @@ const HUD = (() => {
     }
     return audible
   }
-  function cutoff(d) {
+  function cutoff(d,ctx) {
     const verified = d.verified === true && Number.isFinite(d.cutoff_ms) && d.cutoff_ms >= 0
     show('cut',verified ? ms(d.cutoff_ms)+' verified' : '—')
     if (verified) record('cutoff',d)
+    else if (ctx && d.interrupted && Number.isFinite(d.interrupted.firstSilentSample)) {
+      const onset = d.candidateOnsetFrame ?? d.frame
+      const estimate = Math.max(0,d.interrupted.firstSilentSample-onset)/16+1000*((ctx.baseLatency || 0)+(ctx.outputLatency || 0))
+      if (Number.isFinite(estimate)) {
+        show('cut',ms(estimate)+' est.')
+        record('cutoff',{...d,firstSilentSample:d.interrupted.firstSilentSample,cutoff_ms:estimate,source:'buffer estimate'})
+      }
+    }
   }
   el('save').onclick = () => download('session.json',JSON.stringify({clock:'performance.now (ms)',log},null,2),'application/json')
   return {reset,begin,record,level,detail,speechEnd,first,cutoff,stop(){clearTimeout(timer);level(null)}}

@@ -39,6 +39,7 @@ function logLine(s,who,text,kind='',replace=null) {
     log.append(article)
   }
   if (follow) log.scrollTop = log.scrollHeight
+  el('latest').hidden = follow
   return article
 }
 function interrupt(s) {
@@ -51,11 +52,15 @@ function closeSession(s,message='Ended') {
   if (!s || current !== s) return
   current = null
   interrupt(s)
+  Notes.metadata(el('topic').textContent,elapsed(s))
   clearInterval(s.clock)
+  clearInterval(s.statsClock)
+  cancelAnimationFrame(s.meterFrame)
   clearTimeout(s.connectTimeout)
   s.worker?.terminate()
   s.stream?.getTracks().forEach(t => t.stop())
   s.node?.disconnect()
+  s.analyser?.disconnect()
   s.ws?.close()
   if (s.ctx?.state && s.ctx.state !== 'closed') s.ctx.close()
   HUD.stop()
@@ -94,9 +99,29 @@ function ready(s,d) {
   // Each connection owns a fresh worklet with no previous session.
   if (s.strict) s.node.port.postMessage({kind:'session.init',session:s.id,previousSession:null})
   el('threshold').oninput()
+  if (s.strict) s.statsClock = setInterval(() => s.node.port.postMessage({kind:'playback.stats',session:s.id}),1000)
   el('lang').onchange()
   s.source.connect(s.node)
   s.node.connect(s.ctx.destination)
+  if (s.ctx.createAnalyser) {
+    const analyser = s.ctx.createAnalyser()
+    analyser.fftSize = 256
+    s.node.connect(analyser)
+    const values = new Float32Array(analyser.fftSize)
+    let last = 0
+    function sample(t) {
+      if (current !== s) { analyser.disconnect(); return }
+      if (t-last >= 50) {
+        analyser.getFloatTimeDomainData(values)
+        const rms = Math.sqrt(values.reduce((sum,n) => sum+n*n,0)/values.length)
+        HUD.level(Math.max(rms,s.inputRms || 0))
+        last = t
+      }
+      s.meterFrame = requestAnimationFrame(sample)
+    }
+    s.analyser = analyser
+    s.meterFrame = requestAnimationFrame(sample)
+  }
   show('status',s.replay ? 'Replay' : 'Live')
   el('status').className = s.replay ? '' : 'live'
   show('activity',s.replay ? 'WAV replay' : 'Listening')
@@ -106,6 +131,7 @@ function ready(s,d) {
   el('play').disabled = !s.replay
   el('apply').disabled = false
   el('practice').hidden = !d.features?.modes
+  s.hints = d.features?.hints === true
   el('mode').disabled = false
   const settings = track?.getSettings()
   const device = settings ? 'Echo cancellation '+(settings.echoCancellation ?? 'unknown')+' · Noise suppression '+(settings.noiseSuppression ?? 'unknown') : 'Replay · no microphone'
@@ -198,6 +224,7 @@ function receive(s,d) {
           }
         }
       } else Notes.update(d)
+      if (!s.hints) el('hint').disabled = true
       break
     case 'card':
     case 'visual':
@@ -267,22 +294,28 @@ function vadWindow(s,d) {
 }
 function worklet(s,d) {
   if (!s.ready || (d.session != null && d.session !== s.id)) return
-  if (d.kind === 'level') return HUD.level(d.outputRms || d.rms)
+  if (d.kind === 'level') { s.inputRms = d.rms; if (!s.analyser) HUD.level(d.outputRms || d.rms); return }
+  if (d.kind === 'playback.stats') {
+    const fields = ['queueSamples','rejectedPackets','underruns','renderedSamples','noiseFloor','onsetThreshold','releaseThreshold']
+    HUD.detail(Object.fromEntries(fields.filter(k => Number.isFinite(d[k])).map(k => [k,d[k]])))
+    HUD.record(d.kind,d)
+    return
+  }
   if (d.kind === 'vad.window') return vadWindow(s,d)
   if (d.kind === 'speech_start') {
     if (!Number.isSafeInteger(d.turn) || d.turn <= s.turn) return
-    const cut = s.playing || s.legacyStarted || (d.interrupted ? d.interrupted.queueSamples > 0 || d.interrupted.lastNonSilentSample != null : d.cut)
+    const cut = s.playing || s.legacyStarted || (d.interrupted ? d.interrupted.queueSamples > 0 || (d.interrupted.lastNonSilentSample != null && d.frame-d.interrupted.lastNonSilentSample < 2400) : d.cut)
+    send(s,'speech_start',{turn:d.turn,frame:d.frame,offset:d.offset})
     interrupt(s)
     if (!s.final) s.partial?.remove()
     Object.assign(s,{turn:d.turn,partial:null,final:false,end:null,pcm:false,invalid:false})
     s.texts.clear()
     s.reported.clear()
-    send(s,'speech_start',{turn:s.turn,frame:d.frame,offset:d.offset})
     HUD.begin(s.turn)
     HUD.record('vad.speech_start',d)
     Visuals.reset(s.id,s.turn,true)
     if (cut) {
-      if (s.lastCut !== s.turn-1) HUD.cutoff(d)
+      HUD.cutoff(d,s.ctx)
       logLine(s,'Ⅱ Interrupted','','interruption')
     }
     show('activity',cut ? 'Interrupted' : 'Listening')
@@ -360,6 +393,7 @@ async function start() {
   Notes.reset()
   Visuals.reset(s.id,0)
   el('log').replaceChildren()
+  el('latest').hidden = true
   el('clip').disabled = el('go').hidden = true
   el('stop').hidden = false
   show('mute','Mute mic')
@@ -422,6 +456,9 @@ async function start() {
     closeSession(s,({NotAllowedError:'Microphone permission denied',NotFoundError:'No microphone found'})[e.name] || e.message)
   }
 }
+el('latest').onclick = () => { el('log').scrollTop = el('log').scrollHeight; el('latest').hidden = true }
+el('log').onscroll = () => { el('latest').hidden = el('log').scrollHeight-el('log').scrollTop-el('log').clientHeight < 45 }
+el('notes').addEventListener('click',() => { if(current) Notes.metadata(el('topic').textContent,elapsed(current)) },true)
 el('go').onclick = start
 el('stop').onclick = () => closeSession(current)
 window.addEventListener('pagehide',() => closeSession(current))
@@ -458,6 +495,7 @@ el('visual').onchange = () => {
 }
 el('mode').onchange = () => send(current,'mode',{value:el('mode').value === 'teach-back' ? 'teach_back' : el('mode').value})
 el('hint').onclick = () => {
+  if (!current?.hints) return
   send(current,'hint',{turn:current.turn})
   el('hint').disabled = true
 }

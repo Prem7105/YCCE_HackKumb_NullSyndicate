@@ -83,7 +83,12 @@ const Visuals = (() => {
     const copy = element('button','Copy'), block = element('code')
     copy.onclick = () => copyText(copy,lines.join('\n'))
     top.append(copy)
-    lines.forEach((l,i) => block.append(element('div',l,s.line === i+1 ? 'active' : '')))
+    lines.forEach((l,i) => {
+      const row = element('div','',s.line === i+1 ? 'active' : '')
+      const tokens = l.split(/(\/\/.*$|\b(?:int|while|if|else|return|const|let|def|for|in)\b|\b\d+(?:\.\d+)?\b)/g)
+      tokens.forEach((token,index) => row.append(index%2 ? element('span',token,token.startsWith('//') ? 'comment' : /^\d/.test(token) ? 'number' : 'keyword') : document.createTextNode(token)))
+      block.append(row)
+    })
     box.append(top,block)
     return box
   }
@@ -91,7 +96,7 @@ const Visuals = (() => {
     const {values:a,low,high,target} = s
     if (!Array.isArray(a) || !a.length || a.length > 16 || !Number.isFinite(target) ||
         a.some((n,i) => !Number.isFinite(n) || (i && n < a[i-1])) ||
-        !Number.isInteger(low) || !Number.isInteger(high) || low < 0 || high >= a.length || low > high+1) throw Error()
+        !Number.isInteger(low) || !Number.isInteger(high) || low < 0 || low > a.length || high < -1 || high >= a.length || low > high+1) throw Error()
     const mid = low > high ? null : low + Math.floor((high-low)/2)
     if (s.mid !== undefined && s.mid !== mid) throw Error()
     const cells = element('div','','array')
