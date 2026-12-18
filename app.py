@@ -64,7 +64,11 @@ def detected_language(value):
 
 
 def code_requested(text):
-    return bool(re.search(r'\b(?:code|implementation|implement|write a function|write a program)\b', normalize(text)))
+    return bool(re.search(
+        r"\b(?:code|implementation|implement|(?:write|generate) (?:a |an )?"
+        r"(?:(?:python|javascript|java|c\+\+) )?(?:function|program))\b",
+        normalize(text),
+    ))
 
 
 def validate_python_code(source):
