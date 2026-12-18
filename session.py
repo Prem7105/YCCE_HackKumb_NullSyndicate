@@ -105,6 +105,7 @@ class Session:
         self.viva = None
         self.learning = deque(maxlen=32)
         self.misconceptions = {}
+        self.mistake_rows = {}
         self.bookmarks = deque(maxlen=12)
         self.doubts = deque(maxlen=12)
         self.slow = False
@@ -230,8 +231,10 @@ class Session:
             self.completed.append({
                 "turn": clause.turn, "clause": clause.clause, "question": clause.question,
                 "text": clause.text, "formula": clause.formula, "topic": clause.topic,
-                "calculation": {key: clause.calculation[key] for key in ("value", "unit", "steps")}
-                if clause.calculation else None,
+                "calculation": {
+                    **{key: clause.calculation[key] for key in ("value", "unit", "steps")},
+                    "inputs": clause.calculation.get("request", {}).get("variables", {}),
+                } if clause.calculation else None,
             })
         if clause.scene is not None:
             self.completed_scene = clause.scene
@@ -246,7 +249,7 @@ class Session:
         if clause.viva_question:
             self.open_question(clause.viva_question, clause.turn, clause.clause)
         if clause.correction:
-            self.remember_misconception(clause.correction, corrected=True)
+            self.remember_misconception(clause.correction, corrected=True, correction=clause.text)
         if clause.formula:
             self.formula = clause.formula
         if clause.calculation:
@@ -377,14 +380,33 @@ class Session:
                 counts["unresolved"] += 1
         return counts
 
-    def remember_misconception(self, concept: str, corrected: bool = False) -> None:
+    def remember_misconception(self, concept: str, corrected: bool = False, correction: str = "") -> None:
         key = " ".join(concept.casefold().split())[:160]
         if key:
             if key not in self.misconceptions and len(self.misconceptions) >= 24:
-                del self.misconceptions[next(iter(self.misconceptions))]
+                oldest = next(iter(self.misconceptions))
+                del self.misconceptions[oldest]
+                self.mistake_rows.pop(oldest, None)
             self.misconceptions[key] = corrected or self.misconceptions.get(key, False)
+            row = self.mistake_rows.setdefault(key, {"turn": self.turn, "original": concept[:160]})
+            if correction:
+                row["correction"] = correction
+
+    def notes(self, viva: dict) -> dict:
+        formulas, examples = [], []
+        for clause in self.completed:
+            ids = {"turn": clause["turn"], "clause": clause["clause"]}
+            if clause["formula"]:
+                formulas.append({**ids, "text": clause["formula"]})
+            if calculation := clause["calculation"]:
+                examples.append({**ids, **calculation, "text": " · ".join(calculation["steps"])})
+        return {
+            "formulas": formulas, "examples": examples, "mistakes": list(self.mistake_rows.values()),
+            "doubts": list(self.doubts), "bookmarks": list(self.bookmarks), "viva": viva["history"],
+        }
 
     def snapshot(self) -> dict:
+        viva = self.public_viva()
         return {
             **self.context(), "detected": self.detected, "preference": self.preference,
             "keyterms": self.terms.copy(), "terms_revision": self.terms_revision,
@@ -395,7 +417,7 @@ class Session:
             "bookmarks": list(self.bookmarks), "pending_doubts": list(self.doubts),
             "learning": self.learning_snapshot(), "misconceptions": self.misconceptions.copy(),
             "topics": list(self.topics), "revision_topics": list(self.topics),
-            "viva": self.public_viva(),
+            "viva": viva, "notes": self.notes(viva),
             "corrected_misconceptions": [key for key, corrected in self.misconceptions.items() if corrected],
             "usage": self.usage.snapshot(), "health": self.health,
         }

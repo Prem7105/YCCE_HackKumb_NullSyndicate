@@ -303,6 +303,12 @@ class Snapshot(ServerEvent):
            history: [{id, turn, topic, prompt, question, status, used_hint, attempts, original}]}
     attempts: [{turn, text, status, source}]. An unanswered active item can be pending.
     corrected_misconceptions and revision_topics are lists of strings.
+    completed contains receipt-confirmed clauses keyed by (turn, clause), with
+    text, formula, and optional calculation {value, unit, steps, inputs}.
+    interrupted is separate. notes holds {formulas, examples, mistakes, doubts,
+    bookmarks, viva}. Formula and example rows are keyed by (turn, clause);
+    examples retain original input quantities and units. Mistake rows include
+    turn, original and optional delivered correction.
     A question appears only after its playback completion. Hidden hints, expected
     answers and grading rubrics stay in server-owned state.
     """

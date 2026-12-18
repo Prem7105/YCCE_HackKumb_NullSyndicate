@@ -344,17 +344,20 @@ def modify(request: dict, edit: dict) -> tuple[dict, dict]:
     if not name or name not in variables:
         raise MathError("Specify an independent variable from the confirmed calculation.")
     saved = variables[name]
-    original = quantity(saved["value"], saved.get("unit", ""))
+    unit = saved.get("unit", "")
+    original = quantity(saved["value"], unit)
     if edit.get("operation") == "multiply":
         replacement = original * number(edit.get("factor"))
     elif edit.get("operation") == "set":
+        unit = edit.get("unit") or unit
         try:
-            replacement = quantity(edit.get("value"), edit.get("unit") or saved.get("unit", "")).to(original.units)
+            replacement = quantity(edit.get("value"), unit)
+            replacement.to(original.units)
         except pint.PintError as exc:
             raise MathError("New value has incompatible units.") from exc
     else:
         raise MathError("Unsupported variable edit.")
     updated = {**request, "variables": {
-        **variables, name: {"value": number(replacement.magnitude), "unit": str(original.units)},
+        **variables, name: {"value": number(replacement.magnitude), "unit": unit},
     }}
     return updated, calculate(updated)
