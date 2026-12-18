@@ -294,6 +294,9 @@ class Error(ServerEvent):
     text: Content
     code: Title | None = None
     fatal: bool = False
+    # Present for vocabulary configuration failures so the client can match a
+    # diagnostic to the pending update instead of showing it for a newer edit.
+    revision: Turn | None = None
 
 
 class ModeState(ServerEvent):

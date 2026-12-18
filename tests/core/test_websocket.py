@@ -118,7 +118,33 @@ class WebSocketTests(unittest.TestCase):
                         break
                 self.assertEqual(packet["code"], "terms_unsupported")
                 self.assertFalse(packet["fatal"])
+                self.assertEqual(packet["revision"], 1)
         self.assertEqual(provider.terms, ["flux"])
+
+    def test_documented_keyterms_value_confirms_update(self):
+        provider = Recognition(applied=['keyterms=["flux"]', "mode=codemix"])
+        with patch.dict("os.environ", {"SARVAM_API_KEY": "test-only"}), \
+             patch.object(app, "recognition_factory", lambda headers: provider):
+            with self.client.websocket_connect("/voice", headers=self.headers) as socket:
+                until(socket, "ready")
+                socket.send_json({"event": "terms", "terms": ["flux"]})
+                ack = until(socket, "ack")
+                self.assertEqual(ack["terms"], ["flux"])
+                self.assertEqual(ack["revision"], 1)
+
+    def test_hosted_origins_are_canonical_and_fail_closed(self):
+        with patch.dict("os.environ", {"AAROH_ALLOWED_ORIGINS":
+                                        " https://Aaroh.example.org:443/,https://user:pass@evil.test,"
+                                        "https://bad.test/path,https://bad.test?x=1"}):
+            self.assertEqual(app.deployed_origins(), {"https://aaroh.example.org"})
+            headers = {"origin": "https://aaroh.example.org", "host": "internal:8000"}
+            with patch.dict("os.environ", {"SARVAM_API_KEY": ""}):
+                with self.client.websocket_connect("/voice", headers=headers) as socket:
+                    self.assertEqual(socket.receive_json()["code"], "missing_credentials")
+                with patch.dict("os.environ", {"AAROH_ALLOWED_ORIGINS": "https://other.test"}):
+                    with self.assertRaises(Exception):
+                        with self.client.websocket_connect("/voice", headers=headers):
+                            pass
 
     def test_voice_roundtrip_render_receipt_and_disconnect(self):
         with patch.dict("os.environ", {"SARVAM_API_KEY": "test-only"}), \

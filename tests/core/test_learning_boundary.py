@@ -21,7 +21,10 @@ def member3_modules(*, payload=None, grade=None, snapshot=None):
     })
     core.grade_viva_record = grade
     core.learning_snapshot = snapshot or (lambda state: object())
-    return {"providers": package, "providers.core": core}
+    learning = types.ModuleType("learning")
+    learning.Answer = lambda text, clear=True: SimpleNamespace(text=text, clear=clear)
+    learning.teach_back = lambda state, answer: None
+    return {"providers": package, "providers.core": core, "learning": learning}
 
 
 class LearningBoundaryTests(unittest.IsolatedAsyncioTestCase):
@@ -143,6 +146,47 @@ class LearningBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(state.learning), 1)
         self.assertEqual(state.learning[0]["status"], "correct")
         self.assertEqual(list(state.completed), [])  # feedback has no playback receipt
+
+    async def test_member3_teach_back_proposal_enters_core_after_prompt_receipt(self):
+        question = SimpleNamespace(prompt="Why does current fall?", topic="Ohm's law")
+        proposal = SimpleNamespace(question=question, misconception="current_increases_with_resistance")
+        modules = member3_modules(
+            payload=lambda item: {"topic": item.topic, "prompt": item.prompt,
+                                  "rubric": "private rubric", "hint": "private hint",
+                                  "speech_question": item},
+            snapshot=lambda state: object(),
+        )
+        modules["learning"].teach_back = lambda state, answer: proposal
+        connection = app.VoiceConnection(None, {}, None)
+        state = connection.state
+        state.mode = "teach_back"
+        state.start_turn(2)
+        state.question = "Resistance rises while voltage is fixed."
+        connection.speak_local = AsyncMock()
+
+        with patch.dict(sys.modules, modules):
+            await connection.learning_reply(2, "hi-IN", ("sarvam", "model", "key", None))
+
+        args, kwargs = connection.speak_local.await_args
+        payload = kwargs["viva_question"]
+        self.assertEqual(args[2], question.prompt)
+        self.assertIs(payload["speech_question"], question)
+        self.assertEqual(payload["transfer_misconception"], proposal.misconception)
+        self.assertIsNone(state.viva)  # proposal is not active before playback
+
+        clause = state.new_clause(2, question.prompt, viva_question=payload)
+        clause.sent_samples = 1
+        clause.end_sent = True
+        state.receipt(PlaybackReceipt(event="playback.start", session=state.id,
+                                      turn=2, clause=clause.clause, frame=1, offset=0))
+        state.receipt(PlaybackReceipt(event="playback.complete", session=state.id,
+                                      turn=2, clause=clause.clause, frame=2, offset=0))
+        self.assertEqual(state.mode, "teach_back")
+        self.assertEqual(state.viva["id"], f"2:{clause.clause}")
+        public = state.snapshot()
+        self.assertNotIn("private rubric", str(public))
+        self.assertNotIn("private hint", str(public))
+        self.assertNotIn("transfer_misconception", str(public))
 
     async def test_core_learning_modes_do_not_invoke_legacy_tutor_grader(self):
         connection = app.VoiceConnection(None, {}, None)

@@ -484,7 +484,7 @@ class Session:
         # and subsequent scoring lifecycle.
         if question.get("speech_question") is not None and self.mode == "tutor":
             self.mode = "viva"
-        if self.mode != "viva":
+        if self.mode not in {"viva", "teach_back"}:
             return
         if self.viva is not None and self.viva["status"] == "pending":
             self.viva["status"] = "unresolved" if self.viva["attempts"] else "abandoned"
@@ -521,7 +521,7 @@ class Session:
         return [{key: record[key] for key in public if key in record} for record in self.learning]
 
     def public_viva(self) -> dict:
-        active = self.viva if self.mode == "viva" and self.viva and self.viva["status"] == "pending" else None
+        active = self.viva if self.mode in {"viva", "teach_back"} and self.viva and self.viva["status"] == "pending" else None
         history = []
         for source, record in zip(self.learning, self.learning_snapshot()):
             if "id" not in record:
