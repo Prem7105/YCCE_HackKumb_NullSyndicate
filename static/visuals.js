@@ -131,6 +131,145 @@ const Visuals = (() => {
     if (s.snippet || s.lines) box.append(code(s))
     return caption
   }
+  function validMatrixRows(raw) {
+    if (!Array.isArray(raw) || !raw.length || raw.length > 12) return null
+    const rows = []
+    let cols = null
+    for (const row of raw) {
+      if (!Array.isArray(row) || !row.length || row.length > 12) return null
+      if (cols === null) cols = row.length
+      else if (row.length !== cols) return null
+      const cells = row.map(v => {
+        if (v == null || !['string', 'number', 'boolean'].includes(typeof v)) return null
+        const s = String(v).trim()
+        return s.length <= 80 ? s : null
+      })
+      if (cells.some(c => c === null)) return null
+      rows.push(cells)
+    }
+    return rows
+  }
+  function splitMatrixRow(body) {
+    const clean = body.trim()
+    if (!clean) return null
+    let parts
+    if (clean.includes(',')) parts = clean.split(',').map(x => x.trim()).filter(Boolean)
+    else if (/\s{2,}|\t/.test(clean)) parts = clean.split(/\s{2,}|\t+/).map(x => x.trim()).filter(Boolean)
+    else parts = clean.split(/\s+/).filter(Boolean)
+    return parts.length >= 2 && parts.length <= 12 ? parts : null
+  }
+  function parseInlineMatrix(line) {
+    // Nested literal: prefix [[a, b], [c, d]] suffix
+    const nested = /^([^\[\]]*?)\[\[\s*(.+?)\s*\]\](.*)$/s.exec(line.trim())
+    if (nested) {
+      const rawRows = nested[2].split(/\]\s*,\s*\[/)
+      if (rawRows.length >= 2 && rawRows.length <= 12) {
+        const rows = rawRows.map(splitMatrixRow)
+        if (rows.every(Boolean) && rows.every(r => r.length === rows[0].length)) {
+          return { prefix: nested[1].trim(), rows, delim: 'bracket', suffix: nested[3].trim() }
+        }
+      }
+    }
+    // Semicolon literal: prefix [1 -2; 3 4] suffix or |1 2; 3 4| suffix
+    const semi = /^([^\[\]|]*?)([\[|])\s*([^\]|]+;[^\]|]+)\s*([\]|])(.*)$/.exec(line.trim())
+    if (semi && ((semi[2] === '[' && semi[4] === ']') || (semi[2] === '|' && semi[4] === '|'))) {
+      const rawRows = semi[3].split(';').map(r => r.trim()).filter(Boolean)
+      if (rawRows.length >= 2 && rawRows.length <= 12) {
+        const rows = rawRows.map(splitMatrixRow)
+        if (rows.every(Boolean) && rows.every(r => r.length === rows[0].length)) {
+          return { prefix: semi[1].trim(), rows, delim: semi[2] === '|' ? 'pipe' : 'bracket', suffix: semi[5].trim() }
+        }
+      }
+    }
+    return null
+  }
+  function parseMultilineMatrix(lines, start) {
+    const first = /^(.*?)\s*([\[(|])\s*(.+?)\s*([\]|)])$/.exec(lines[start].trim())
+    if (!first) return null
+    const pairs = { '[': ']', '(': ')', '|': '|' }
+    const open = first[2], close = first[4]
+    if (pairs[open] !== close) return null
+    const rows = [], firstCells = splitMatrixRow(first[3])
+    if (!firstCells) return null
+    rows.push(firstCells)
+    let end = start
+    for (let i = start + 1; i < lines.length && rows.length < 12; i++) {
+      const m = new RegExp('^\\s*\\' + open + '\\s*(.+?)\\s*\\' + close + '\\s*$').exec(lines[i].trim())
+      if (!m) break
+      const cells = splitMatrixRow(m[1])
+      if (!cells || cells.length !== firstCells.length) break
+      rows.push(cells)
+      end = i
+    }
+    if (rows.length < 2) return null
+    return { prefix: first[1].trim(), rows, delim: open === '|' ? 'pipe' : open === '(' ? 'paren' : 'bracket', suffix: '', end }
+  }
+  function buildMatrixElement(rows, delim = 'bracket', prefix = '', suffix = '') {
+    const scroll = element('div', '', 'matrix-scroll')
+    scroll.tabIndex = 0
+    scroll.setAttribute('role', 'region')
+    scroll.setAttribute('aria-label', `${rows.length} by ${rows[0].length} matrix`)
+    const expr = element('div', '', 'matrix-equation')
+    if (prefix) expr.append(element('span', prefix, 'matrix-affix'))
+    const frame = element('span', '', 'matrix-frame')
+    frame.dataset.delim = delim
+    const table = element('table', '', 'matrix-grid')
+    const tbody = element('tbody')
+    for (const row of rows) {
+      const tr = element('tr')
+      for (const cell of row) {
+        const td = element('td', cell)
+        if (/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:\/\d+(?:\.\d+)?)?$/.test(cell.replace('−', '-'))) td.className = 'num'
+        tr.append(td)
+      }
+      tbody.append(tr)
+    }
+    table.append(tbody)
+    frame.append(table)
+    expr.append(frame)
+    if (suffix) expr.append(element('span', suffix, 'matrix-affix'))
+    scroll.append(expr)
+    return scroll
+  }
+  function renderFormulaBox(text, explicitMatrix = null) {
+    const box = element('div', '', 'formula')
+    const structured = explicitMatrix ? validMatrixRows(explicitMatrix) : null
+    if (structured) {
+      if (text) box.append(element('div', text, 'formula-prose'))
+      box.append(buildMatrixElement(structured, 'bracket'))
+      return box
+    }
+    const inlineAll = parseInlineMatrix(text)
+    if (inlineAll) {
+      box.append(buildMatrixElement(inlineAll.rows, inlineAll.delim, inlineAll.prefix, inlineAll.suffix))
+      return box
+    }
+    const lines = text.split(/\r?\n/)
+    let hasMatrix = false
+    const parts = []
+    for (let i = 0; i < lines.length; i++) {
+      const block = parseMultilineMatrix(lines, i)
+      if (block) {
+        hasMatrix = true
+        parts.push({ type: 'matrix', ...block })
+        i = block.end
+        continue
+      }
+      const lineInline = parseInlineMatrix(lines[i])
+      if (lineInline) {
+        hasMatrix = true
+        parts.push({ type: 'matrix', ...lineInline })
+        continue
+      }
+      if (lines[i].trim()) parts.push({ type: 'line', text: lines[i] })
+    }
+    if (!hasMatrix) return element('div', text, 'formula')
+    for (const part of parts) {
+      if (part.type === 'matrix') box.append(buildMatrixElement(part.rows, part.delim, part.prefix, part.suffix))
+      else box.append(element('div', part.text, 'formula-prose'))
+    }
+    return box
+  }
   function draw(d) {
     if (!el('visual').checked) return false
     const s = d.scene || {}, box = document.createDocumentFragment()
@@ -140,10 +279,16 @@ const Visuals = (() => {
       else if (s.type === 'code') {
         box.append(code(s))
         caption = s.title || 'Code'
+      } else if (s.type === 'matrix') {
+        const rows = validMatrixRows(s.matrix)
+        if (!rows) return drop(d)
+        const note = typeof s.explanation === 'string' && s.explanation.trim() ? s.explanation.trim() : ''
+        box.append(renderFormulaBox(note, rows))
+        caption = (note ? note + ' ' : '') + rows.map(r => '[ ' + r.join('  ') + ' ]').join('\n')
       } else {
         const text = s.type === 'formula' ? s.expression : d.text || s.explanation
         if (typeof text !== 'string' || !text.trim() || text.length > 2048) return drop(d)
-        box.append(element('div',text,'formula'))
+        box.append(renderFormulaBox(text, s.matrix))
         caption = text
         if (s.type === 'formula' && Array.isArray(s.steps)) {
           const steps = s.steps.filter(t=>typeof t==='string' && t.length<=180).slice(0,16)
@@ -184,7 +329,7 @@ const Visuals = (() => {
   }
   function restoreContext(scene,id,t) {
     // The snapshot's visible scene is authoritative; rendering has no audio side effects.
-    if (!scene || typeof scene !== 'object' || !['array','code','formula'].includes(scene.type)) return false
+    if (!scene || typeof scene !== 'object' || !['array','code','formula','matrix'].includes(scene.type)) return false
     const previous = {session,turn,last,active,waiting:new Map(waiting)}
     cancelAnimationFrame(paint)
     paint = null

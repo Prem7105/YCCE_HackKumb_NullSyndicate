@@ -59,10 +59,12 @@ function interrupt(s) {
   Visuals.onPlaybackCut()
 }
 function closeSession(s,message='Ended',recovering=false) {
+  // Late callbacks from an older session (its AudioContext closing, its track ending,
+  // a failed start) must not cancel the reconnect already scheduled for the next one.
+  if (!s || current !== s) return
   clearTimeout(reconnectTimer)
   reconnectTimer = null
   if (!recovering) { recovery = null; attempts = 0 }
-  if (!s || current !== s) return
   Classroom.close(s)
   current = null
   interrupt(s)
@@ -75,14 +77,19 @@ function closeSession(s,message='Ended',recovering=false) {
   clearTimeout(s.hintTimer)
   clearTimeout(s.vadRetryTimer)
   s.worker?.terminate()
-  s.windows.clear()
-  s.stream?.getTracks().forEach(t => t.stop())
-  s.node?.disconnect()
+  s.windows?.clear()
+  s.stream?.getTracks().forEach(t => { t.onended = null; t.stop() })
+  s.busy = false
+  s.speechActive = false
+  if (s.node) { s.node.onprocessorerror = null; s.node.port.onmessage = null; s.node.disconnect() }
   s.inputGate?.disconnect()
   s.outputGate?.disconnect()
   s.analyser?.disconnect()
   if (s.ws) { s.ws.onclose = s.ws.onmessage = s.ws.onerror = null; s.ws.close() }
-  if (s.ctx?.state && s.ctx.state !== 'closed') s.ctx.close()
+  if (s.ctx) {
+    s.ctx.onstatechange = null
+    if (s.ctx.state && s.ctx.state !== 'closed') s.ctx.close()
+  }
   HUD.stop()
   HUD.record('session.close')
   el('status').className = ''
@@ -650,7 +657,7 @@ async function start(reconnecting=false) {
   if (!reconnecting) { attempts = 0; recovery = null }
   if (!window.isSecureContext) return show('activity','Use localhost or HTTPS for audio')
   const replay = !reconnecting && !!el('clip').files.length
-  const s = current = {replay,reconnecting,id:crypto.randomUUID(),turn:0,terms:[],revision:0,texts:new Map(),clauses:new Map(),reported:new Set(),windows:new Set(),sequence:-1,score:-1}
+  const s = current = {replay,reconnecting,id:crypto.randomUUID(),turn:0,speechActive:false,terms:[],revision:0,texts:new Map(),clauses:new Map(),reported:new Set(),windows:new Set(),sequence:-1,score:-1}
   HUD.reset(s.id,replay)
   Notes.reset(reconnecting)
   if (reconnecting && recovery) {
@@ -680,7 +687,7 @@ async function start(reconnecting=false) {
     if (current !== s) return
     if (ctx.sampleRate !== 16000 || ctx.state !== 'running') throw Error('16 kHz audio unavailable')
     ctx.onstatechange = () => {
-      if (ctx.state !== 'running') closeSession(s,'Audio suspended. Start again.')
+      if (current === s && ctx.state !== 'running') closeSession(s,'Audio suspended. Start again.')
     }
     await ctx.audioWorklet.addModule('audio.js')
     if (current !== s) return
@@ -688,7 +695,7 @@ async function start(reconnecting=false) {
       const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false,channelCount:1}})
       if (current !== s) return stream.getTracks().forEach(t => t.stop())
       s.stream = stream
-      stream.getAudioTracks()[0].onended = () => closeSession(s,'Microphone disconnected')
+      stream.getAudioTracks()[0].onended = () => { if (current === s) closeSession(s,'Microphone disconnected') }
       s.source = ctx.createMediaStreamSource(stream)
     } else {
       s.source = ctx.createGain()
@@ -710,7 +717,7 @@ async function start(reconnecting=false) {
       }
     }
     const node = s.node = new AudioWorkletNode(ctx,'duplex',{outputChannelCount:[1]})
-    node.onprocessorerror = () => closeSession(s,'Audio processor failed')
+    node.onprocessorerror = () => { if (current === s) closeSession(s,'Audio processor failed') }
     node.port.onmessage = ({data}) => { if (current === s) worklet(s,data) }
     const ws = s.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://')+location.host+'/voice')
     s.connectTimeout = setTimeout(() => retryConnection(s),20000)

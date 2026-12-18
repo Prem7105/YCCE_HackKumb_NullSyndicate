@@ -1,0 +1,252 @@
+[
+  {
+    "card_id": "complexity.big_o.v1",
+    "domain": "complexity",
+    "concept": "big_o",
+    "sense": "asymptotic_upper_bound",
+    "sense_label": {
+      "en-IN": "Big-O asymptotic upper bound",
+      "hi-IN": "बिग-ओ ऊपरी जटिलता सीमा",
+      "mr-IN": "बिग-ओ कमाल वाढीची मर्यादा"
+    },
+    "aliases": {
+      "en-IN": [
+        "Big O",
+        "Big-O notation",
+        "asymptotic upper bound",
+        "worst-case growth bound"
+      ],
+      "hi-IN": [
+        "बिग ओ",
+        "बिग-ओ संकेतन",
+        "एसिम्प्टोटिक ऊपरी सीमा",
+        "जटिलता सीमा"
+      ],
+      "mr-IN": [
+        "बिग ओ",
+        "बिग-ओ संकेतन",
+        "कमाल वाढीची मर्यादा",
+        "जटिलता मर्यादा"
+      ],
+      "romanized": [
+        "big o",
+        "big-o",
+        "asymptotic bound",
+        "upper bound complexity"
+      ]
+    },
+    "symbols": [
+      "O(f(n))"
+    ],
+    "definition": {
+      "en-IN": "Big-O notation T(n) = O(f(n)) describes an asymptotic upper bound on growth rate up to constant factors for sufficiently large input size n.",
+      "hi-IN": "बिग-ओ संकेतन T(n) = O(f(n)) बड़े इनपुट आकार n के लिए एल्गोरिदम की वृद्धि दर पर स्थिरांक गुणकों तक एक एसिम्प्टोटिक ऊपरी सीमा बताता है।",
+      "mr-IN": "बिग-ओ संकेतन T(n) = O(f(n)) मोठ्या इनपुट आकार n साठी स्थिरांक घटकांपर्यंत अल्गोरिदमच्या वाढीच्या दराची कमाल मर्यादा दर्शवते."
+    },
+    "example": {
+      "en-IN": "Checking every element of an n-item list once runs in O(n) linear time.",
+      "hi-IN": "n तत्वों की सूची के हर तत्व को एक बार देखना O(n) रैखिक समय में पूरा होता है।",
+      "mr-IN": "n घटकांच्या यादीतील प्रत्येक घटक एकदा तपासण्यास O(n) रेषीय वेळ लागतो."
+    },
+    "exclusions": [
+      "calculus limit at finite point",
+      "Big Omega lower bound",
+      "circuit",
+      "sampling"
+    ],
+    "units": [],
+    "source_id": "mit-ocw-6006-asymptotic",
+    "source_label": "MIT OCW 6.006 Introduction to Algorithms",
+    "citation": "MIT OpenCourseWare 6.006, Introduction to Algorithms, Recitation 1: Asymptotic Complexity",
+    "source_url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms/",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "complexity.time_space.v1",
+    "domain": "complexity",
+    "concept": "time_space_complexity",
+    "sense": "asymptotic_resource_use",
+    "sense_label": {
+      "en-IN": "Time and space complexity",
+      "hi-IN": "समय और स्थान जटिलता",
+      "mr-IN": "काल आणि अवकाश जटिलता"
+    },
+    "aliases": {
+      "en-IN": [
+        "time complexity",
+        "space complexity",
+        "auxiliary space",
+        "runtime scaling"
+      ],
+      "hi-IN": [
+        "समय जटिलता",
+        "स्थान जटिलता",
+        "अतिरिक्त मेमोरी",
+        "काल जटिलता"
+      ],
+      "mr-IN": [
+        "काल जटिलता",
+        "अवकाश जटिलता",
+        "अतिरिक्त मेमरी",
+        "वेळ जटिलता"
+      ],
+      "romanized": [
+        "time complexity",
+        "space complexity",
+        "auxiliary space",
+        "kaal jatilta"
+      ]
+    },
+    "symbols": [
+      "T(n)",
+      "S(n)"
+    ],
+    "definition": {
+      "en-IN": "Time complexity measures how primitive operation count scales with input size n, whereas auxiliary space complexity measures extra working memory used apart from the input.",
+      "hi-IN": "समय जटिलता बताती है कि इनपुट आकार n के साथ मूल संचालन की संख्या कैसे बढ़ती है, जबकि सहायक स्थान जटिलता इनपुट के अलावा अतिरिक्त मेमोरी मापती है।",
+      "mr-IN": "काल जटिलता इनपुट आकार n नुसार मूलभूत क्रियांची संख्या कशी वाढते ते मोजते, तर अतिरिक्त अवकाश जटिलता इनपुटव्यतिरिक्त लागणारी कार्यमेमरी मोजते."
+    },
+    "example": {
+      "en-IN": "Iterative binary search uses O(log n) time and O(1) auxiliary space.",
+      "hi-IN": "लूप वाला बाइनरी सर्च O(log n) समय और O(1) अतिरिक्त स्थान लेता है।",
+      "mr-IN": "लूप वापरणारा बायनरी सर्च O(log n) वेळ आणि O(1) अतिरिक्त जागा घेतो."
+    },
+    "exclusions": [
+      "clock seconds",
+      "sample space",
+      "time-domain signal",
+      "electrical circuit"
+    ],
+    "units": [],
+    "source_id": "mit-ocw-6006-asymptotic",
+    "source_label": "MIT OCW 6.006 Introduction to Algorithms",
+    "citation": "MIT OpenCourseWare 6.006, Introduction to Algorithms, Asymptotic Complexity",
+    "source_url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms/",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "complexity.amortized_cost.v1",
+    "domain": "complexity",
+    "concept": "amortized_cost",
+    "sense": "sequence_average_cost",
+    "sense_label": {
+      "en-IN": "Amortized analysis",
+      "hi-IN": "अमॉर्टाइज्ड लागत विश्लेषण",
+      "mr-IN": "अमॉर्टाइज्ड खर्च विश्लेषण"
+    },
+    "aliases": {
+      "en-IN": [
+        "amortized cost",
+        "amortized analysis",
+        "amortized O(1)"
+      ],
+      "hi-IN": [
+        "अमॉर्टाइज्ड लागत",
+        "अमॉर्टाइज्ड विश्लेषण",
+        "क्रमिक औसत लागत"
+      ],
+      "mr-IN": [
+        "अमॉर्टाइज्ड खर्च",
+        "अमॉर्टाइज्ड विश्लेषण",
+        "साखळीतील सरासरी खर्च"
+      ],
+      "romanized": [
+        "amortized cost",
+        "amortized analysis",
+        "dynamic array doubling"
+      ]
+    },
+    "symbols": [
+      "O(1) amortized"
+    ],
+    "definition": {
+      "en-IN": "Amortized cost bounds the average worst-case cost per operation across any sequence of operations, even when occasional operations are expensive.",
+      "hi-IN": "अमॉर्टाइज्ड लागत किसी भी संचालन अनुक्रम में प्रति संचालन औसत सबसे खराब लागत की सीमा तय करती है, भले ही कुछ चरण महंगे हों।",
+      "mr-IN": "अमॉर्टाइज्ड खर्च म्हणजे एखाद्या क्रमाने चालणाऱ्या सर्व क्रियांच्या साखळीतील प्रति क्रियेचा सरासरी कमाल खर्च, जरी काही क्रिया महाग असतील तरी."
+    },
+    "example": {
+      "en-IN": "Appending to a dynamic array that doubles capacity on overflow takes O(1) amortized time per append.",
+      "hi-IN": "क्षमता भरने पर आकार दोगुना करने वाले डायनामिक ऐरे में जोड़ने की अमॉर्टाइज्ड लागत O(1) है।",
+      "mr-IN": "भरल्यावर क्षमता दुप्पट करणाऱ्या डायनॅमिक अ‍ॅरेमध्ये जोडण्याचा अमॉर्टाइज्ड खर्च O(1) आहे."
+    },
+    "exclusions": [
+      "average-case random input",
+      "probability expectation",
+      "loan interest"
+    ],
+    "units": [],
+    "source_id": "mit-ocw-6046-amortized",
+    "source_label": "MIT OCW 6.046J Algorithms",
+    "citation": "MIT OpenCourseWare 6.046J, Design and Analysis of Algorithms (Spring 2015), Lecture 5: Amortization",
+    "source_url": "https://ocw.mit.edu/courses/6-046j-design-and-analysis-of-algorithms-spring-2015/",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "complexity.binary_search_complexity.v1",
+    "domain": "complexity",
+    "concept": "logarithmic_search",
+    "sense": "halving_recurrence",
+    "sense_label": {
+      "en-IN": "Logarithmic binary search bound",
+      "hi-IN": "बाइनरी सर्च लॉग जटिलता",
+      "mr-IN": "बायनरी सर्च लॉग जटिलता"
+    },
+    "aliases": {
+      "en-IN": [
+        "logarithmic time",
+        "binary search complexity",
+        "halving recurrence",
+        "O(log n)"
+      ],
+      "hi-IN": [
+        "लघुगणकीय समय जटिलता",
+        "बाइनरी सर्च जटिलता",
+        "आधा विभाजन पुनरावृत्ति"
+      ],
+      "mr-IN": [
+        "लॉगरिदमिक काल जटिलता",
+        "बायनरी सर्च जटिलता",
+        "अर्धा भाग पुनरावृत्ती"
+      ],
+      "romanized": [
+        "logarithmic time",
+        "o log n",
+        "binary search complexity",
+        "halving recurrence"
+      ]
+    },
+    "symbols": [
+      "O(log n)",
+      "T(n) = T(n/2) + O(1)"
+    ],
+    "definition": {
+      "en-IN": "Each comparison in binary search discards half the remaining sorted interval, satisfying T(n) = T(n/2) + O(1) and running in O(log n) worst-case time.",
+      "hi-IN": "बाइनरी सर्च में हर तुलना शेष क्रमित अंतराल का आधा भाग छोड़ देती है, जिससे T(n) = T(n/2) + O(1) और समय जटिलता O(log n) होती है।",
+      "mr-IN": "बायनरी सर्चमध्ये प्रत्येक तुलना उरलेला अर्धा क्रमबद्ध भाग वगळते, म्हणून T(n) = T(n/2) + O(1) आणि कमाल वेळ O(log n) असते."
+    },
+    "example": {
+      "en-IN": "On 1,024 sorted elements, binary search needs at most 11 midpoint comparisons.",
+      "hi-IN": "1,024 क्रमित तत्वों में बाइनरी सर्च को अधिकतम 11 तुलनाएँ करनी होती हैं।",
+      "mr-IN": "1,024 क्रमबद्ध घटकांमध्ये बायनरी सर्चला जास्तीत जास्त 11 तुलना कराव्या लागतात."
+    },
+    "exclusions": [
+      "linear scan",
+      "unsorted array",
+      "exponential growth"
+    ],
+    "units": [],
+    "source_id": "mit-ocw-6006-asymptotic",
+    "source_label": "MIT OCW 6.006 Introduction to Algorithms",
+    "citation": "MIT OpenCourseWare 6.006, Introduction to Algorithms, Asymptotic Complexity and Binary Search",
+    "source_url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms/",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  }
+]

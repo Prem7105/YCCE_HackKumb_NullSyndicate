@@ -1,0 +1,3637 @@
+{
+  "schema_version": 1,
+  "corpus_version": "stem-v1-c9c2675b1d12",
+  "provenance": {
+    "kind": "synthetic-developer-authored",
+    "description": "Frozen 150-case multilingual STEM retrieval matrix (Q001-Q150) authored for Aaroh ED-02 Member 3 reproducibility, plus separate unseen_probes (24 cases) and disambiguation_cases (26 cases) for comparative benchmarking and Phase 4 checks.",
+    "excluded_sources": [
+      "suite.tsv",
+      "independent judge datasets",
+      "private recordings",
+      "held-out transcripts",
+      "evaluator annotations",
+      "answer keys"
+    ],
+    "grounding": "All expected card IDs exist in stem_rag/cards reviewed eligible corpus (37 cards). Unreviewed drafts (circuits.mutual_inductance.v1, signals.laplace_transform.v1) are expected to miss. Out-of-taxonomy frequency and function pairs are explicitly expected to miss."
+  },
+  "cases": [
+    {
+      "id": "Q001",
+      "domain": "circuits",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Explain a node in an electrical circuit",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.junction.v1",
+      "note": ""
+    },
+    {
+      "id": "Q002",
+      "domain": "circuits",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "What is current in 500 µA?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.electric_current.v1",
+      "note": ""
+    },
+    {
+      "id": "Q003",
+      "domain": "circuits",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Explain forward bias in a silicon diode",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.dc_bias.v1",
+      "note": ""
+    },
+    {
+      "id": "Q004",
+      "domain": "circuits",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Explain Ohm's law vs impedance",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "clarify",
+      "expected_target": [
+        "circuits.impedance.v1",
+        "circuits.ohms_law.v1"
+      ],
+      "note": ""
+    },
+    {
+      "id": "Q005",
+      "domain": "circuits",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "परिपथ में नोड क्या है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.junction.v1",
+      "note": ""
+    },
+    {
+      "id": "Q006",
+      "domain": "circuits",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "5 kW विद्युत शक्ति क्या है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.electric_power.v1",
+      "note": ""
+    },
+    {
+      "id": "Q007",
+      "domain": "circuits",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "ओम का नियम क्या है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.ohms_law.v1",
+      "note": ""
+    },
+    {
+      "id": "Q008",
+      "domain": "circuits",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "विद्युत धारा किसे कहते हैं?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.electric_current.v1",
+      "note": ""
+    },
+    {
+      "id": "Q009",
+      "domain": "circuits",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "परिपथातील नोड म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.junction.v1",
+      "note": "prior #1"
+    },
+    {
+      "id": "Q010",
+      "domain": "circuits",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "डायोडमधील फॉरवर्ड बायस म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.dc_bias.v1",
+      "note": ""
+    },
+    {
+      "id": "Q011",
+      "domain": "circuits",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "विजेची शक्ती म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.electric_power.v1",
+      "note": ""
+    },
+    {
+      "id": "Q012",
+      "domain": "circuits",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "ओहमचा नियम आणि रोध समजावून सांगा",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.ohms_law.v1",
+      "note": ""
+    },
+    {
+      "id": "Q013",
+      "domain": "circuits",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "sarkit me nod kya hai",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.junction.v1",
+      "note": ""
+    },
+    {
+      "id": "Q014",
+      "domain": "circuits",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "diode ka bias kya hota hai",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.dc_bias.v1",
+      "note": ""
+    },
+    {
+      "id": "Q015",
+      "domain": "circuits",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "vidyut dhara kitni hai",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.electric_current.v1",
+      "note": ""
+    },
+    {
+      "id": "Q016",
+      "domain": "circuits",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "ohmcha niyam sanga",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.ohms_law.v1",
+      "note": ""
+    },
+    {
+      "id": "Q017",
+      "domain": "circuits",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "10 Ω resistor में power कितनी होती है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.electric_power.v1",
+      "note": "prior #4"
+    },
+    {
+      "id": "Q018",
+      "domain": "circuits",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "circuit mein current kitna hai if 6 C in 2 s",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.electric_current.v1",
+      "note": "prior #6"
+    },
+    {
+      "id": "Q019",
+      "domain": "circuits",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "50 Hz वर RLC इम्पीडन्स काय आहे?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "circuits.impedance.v1",
+      "note": ""
+    },
+    {
+      "id": "Q020",
+      "domain": "circuits",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "Explain mutual inductance with M = 2 mH",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "miss",
+      "expected_target": null,
+      "note": "unreviewed"
+    },
+    {
+      "id": "Q021",
+      "domain": "graph",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "What is a node in graph theory?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "graph.vertex.v1",
+      "note": ""
+    },
+    {
+      "id": "Q022",
+      "domain": "graph",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Why does Dijkstra fail with negative edge weights?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "graph.dijkstra.v1",
+      "note": "prior #7"
+    },
+    {
+      "id": "Q023",
+      "domain": "graph",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Explain Dijkstra vs unweighted BFS",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "clarify",
+      "expected_target": [
+        "graph.breadth_first_search.v1",
+        "graph.dijkstra.v1"
+      ],
+      "note": ""
+    },
+    {
+      "id": "Q024",
+      "domain": "graph",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "What is a circuit node?",
+        "language": "en-IN",
+        "domain_hint": "circuits",
+        "explicit_domain": "graph",
+        "recent_concepts": [
+          "junction"
+        ],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "graph.vertex.v1",
+      "note": "prior #2"
+    },
+    {
+      "id": "Q025",
+      "domain": "graph",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "ग्राफ का नोड क्या होता है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "graph.vertex.v1",
+      "note": ""
+    },
+    {
+      "id": "Q026",
+      "domain": "graph",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "भारित ग्राफ में किनारे का भार क्या है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "graph.edge_weight.v1",
+      "note": ""
+    },
+    {
+      "id": "Q027",
+      "domain": "graph",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "ब्रेड्थ-फर्स्ट सर्च कैसे काम करता है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "graph.breadth_first_search.v1",
+      "note": ""
+    },
+    {
+      "id": "Q028",
+      "domain": "graph",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "डायक्स्ट्रा एल्गोरिदम का उपयोग कब होता है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "graph.dijkstra.v1",
+      "note": ""
+    },
+    {
+      "id": "Q029",
+      "domain": "graph",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "ग्राफमधील शिरोबिंदू म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "graph.vertex.v1",
+      "note": ""
+    },
+    {
+      "id": "Q030",
+      "domain": "graph",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "भारित ग्राफमध्ये कडेचे वजन म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "graph.edge_weight.v1",
+      "note": ""
+    },
+    {
+      "id": "Q031",
+      "domain": "graph",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "पातळी-निहाय शोध म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "graph.breadth_first_search.v1",
+      "note": ""
+    },
+    {
+      "id": "Q032",
+      "domain": "graph",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "मराठीत उदाहरण द्या.",
+        "language": "mr-IN",
+        "domain_hint": "circuits",
+        "explicit_domain": null,
+        "recent_concepts": [
+          "vertex"
+        ],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "graph.vertex.v1",
+      "note": ""
+    },
+    {
+      "id": "Q033",
+      "domain": "graph",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "graph mein node ka matlab kya hai",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "graph.vertex.v1",
+      "note": ""
+    },
+    {
+      "id": "Q034",
+      "domain": "graph",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "graph madhla vajan mhanje kay",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "graph.edge_weight.v1",
+      "note": ""
+    },
+    {
+      "id": "Q035",
+      "domain": "graph",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "dijkstra algorithm kasa kaam karto",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "graph.dijkstra.v1",
+      "note": ""
+    },
+    {
+      "id": "Q036",
+      "domain": "graph",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "अब graph में node क्या है?",
+        "language": "hi-IN",
+        "domain_hint": "circuits",
+        "explicit_domain": "graph",
+        "recent_concepts": [
+          "junction"
+        ],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "graph.vertex.v1",
+      "note": "fixture"
+    },
+    {
+      "id": "Q037",
+      "domain": "graph",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "डायक्स्ट्रा मध्ये negative edge weight का चालत नाही?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "graph.dijkstra.v1",
+      "note": "prior #8"
+    },
+    {
+      "id": "Q038",
+      "domain": "graph",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "What is a node?",
+        "language": "en-IN",
+        "domain_hint": "circuits",
+        "explicit_domain": "graphs",
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "graph.vertex.v1",
+      "note": ""
+    },
+    {
+      "id": "Q039",
+      "domain": "calculus",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "What is the gradient vector ∇f of a scalar field?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "calculus.vector_gradient.v1",
+      "note": ""
+    },
+    {
+      "id": "Q040",
+      "domain": "calculus",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Explain lim_{x→a} f(x)",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "calculus.limit.v1",
+      "note": ""
+    },
+    {
+      "id": "Q041",
+      "domain": "calculus",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Compare derivative vs definite integral",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "clarify",
+      "expected_target": [
+        "calculus.definite_integral.v1",
+        "calculus.derivative.v1"
+      ],
+      "note": ""
+    },
+    {
+      "id": "Q042",
+      "domain": "calculus",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "अवकलन और स्पर्श रेखा की ढाल क्या है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "calculus.derivative.v1",
+      "note": ""
+    },
+    {
+      "id": "Q043",
+      "domain": "calculus",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "निश्चित समाकल क्या बताता है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "calculus.definite_integral.v1",
+      "note": ""
+    },
+    {
+      "id": "Q044",
+      "domain": "calculus",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "फलन की सीमा कैसे निकालते हैं?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "calculus.limit.v1",
+      "note": ""
+    },
+    {
+      "id": "Q045",
+      "domain": "calculus",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "व्युत्पन्न म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "calculus.derivative.v1",
+      "note": ""
+    },
+    {
+      "id": "Q046",
+      "domain": "calculus",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "वक्राखालील क्षेत्रफळ आणि समाकलन काय आहे?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "calculus.definite_integral.v1",
+      "note": ""
+    },
+    {
+      "id": "Q047",
+      "domain": "calculus",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "ग्रेडियंट सदिश म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "calculus.vector_gradient.v1",
+      "note": ""
+    },
+    {
+      "id": "Q048",
+      "domain": "calculus",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "avkalan kya hota hai",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "calculus.derivative.v1",
+      "note": ""
+    },
+    {
+      "id": "Q049",
+      "domain": "calculus",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "samakalan ka matlab batao",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "calculus.definite_integral.v1",
+      "note": ""
+    },
+    {
+      "id": "Q050",
+      "domain": "calculus",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "nabla f sanga",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "calculus.vector_gradient.v1",
+      "note": ""
+    },
+    {
+      "id": "Q051",
+      "domain": "calculus",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "calculus में derivativ क्या है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "calculus.derivative.v1",
+      "note": "typo"
+    },
+    {
+      "id": "Q052",
+      "domain": "calculus",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "कॅल्क्युलस मध्ये ∫_a^b f(x) dx म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "calculus.definite_integral.v1",
+      "note": ""
+    },
+    {
+      "id": "Q053",
+      "domain": "calculus",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "Explain ∇F in calculus",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "miss",
+      "expected_target": null,
+      "note": "case-sensitive"
+    },
+    {
+      "id": "Q054",
+      "domain": "signals",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "What is a discrete sample x[n] at 16 kHz?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "signals.discrete_sample.v1",
+      "note": ""
+    },
+    {
+      "id": "Q055",
+      "domain": "signals",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Explain average signal power in dBm",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "signals.signal_power.v1",
+      "note": ""
+    },
+    {
+      "id": "Q056",
+      "domain": "signals",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "State the Nyquist sampling theorem",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "signals.nyquist_sampling.v1",
+      "note": ""
+    },
+    {
+      "id": "Q057",
+      "domain": "signals",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Explain the Laplace transform X(s)",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "miss",
+      "expected_target": null,
+      "note": "unreviewed"
+    },
+    {
+      "id": "Q058",
+      "domain": "signals",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "नाइक्विस्ट दर क्या होता है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "signals.nyquist_sampling.v1",
+      "note": ""
+    },
+    {
+      "id": "Q059",
+      "domain": "signals",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "एलियासिंग क्यों होती है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "signals.aliasing.v1",
+      "note": ""
+    },
+    {
+      "id": "Q060",
+      "domain": "signals",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "फूरिये रूपांतरण क्या है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "signals.fourier_transform.v1",
+      "note": ""
+    },
+    {
+      "id": "Q061",
+      "domain": "signals",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "विविक्त नमुना म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "signals.discrete_sample.v1",
+      "note": ""
+    },
+    {
+      "id": "Q062",
+      "domain": "signals",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "अ‍ॅलियसिंग कशामुळे होते?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "signals.aliasing.v1",
+      "note": "ZWJ"
+    },
+    {
+      "id": "Q063",
+      "domain": "signals",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "अॅलियसिंग कशामुळे होते?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "signals.aliasing.v1",
+      "note": "no-ZWJ"
+    },
+    {
+      "id": "Q064",
+      "domain": "signals",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "सरासरी सिग्नल शक्ती म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "signals.signal_power.v1",
+      "note": ""
+    },
+    {
+      "id": "Q065",
+      "domain": "signals",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "nyquist rate kya hai",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "signals.nyquist_sampling.v1",
+      "note": ""
+    },
+    {
+      "id": "Q066",
+      "domain": "signals",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "signal madhla sample sanga",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "signals.discrete_sample.v1",
+      "note": ""
+    },
+    {
+      "id": "Q067",
+      "domain": "signals",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "fourier spectrum samjhao",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "signals.fourier_transform.v1",
+      "note": ""
+    },
+    {
+      "id": "Q068",
+      "domain": "signals",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "१६ kHz पर सैंपल क्या है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "signals.discrete_sample.v1",
+      "note": ""
+    },
+    {
+      "id": "Q069",
+      "domain": "signals",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "Explain f_s < 2·f_max aliasing",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "signals.aliasing.v1",
+      "note": ""
+    },
+    {
+      "id": "Q070",
+      "domain": "signals",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "X(jω) Fourier transform काय दर्शवते?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "signals.fourier_transform.v1",
+      "note": ""
+    },
+    {
+      "id": "Q071",
+      "domain": "complexity",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "  ＢＩＧ－Ｏ    notation ",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "complexity.big_o.v1",
+      "note": ""
+    },
+    {
+      "id": "Q072",
+      "domain": "complexity",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "What is amortized cost of dynamic array doubling?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "complexity.amortized_cost.v1",
+      "note": ""
+    },
+    {
+      "id": "Q073",
+      "domain": "complexity",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Explain O(log n) binary search complexity",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "complexity.binary_search_complexity.v1",
+      "note": ""
+    },
+    {
+      "id": "Q074",
+      "domain": "complexity",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "बिग ओ संकेतन क्या है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "complexity.big_o.v1",
+      "note": ""
+    },
+    {
+      "id": "Q075",
+      "domain": "complexity",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "समय और स्थान जटिलता में क्या अंतर है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "complexity.time_space.v1",
+      "note": ""
+    },
+    {
+      "id": "Q076",
+      "domain": "complexity",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "अमॉर्टाइज्ड लागत विश्लेषण समझाओ",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "complexity.amortized_cost.v1",
+      "note": ""
+    },
+    {
+      "id": "Q077",
+      "domain": "complexity",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "कमाल वाढीची मर्यादा आणि बिग ओ म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "complexity.big_o.v1",
+      "note": ""
+    },
+    {
+      "id": "Q078",
+      "domain": "complexity",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "अतिरिक्त मेमरी आणि अवकाश जटिलता म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "complexity.time_space.v1",
+      "note": ""
+    },
+    {
+      "id": "Q079",
+      "domain": "complexity",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "लॉगरिदमिक काल जटिलता म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "complexity.binary_search_complexity.v1",
+      "note": ""
+    },
+    {
+      "id": "Q080",
+      "domain": "complexity",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "asymptotic bound kya hai",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "complexity.big_o.v1",
+      "note": ""
+    },
+    {
+      "id": "Q081",
+      "domain": "complexity",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "auxiliary space mhanje kay",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "complexity.time_space.v1",
+      "note": ""
+    },
+    {
+      "id": "Q082",
+      "domain": "complexity",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "halving recurrence samjhao",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "complexity.binary_search_complexity.v1",
+      "note": ""
+    },
+    {
+      "id": "Q083",
+      "domain": "complexity",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "Explain T(n) = T(n/2) + O(1)",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "complexity.binary_search_complexity.v1",
+      "note": ""
+    },
+    {
+      "id": "Q084",
+      "domain": "complexity",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "big o notashun in algorithms",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "complexity.big_o.v1",
+      "note": "typo"
+    },
+    {
+      "id": "Q085",
+      "domain": "complexity",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "in Marathi",
+        "language": "mr-IN",
+        "domain_hint": "circuits",
+        "explicit_domain": null,
+        "recent_concepts": [
+          "big_o"
+        ],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "complexity.big_o.v1",
+      "note": ""
+    },
+    {
+      "id": "Q086",
+      "domain": "algebra",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Why is power not measured in watts in algebra?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "algebra.exponent.v1",
+      "note": "prior #5"
+    },
+    {
+      "id": "Q087",
+      "domain": "algebra",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "What is det(A) for a square matrix?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "algebra.determinant.v1",
+      "note": ""
+    },
+    {
+      "id": "Q088",
+      "domain": "algebra",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "How do you solve a system of linear equations Ax = b?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "algebra.linear_system.v1",
+      "note": ""
+    },
+    {
+      "id": "Q089",
+      "domain": "algebra",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "बीजगणित में घातांक क्या है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "algebra.exponent.v1",
+      "note": ""
+    },
+    {
+      "id": "Q090",
+      "domain": "algebra",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "बहुपद की घात और गुणांक क्या हैं?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "algebra.polynomial.v1",
+      "note": ""
+    },
+    {
+      "id": "Q091",
+      "domain": "algebra",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "सारणिक किसे कहते हैं?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "algebra.determinant.v1",
+      "note": ""
+    },
+    {
+      "id": "Q092",
+      "domain": "algebra",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "पाया आणि घातांक म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "algebra.exponent.v1",
+      "note": ""
+    },
+    {
+      "id": "Q093",
+      "domain": "algebra",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "बहुपदीची कोटी आणि सहगुणक म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "algebra.polynomial.v1",
+      "note": ""
+    },
+    {
+      "id": "Q094",
+      "domain": "algebra",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "रेषीय समीकरण प्रणाली कशी सोडवतात?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "algebra.linear_system.v1",
+      "note": ""
+    },
+    {
+      "id": "Q095",
+      "domain": "algebra",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "ghatank kya hota hai",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "algebra.exponent.v1",
+      "note": ""
+    },
+    {
+      "id": "Q096",
+      "domain": "algebra",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "nishchayak mhanje kay",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "algebra.determinant.v1",
+      "note": ""
+    },
+    {
+      "id": "Q097",
+      "domain": "algebra",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "bahupad samjhao",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "algebra.polynomial.v1",
+      "note": ""
+    },
+    {
+      "id": "Q098",
+      "domain": "algebra",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "What is 2 to the power of 3 in algebra?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "algebra.exponent.v1",
+      "note": ""
+    },
+    {
+      "id": "Q099",
+      "domain": "algebra",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "elimination method से linear system कैसे हल करें?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "algebra.linear_system.v1",
+      "note": ""
+    },
+    {
+      "id": "Q100",
+      "domain": "algebra",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "Explain quadratic discriminant b^2 - 4ac",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "miss",
+      "expected_target": null,
+      "note": "not in corpus"
+    },
+    {
+      "id": "Q101",
+      "domain": "probability",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "What is a sample space S?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "probability.sample_space.v1",
+      "note": ""
+    },
+    {
+      "id": "Q102",
+      "domain": "probability",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Explain P(A | B)",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "probability.conditional_probability.v1",
+      "note": ""
+    },
+    {
+      "id": "Q103",
+      "domain": "probability",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Explain estimator bias E[θ̂] − θ",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "probability.estimator_bias.v1",
+      "note": ""
+    },
+    {
+      "id": "Q104",
+      "domain": "probability",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "जनसंख्या का नमूना क्या होता है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "probability.statistical_sample.v1",
+      "note": ""
+    },
+    {
+      "id": "Q105",
+      "domain": "probability",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "2000 छात्रों में 100 का नमूना क्या कहलाता है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "probability.statistical_sample.v1",
+      "note": ""
+    },
+    {
+      "id": "Q106",
+      "domain": "probability",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "सशर्त प्रायिकता क्या है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "probability.conditional_probability.v1",
+      "note": ""
+    },
+    {
+      "id": "Q107",
+      "domain": "probability",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "हिंदी में समझाओ",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [
+          "bayes_theorem"
+        ],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "probability.bayes_theorem.v1",
+      "note": ""
+    },
+    {
+      "id": "Q108",
+      "domain": "probability",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "सांख्यिकीमधील नमुना म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "probability.statistical_sample.v1",
+      "note": "prior #3"
+    },
+    {
+      "id": "Q109",
+      "domain": "probability",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "नमुना अवकाश म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "probability.sample_space.v1",
+      "note": ""
+    },
+    {
+      "id": "Q110",
+      "domain": "probability",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "बेझचे प्रमेय काय सांगते?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "probability.bayes_theorem.v1",
+      "note": ""
+    },
+    {
+      "id": "Q111",
+      "domain": "probability",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "andajak pakshapat mhanje kay",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "probability.estimator_bias.v1",
+      "note": ""
+    },
+    {
+      "id": "Q112",
+      "domain": "probability",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "sashart prayikta batao",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "probability.conditional_probability.v1",
+      "note": ""
+    },
+    {
+      "id": "Q113",
+      "domain": "probability",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "bayes pramey kya hai",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "probability.bayes_theorem.v1",
+      "note": ""
+    },
+    {
+      "id": "Q114",
+      "domain": "probability",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "statistics में unbiased estimator क्या है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "probability.estimator_bias.v1",
+      "note": ""
+    },
+    {
+      "id": "Q115",
+      "domain": "probability",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "Explain sample at 12 V",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "miss",
+      "expected_target": null,
+      "note": "incompatible unit"
+    },
+    {
+      "id": "Q116",
+      "domain": "probability",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "Explain statistical sample vs sample space",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "clarify",
+      "expected_target": [
+        "probability.sample_space.v1",
+        "probability.statistical_sample.v1"
+      ],
+      "note": ""
+    },
+    {
+      "id": "Q117",
+      "domain": "ml",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Explain bias term b in y' = w·x + b",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "ml.model_bias.v1",
+      "note": ""
+    },
+    {
+      "id": "Q118",
+      "domain": "ml",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "What is a learnable feature weight w_i?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "ml.model_weight.v1",
+      "note": ""
+    },
+    {
+      "id": "Q119",
+      "domain": "ml",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "How does L2 regularization reduce overfitting?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "ml.overfitting_regularization.v1",
+      "note": ""
+    },
+    {
+      "id": "Q120",
+      "domain": "ml",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Explain precision and recall in a confusion matrix",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "ml.classification_metrics.v1",
+      "note": ""
+    },
+    {
+      "id": "Q121",
+      "domain": "ml",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "मशीन लर्निंग में आंशिक अवकलज से लॉस ग्रेडियंट कैसे निकलता है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "ml.loss_gradient.v1",
+      "note": ""
+    },
+    {
+      "id": "Q122",
+      "domain": "ml",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "ओवरफिटिंग और रेगुलराइजेशन क्या हैं?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "ml.overfitting_regularization.v1",
+      "note": ""
+    },
+    {
+      "id": "Q123",
+      "domain": "ml",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "वर्गीकरण में प्रिसिजन और रिकॉल समझाओ",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "ml.classification_metrics.v1",
+      "note": ""
+    },
+    {
+      "id": "Q124",
+      "domain": "ml",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "मशीन लर्निंग मध्ये बायस म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "ml.model_bias.v1",
+      "note": ""
+    },
+    {
+      "id": "Q125",
+      "domain": "ml",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "मॉडेल वेट म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "ml.model_weight.v1",
+      "note": ""
+    },
+    {
+      "id": "Q126",
+      "domain": "ml",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "लॉसचा ग्रेडियंट आणि लर्निंग रेट काय आहे?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "ml.loss_gradient.v1",
+      "note": ""
+    },
+    {
+      "id": "Q127",
+      "domain": "ml",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "model ka bias kya hai",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "ml.model_bias.v1",
+      "note": ""
+    },
+    {
+      "id": "Q128",
+      "domain": "ml",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "model ka wajan mhanje kay",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "ml.model_weight.v1",
+      "note": ""
+    },
+    {
+      "id": "Q129",
+      "domain": "ml",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "loss ka gradient samjhao",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "ml.loss_gradient.v1",
+      "note": ""
+    },
+    {
+      "id": "Q130",
+      "domain": "ml",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "overfiting रोकने के लिए L2 penalty",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "ml.overfitting_regularization.v1",
+      "note": "typo"
+    },
+    {
+      "id": "Q131",
+      "domain": "ml",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "neural ग्रेडियंट म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "ml.loss_gradient.v1",
+      "note": ""
+    },
+    {
+      "id": "Q132",
+      "domain": "ml",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "Explain TP/(TP+FP) and TP/(TP+FN)",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "resolved",
+      "expected_target": "ml.classification_metrics.v1",
+      "note": ""
+    },
+    {
+      "id": "Q133",
+      "domain": "cross_domain",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "What is a node?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "clarify",
+      "expected_target": [
+        "circuits.junction.v1",
+        "graph.vertex.v1"
+      ],
+      "note": ""
+    },
+    {
+      "id": "Q134",
+      "domain": "cross_domain",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "What is a sample?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "clarify",
+      "expected_target": [
+        "probability.statistical_sample.v1",
+        "signals.discrete_sample.v1"
+      ],
+      "note": ""
+    },
+    {
+      "id": "Q135",
+      "domain": "cross_domain",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Explain power",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "clarify",
+      "expected_target": [
+        "algebra.exponent.v1",
+        "circuits.electric_power.v1",
+        "signals.signal_power.v1"
+      ],
+      "note": ""
+    },
+    {
+      "id": "Q136",
+      "domain": "cross_domain",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Explain bias",
+        "language": "en-IN",
+        "domain_hint": "circuits",
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "clarify",
+      "expected_target": [
+        "circuits.dc_bias.v1",
+        "ml.model_bias.v1",
+        "probability.estimator_bias.v1"
+      ],
+      "note": "circuits first"
+    },
+    {
+      "id": "Q137",
+      "domain": "cross_domain",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "नोड क्या है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "clarify",
+      "expected_target": [
+        "circuits.junction.v1",
+        "graph.vertex.v1"
+      ],
+      "note": "devanagari labels"
+    },
+    {
+      "id": "Q138",
+      "domain": "cross_domain",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "बायस म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "clarify",
+      "expected_target": [
+        "circuits.dc_bias.v1",
+        "ml.model_bias.v1",
+        "probability.estimator_bias.v1"
+      ],
+      "note": "devanagari labels"
+    },
+    {
+      "id": "Q139",
+      "domain": "cross_domain",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "वेट म्हणजे काय?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "clarify",
+      "expected_target": [
+        "graph.edge_weight.v1",
+        "ml.model_weight.v1"
+      ],
+      "note": "devanagari labels"
+    },
+    {
+      "id": "Q140",
+      "domain": "cross_domain",
+      "lang_bucket": "rom",
+      "request": {
+        "v": 1,
+        "query": "node kya hai",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "clarify",
+      "expected_target": [
+        "circuits.junction.v1",
+        "graph.vertex.v1"
+      ],
+      "note": ""
+    },
+    {
+      "id": "Q141",
+      "domain": "cross_domain",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Explain power in 10 W",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "clarify",
+      "expected_target": [
+        "circuits.electric_power.v1",
+        "signals.signal_power.v1"
+      ],
+      "note": ""
+    },
+    {
+      "id": "Q142",
+      "domain": "cross_domain",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "edge weight vs model weight",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "clarify",
+      "expected_target": [
+        "graph.edge_weight.v1",
+        "ml.model_weight.v1"
+      ],
+      "note": ""
+    },
+    {
+      "id": "Q143",
+      "domain": "cross_domain",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "calculus gradient vs ML loss gradient",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "clarify",
+      "expected_target": [
+        "calculus.vector_gradient.v1",
+        "ml.loss_gradient.v1"
+      ],
+      "note": ""
+    },
+    {
+      "id": "Q144",
+      "domain": "cross_domain",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "What is physical weight in kg under gravity?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "miss",
+      "expected_target": null,
+      "note": ""
+    },
+    {
+      "id": "Q145",
+      "domain": "cross_domain",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "How does Node.js handle HTTP requests?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "miss",
+      "expected_target": null,
+      "note": ""
+    },
+    {
+      "id": "Q146",
+      "domain": "cross_domain",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "आज का मौसम कैसा है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "miss",
+      "expected_target": null,
+      "note": ""
+    },
+    {
+      "id": "Q147",
+      "domain": "cross_domain",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "मराठीत उदाहरण द्या.",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "miss",
+      "expected_target": null,
+      "note": ""
+    },
+    {
+      "id": "Q148",
+      "domain": "cross_domain",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "What is ‮node?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "lexical",
+      "expected_status": "miss",
+      "expected_target": null,
+      "note": "bidi+DEL"
+    },
+    {
+      "id": "Q149",
+      "domain": "cross_domain",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "What is Ohm's law?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "off",
+      "expected_status": "unavailable",
+      "expected_target": null,
+      "note": "mode=off"
+    },
+    {
+      "id": "Q150",
+      "domain": "cross_domain",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "What is Ohm's law?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "mode": "invalid_mode",
+      "expected_status": "unavailable",
+      "expected_target": null,
+      "note": "mode=invalid"
+    }
+  ],
+  "unseen_probes": [
+    {
+      "id": "U01",
+      "category": "paraphrase",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "FIFO queue explores a graph level by level",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "graph.breadth_first_search.v1"
+    },
+    {
+      "id": "U02",
+      "category": "paraphrase",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "voltage equals current times resistance",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "circuits.ohms_law.v1"
+    },
+    {
+      "id": "U03",
+      "category": "paraphrase",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "how fast a function changes at a point",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "calculus.derivative.v1"
+    },
+    {
+      "id": "U04",
+      "category": "paraphrase",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "false high frequencies caused by sampling too slowly",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "signals.aliasing.v1"
+    },
+    {
+      "id": "U05",
+      "category": "paraphrase",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "updating belief about an event after seeing evidence",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "probability.bayes_theorem.v1"
+    },
+    {
+      "id": "U06",
+      "category": "paraphrase",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "memorizing training examples and hurting generalization",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "ml.overfitting_regularization.v1"
+    },
+    {
+      "id": "U07",
+      "category": "paraphrase",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "average cost per operation over a sequence of insertions",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "complexity.amortized_cost.v1"
+    },
+    {
+      "id": "U08",
+      "category": "paraphrase",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "number telling whether a square matrix is invertible",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "algebra.determinant.v1"
+    },
+    {
+      "id": "U09",
+      "category": "paraphrase",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "मूल्य कसे बदलत जाते हे सांगा",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "calculus.derivative.v1"
+    },
+    {
+      "id": "U10",
+      "category": "paraphrase",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "धीमी सैंपलिंग से गलत आवृत्ति क्यों बनती है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "signals.aliasing.v1"
+    },
+    {
+      "id": "U11",
+      "category": "paraphrase",
+      "lang_bucket": "mr-IN",
+      "request": {
+        "v": 1,
+        "query": "ग्राफमध्ये सर्वात लहान मार्ग कसा शोधायचा?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "graph.dijkstra.v1"
+    },
+    {
+      "id": "U12",
+      "category": "paraphrase",
+      "lang_bucket": "hi-IN",
+      "request": {
+        "v": 1,
+        "query": "मॉडल ट्रेनिंग डेटा रट ले तो क्या करें?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "ml.overfitting_regularization.v1"
+    },
+    {
+      "id": "U13",
+      "category": "misspelling",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "dijksta shortest path algorithm",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "graph.dijkstra.v1"
+    },
+    {
+      "id": "U14",
+      "category": "misspelling",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "nyqist samplng theorem",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "signals.nyquist_sampling.v1"
+    },
+    {
+      "id": "U15",
+      "category": "misspelling",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "fourire transform spectrum",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "signals.fourier_transform.v1"
+    },
+    {
+      "id": "U16",
+      "category": "misspelling",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "amortisd runtime cost",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "complexity.amortized_cost.v1"
+    },
+    {
+      "id": "U17",
+      "category": "misspelling",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "bayesin posterior theorem",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "probability.bayes_theorem.v1"
+    },
+    {
+      "id": "U18",
+      "category": "misspelling",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "polynmial degree and coefficients",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "algebra.polynomial.v1"
+    },
+    {
+      "id": "U19",
+      "category": "code_mixed",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "BFS queue level by level ग्राफमध्ये कसे चालते?",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "graph.breadth_first_search.v1"
+    },
+    {
+      "id": "U20",
+      "category": "code_mixed",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "L2 penalty से overfitting कैसे कम होती है?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "ml.overfitting_regularization.v1"
+    },
+    {
+      "id": "U21",
+      "category": "code_mixed",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "AC circuit madhe impedance resistance aani reactance",
+        "language": "mr-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "circuits.impedance.v1"
+    },
+    {
+      "id": "U22",
+      "category": "code_mixed",
+      "lang_bucket": "mix",
+      "request": {
+        "v": 1,
+        "query": "matrix ka determinant zero ho to inverse?",
+        "language": "hi-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "algebra.determinant.v1"
+    },
+    {
+      "id": "U23",
+      "category": "unknown",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "Explain photosynthesis in green plants",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "miss",
+      "expected_target": null
+    },
+    {
+      "id": "U24",
+      "category": "unknown",
+      "lang_bucket": "en-IN",
+      "request": {
+        "v": 1,
+        "query": "How do tectonic plates cause earthquakes?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "miss",
+      "expected_target": null
+    }
+  ],
+  "disambiguation_cases": [
+    {
+      "id": "D01",
+      "pair": "node",
+      "kind": "ambiguous_no_context",
+      "request": {
+        "v": 1,
+        "query": "Explain node",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "clarify",
+      "expected_target": [
+        "circuits.junction.v1",
+        "graph.vertex.v1"
+      ]
+    },
+    {
+      "id": "D02",
+      "pair": "node",
+      "kind": "comparison",
+      "request": {
+        "v": 1,
+        "query": "electrical node vs graph node",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "clarify",
+      "expected_target": [
+        "circuits.junction.v1",
+        "graph.vertex.v1"
+      ]
+    },
+    {
+      "id": "D03",
+      "pair": "node",
+      "kind": "explicit_override",
+      "request": {
+        "v": 1,
+        "query": "node",
+        "language": "en-IN",
+        "domain_hint": "circuits",
+        "explicit_domain": "graph",
+        "recent_concepts": [
+          "junction"
+        ],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "graph.vertex.v1"
+    },
+    {
+      "id": "D04",
+      "pair": "node",
+      "kind": "prior_context_orders_only",
+      "request": {
+        "v": 1,
+        "query": "Explain node",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [
+          "vertex"
+        ],
+        "limit": 2
+      },
+      "expected_status": "clarify",
+      "expected_target": [
+        "circuits.junction.v1",
+        "graph.vertex.v1"
+      ],
+      "expect_first": "graph.vertex.v1"
+    },
+    {
+      "id": "D05",
+      "pair": "power",
+      "kind": "ambiguous_no_context",
+      "request": {
+        "v": 1,
+        "query": "Explain power",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "clarify",
+      "expected_target": [
+        "algebra.exponent.v1",
+        "circuits.electric_power.v1",
+        "signals.signal_power.v1"
+      ]
+    },
+    {
+      "id": "D06",
+      "pair": "power",
+      "kind": "comparison",
+      "request": {
+        "v": 1,
+        "query": "electrical power vs mathematical power",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "clarify",
+      "expected_target": [
+        "algebra.exponent.v1",
+        "circuits.electric_power.v1"
+      ]
+    },
+    {
+      "id": "D07",
+      "pair": "power",
+      "kind": "explicit_override",
+      "request": {
+        "v": 1,
+        "query": "power",
+        "language": "en-IN",
+        "domain_hint": "circuits",
+        "explicit_domain": "algebra",
+        "recent_concepts": [
+          "electric_power"
+        ],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "algebra.exponent.v1"
+    },
+    {
+      "id": "D08",
+      "pair": "power",
+      "kind": "context_phrase",
+      "request": {
+        "v": 1,
+        "query": "math power",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "algebra.exponent.v1"
+    },
+    {
+      "id": "D09",
+      "pair": "bias",
+      "kind": "ambiguous_no_context",
+      "request": {
+        "v": 1,
+        "query": "Explain bias",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "clarify",
+      "expected_target": [
+        "circuits.dc_bias.v1",
+        "ml.model_bias.v1",
+        "probability.estimator_bias.v1"
+      ]
+    },
+    {
+      "id": "D10",
+      "pair": "bias",
+      "kind": "comparison",
+      "request": {
+        "v": 1,
+        "query": "electronic bias vs machine learning bias",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "clarify",
+      "expected_target": [
+        "circuits.dc_bias.v1",
+        "ml.model_bias.v1"
+      ]
+    },
+    {
+      "id": "D11",
+      "pair": "bias",
+      "kind": "explicit_override",
+      "request": {
+        "v": 1,
+        "query": "bias",
+        "language": "en-IN",
+        "domain_hint": "ml",
+        "explicit_domain": "circuits",
+        "recent_concepts": [
+          "model_bias"
+        ],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "circuits.dc_bias.v1"
+    },
+    {
+      "id": "D12",
+      "pair": "bias",
+      "kind": "explicit_override",
+      "request": {
+        "v": 1,
+        "query": "bias",
+        "language": "en-IN",
+        "domain_hint": "circuits",
+        "explicit_domain": "ml",
+        "recent_concepts": [
+          "dc_bias"
+        ],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "ml.model_bias.v1"
+    },
+    {
+      "id": "D13",
+      "pair": "bias",
+      "kind": "context_phrase",
+      "request": {
+        "v": 1,
+        "query": "electronic bias",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "circuits.dc_bias.v1"
+    },
+    {
+      "id": "D14",
+      "pair": "bias",
+      "kind": "prior_context_orders_only",
+      "request": {
+        "v": 1,
+        "query": "Explain bias",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [
+          "dc_bias"
+        ],
+        "limit": 2
+      },
+      "expected_status": "clarify",
+      "expected_target": [
+        "circuits.dc_bias.v1",
+        "ml.model_bias.v1",
+        "probability.estimator_bias.v1"
+      ],
+      "expect_first": "circuits.dc_bias.v1"
+    },
+    {
+      "id": "D15",
+      "pair": "gradient",
+      "kind": "ambiguous_no_context",
+      "request": {
+        "v": 1,
+        "query": "Explain gradient",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "clarify",
+      "expected_target": [
+        "calculus.vector_gradient.v1",
+        "ml.loss_gradient.v1"
+      ]
+    },
+    {
+      "id": "D16",
+      "pair": "gradient",
+      "kind": "comparison",
+      "request": {
+        "v": 1,
+        "query": "calculus gradient vs ML gradient",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "clarify",
+      "expected_target": [
+        "calculus.vector_gradient.v1",
+        "ml.loss_gradient.v1"
+      ]
+    },
+    {
+      "id": "D17",
+      "pair": "gradient",
+      "kind": "explicit_override",
+      "request": {
+        "v": 1,
+        "query": "gradient",
+        "language": "en-IN",
+        "domain_hint": "calculus",
+        "explicit_domain": "ml",
+        "recent_concepts": [
+          "vector_gradient"
+        ],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "ml.loss_gradient.v1"
+    },
+    {
+      "id": "D18",
+      "pair": "gradient",
+      "kind": "no_algebra_leak",
+      "request": {
+        "v": 1,
+        "query": "mathematical gradient",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "clarify",
+      "expected_target": [
+        "calculus.vector_gradient.v1",
+        "ml.loss_gradient.v1"
+      ]
+    },
+    {
+      "id": "D19",
+      "pair": "current",
+      "kind": "electrical",
+      "request": {
+        "v": 1,
+        "query": "What is electric current in amperes?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "resolved",
+      "expected_target": "circuits.electric_current.v1"
+    },
+    {
+      "id": "D20",
+      "pair": "current",
+      "kind": "ordinary_language",
+      "request": {
+        "v": 1,
+        "query": "What are current affairs?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "miss",
+      "expected_target": null
+    },
+    {
+      "id": "D21",
+      "pair": "current",
+      "kind": "ordinary_language",
+      "request": {
+        "v": 1,
+        "query": "What is the current weather?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "miss",
+      "expected_target": null
+    },
+    {
+      "id": "D22",
+      "pair": "current",
+      "kind": "ordinary_language",
+      "request": {
+        "v": 1,
+        "query": "What is an ocean current?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "miss",
+      "expected_target": null
+    },
+    {
+      "id": "D23",
+      "pair": "frequency",
+      "kind": "out_of_taxonomy",
+      "request": {
+        "v": 1,
+        "query": "What is signal frequency?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "miss",
+      "expected_target": null,
+      "note": "No dedicated signal frequency card in stem-v1"
+    },
+    {
+      "id": "D24",
+      "pair": "frequency",
+      "kind": "out_of_taxonomy",
+      "request": {
+        "v": 1,
+        "query": "What is statistical frequency in a histogram?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "miss",
+      "expected_target": null,
+      "note": "No dedicated statistical frequency card in stem-v1"
+    },
+    {
+      "id": "D25",
+      "pair": "function",
+      "kind": "out_of_taxonomy",
+      "request": {
+        "v": 1,
+        "query": "What is a mathematical function f(x)?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "miss",
+      "expected_target": null,
+      "note": "No dedicated math function card in stem-v1"
+    },
+    {
+      "id": "D26",
+      "pair": "function",
+      "kind": "out_of_taxonomy",
+      "request": {
+        "v": 1,
+        "query": "What is a programming function def foo()?",
+        "language": "en-IN",
+        "domain_hint": null,
+        "explicit_domain": null,
+        "recent_concepts": [],
+        "limit": 2
+      },
+      "expected_status": "miss",
+      "expected_target": null,
+      "note": "No dedicated programming function card in stem-v1"
+    }
+  ]
+}

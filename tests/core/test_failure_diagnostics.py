@@ -32,7 +32,7 @@ class FailureDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(app.ProviderFailure) as raised:
             async for _ in speech.stream_audio('fixture'):
                 pass
-        self.assertEqual(raised.exception.code, 'provider_rate_limit')
+        self.assertEqual(raised.exception.code, 'tts_rate_limited')
         self.assertEqual(raised.exception.status, 429)
         self.assertNotIn('private', str(raised.exception))
 
@@ -50,8 +50,8 @@ class FailureDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
             await voice.respond(1, 'en-IN')
             error = next(e for e in voice.control if e['kind'] == 'error')
             cut = next(e for e in voice.control if e['kind'] == 'playback.cut')
-            self.assertEqual(error['code'], 'provider_timeout')
-            self.assertEqual(cut['code'], 'provider_timeout')
+            self.assertEqual(error['code'], 'chat_timeout')
+            self.assertEqual(cut['code'], 'chat_timeout')
             self.assertEqual(error['session'], state.id)
             self.assertNotIn('private', str(list(voice.control)))
             state.start_turn(2)
@@ -65,8 +65,8 @@ class FailureDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         for message, expected in [('not JSON', 'tts_malformed_response'),
                                   ('[]', 'tts_malformed_response'),
                                   ('{"type":"audio","data":[]}', 'tts_malformed_response'),
-                                  ('{"type":"error","data":{"code":401}}', 'provider_credentials'),
-                                  ('{"type":"error","data":{"code":400}}', 'tts_config')]:
+                                  ('{"type":"error","data":{"code":401}}', 'tts_credentials'),
+                                  ('{"type":"error","data":{"code":400}}', 'tts_configuration')]:
             with self.subTest(message=message):
                 speech = app.SarvamSpeech({})
                 speech.socket = AsyncMock()
@@ -88,7 +88,7 @@ class FailureDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaises(app.ProviderFailure) as raised:
             await voice.speak_clause(Speech(), clause)
-        self.assertEqual((raised.exception.code, raised.exception.stage), ('provider_timeout', 'tts'))
+        self.assertEqual((raised.exception.code, raised.exception.stage), ('tts_timeout', 'tts'))
         self.assertEqual(clause.samples, 1)
         self.assertFalse(clause.end_sent)
         self.assertEqual(list(voice.state.completed), [])

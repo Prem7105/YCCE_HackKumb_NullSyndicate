@@ -1,0 +1,479 @@
+[
+  {
+    "card_id": "circuits.junction.v1",
+    "domain": "circuits",
+    "concept": "node",
+    "sense": "junction",
+    "sense_label": {
+      "en-IN": "Circuit junction",
+      "hi-IN": "परिपथ जंक्शन (नोड)",
+      "mr-IN": "परिपथ जंक्शन (नोड)"
+    },
+    "aliases": {
+      "en-IN": [
+        "circuit node",
+        "electrical node",
+        "junction",
+        "node in a circuit",
+        "Kirchhoff junction"
+      ],
+      "hi-IN": [
+        "परिपथ नोड",
+        "जंक्शन",
+        "विद्युत संधि",
+        "सर्किट नोड",
+        "सर्किट में नोड"
+      ],
+      "mr-IN": [
+        "परिपथ नोड",
+        "जंक्शन",
+        "विद्युत संयोग",
+        "सर्किट नोड",
+        "सर्किटमधील नोड"
+      ],
+      "romanized": [
+        "circuit node",
+        "circuit mein node",
+        "circuit madhla node",
+        "paripath node",
+        "kcl junction"
+      ]
+    },
+    "symbols": [
+      "I_in",
+      "I_out"
+    ],
+    "definition": {
+      "en-IN": "A circuit node (junction) is an electrical connection point where two or more circuit branches meet; by Kirchhoff's junction rule, total current entering equals total current leaving.",
+      "hi-IN": "परिपथ नोड (जंक्शन) वह बिंदु है जहाँ दो या अधिक विद्युत शाखाएँ जुड़ती हैं; किर्चॉफ के जंक्शन नियम से नोड में आने वाला कुल करंट निकलने वाले कुल करंट के बराबर होता है।",
+      "mr-IN": "परिपथ नोड (जंक्शन) म्हणजे असा बिंदू जिथे दोन किंवा अधिक विद्युत शाखा जोडल्या जातात; किर्चॉफच्या जंक्शन नियमानुसार नोडमध्ये येणारा एकूण करंट बाहेर जाणाऱ्या एकूण करंटइतका असतो."
+    },
+    "example": {
+      "en-IN": "If 3 A and 2 A enter a junction along two wires, the third branch carries 5 A away.",
+      "hi-IN": "यदि किसी जंक्शन में दो तारों से 3 A और 2 A करंट आता है, तो तीसरी शाखा से 5 A बाहर जाता है।",
+      "mr-IN": "जर एका जंक्शनमध्ये दोन तारांमधून 3 A आणि 2 A करंट येत असेल, तर तिसऱ्या शाखेतून 5 A बाहेर जातो."
+    },
+    "exclusions": [
+      "graph",
+      "vertex",
+      "vertices",
+      "edge",
+      "adjacency",
+      "BFS",
+      "DFS",
+      "spanning tree",
+      "ग्राफ",
+      "शीर्ष",
+      "शिरोबिंदू"
+    ],
+    "units": [
+      "A",
+      "mA",
+      "V"
+    ],
+    "source_id": "openstax-up2-10-3",
+    "source_label": "OpenStax University Physics Vol. 2",
+    "citation": "OpenStax, University Physics Volume 2, Section 10.3: Kirchhoff's Rules",
+    "source_url": "https://openstax.org/books/university-physics-volume-2/pages/10-3-kirchhoffs-rules",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "circuits.electric_power.v1",
+    "domain": "circuits",
+    "concept": "power",
+    "sense": "electric_power",
+    "sense_label": {
+      "en-IN": "Electric power (watts)",
+      "hi-IN": "विद्युत शक्ति (वॉट)",
+      "mr-IN": "विद्युत शक्ती (वॅट)"
+    },
+    "aliases": {
+      "en-IN": [
+        "electric power",
+        "electrical power",
+        "power dissipation",
+        "wattage",
+        "circuit power"
+      ],
+      "hi-IN": [
+        "विद्युत शक्ति",
+        "बिजली की शक्ति",
+        "इलेक्ट्रिक पावर",
+        "पावर क्षय",
+        "वॉट शक्ति"
+      ],
+      "mr-IN": [
+        "विद्युत शक्ती",
+        "विजेची शक्ती",
+        "इलेक्ट्रिक पॉवर",
+        "शक्ती अपव्यय",
+        "वॅट शक्ती"
+      ],
+      "romanized": [
+        "electric power",
+        "vidyut shakti",
+        "vijechi shakti",
+        "circuit power",
+        "wattage"
+      ]
+    },
+    "symbols": [
+      "P",
+      "V",
+      "I",
+      "R"
+    ],
+    "definition": {
+      "en-IN": "Electric power P is the rate of electrical energy transfer or dissipation in a circuit element, given by P = I·V and for an ohmic resistor P = I²R = V²/R, measured in watts (W).",
+      "hi-IN": "विद्युत शक्ति P परिपथ में ऊर्जा रूपांतरण या क्षय की दर है: P = I·V, और ओहमिक प्रतिरोध के लिए P = I²R = V²/R, जिसे वॉट (W) में मापा जाता है।",
+      "mr-IN": "विद्युत शक्ती P म्हणजे परिपथातील ऊर्जा हस्तांतरण किंवा अपव्ययाचा दर: P = I·V, आणि ओहमिक रोधासाठी P = I²R = V²/R, जी वॅट (W) मध्ये मोजली जाते."
+    },
+    "example": {
+      "en-IN": "A 12 V supply driving 2 A delivers P = 12 × 2 = 24 W.",
+      "hi-IN": "12 V स्रोत से 2 A करंट बहने पर शक्ति P = 12 × 2 = 24 W होती है।",
+      "mr-IN": "12 V स्रोतामधून 2 A करंट वाहत असल्यास शक्ती P = 12 × 2 = 24 W मिळते."
+    },
+    "exclusions": [
+      "exponent",
+      "base",
+      "polynomial",
+      "logarithm",
+      "signal power",
+      "mean square",
+      "sinusoid",
+      "SNR",
+      "dBW",
+      "dBm",
+      "spectrum",
+      "सिग्नल",
+      "सिग्नल शक्ति",
+      "सिग्नल पावर",
+      "सिग्नल शक्ती",
+      "घातांक",
+      "बहुपद",
+      "बहुपदी"
+    ],
+    "units": [
+      "W",
+      "kW",
+      "mW",
+      "J/s"
+    ],
+    "source_id": "openstax-up2-9-5",
+    "source_label": "OpenStax University Physics Vol. 2",
+    "citation": "OpenStax, University Physics Volume 2, Section 9.5: Electrical Energy and Power",
+    "source_url": "https://openstax.org/books/university-physics-volume-2/pages/9-5-electrical-energy-and-power",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "circuits.dc_bias.v1",
+    "domain": "circuits",
+    "concept": "bias",
+    "sense": "dc_bias",
+    "sense_label": {
+      "en-IN": "DC circuit bias",
+      "hi-IN": "इलेक्ट्रॉनिक DC बायस",
+      "mr-IN": "इलेक्ट्रॉनिक DC बायस"
+    },
+    "aliases": {
+      "en-IN": [
+        "dc bias",
+        "forward bias",
+        "reverse bias",
+        "diode bias",
+        "circuit biasing"
+      ],
+      "hi-IN": [
+        "डीसी बायस",
+        "फॉरवर्ड बायस",
+        "रिवर्स बायस",
+        "डायोड बायस",
+        "बायसिंग"
+      ],
+      "mr-IN": [
+        "डीसी बायस",
+        "फॉरवर्ड बायस",
+        "रिव्हर्स बायस",
+        "डायोड बायस",
+        "बायसिंग"
+      ],
+      "romanized": [
+        "dc bias",
+        "forward bias",
+        "reverse bias",
+        "diode ka bias",
+        "paripath bias",
+        "circuit madhla bias"
+      ]
+    },
+    "symbols": [
+      "V_DC"
+    ],
+    "definition": {
+      "en-IN": "Electronic bias applies a steady DC voltage across a nonohmic device such as a diode to set its conduction state: forward bias allows current above a threshold voltage, whereas reverse bias blocks current until breakdown.",
+      "hi-IN": "इलेक्ट्रॉनिक्स में बायस का अर्थ डायोड जैसे गैर-ओहमिक घटक पर स्थिर DC वोल्टेज लगाना है: फॉरवर्ड बायस थ्रेशहोल्ड के बाद करंट चलने देता है और रिवर्स बायस ब्रेकडाउन तक करंट रोकता है।",
+      "mr-IN": "इलेक्ट्रॉनिक्समध्ये बायस म्हणजे डायोडसारख्या नॉन-ओहमिक घटकावर स्थिर DC व्होल्टेज लावणे: फॉरवर्ड बायस ठराविक मर्यादेनंतर करंट वाहू देतो तर रिव्हर्स बायस ब्रेकडाउनपर्यंत करंट अडवतो."
+    },
+    "example": {
+      "en-IN": "A silicon diode turns on in forward bias around 0.7 V and conducts almost zero current in reverse bias.",
+      "hi-IN": "सिलिकॉन डायोड लगभग 0.7 V फॉरवर्ड बायस पर चालू होता है और रिवर्स बायस में लगभग शून्य करंट देता है।",
+      "mr-IN": "सिलिकॉन डायोड सुमारे 0.7 V फॉरवर्ड बायसवर सुरू होतो आणि रिव्हर्स बायसमध्ये जवळजवळ शून्य करंट वाहतो."
+    },
+    "exclusions": [
+      "estimator",
+      "expected value",
+      "sampling bias",
+      "statistical bias",
+      "machine learning",
+      "loss function",
+      "intercept",
+      "overfitting",
+      "prediction bias",
+      "सांख्यिकी",
+      "सांख्यिकीय",
+      "प्रायिकता",
+      "संभाव्यता",
+      "मशीन लर्निंग",
+      "मॉडल",
+      "मॉडेल",
+      "बायस पद"
+    ],
+    "units": [
+      "V",
+      "mV",
+      "mA",
+      "µA"
+    ],
+    "source_id": "openstax-up2-9-4",
+    "source_label": "OpenStax University Physics Vol. 2",
+    "citation": "OpenStax, University Physics Volume 2, Section 9.4: Ohm's Law (Nonohmic Devices)",
+    "source_url": "https://openstax.org/books/university-physics-volume-2/pages/9-4-ohms-law",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "circuits.electric_current.v1",
+    "domain": "circuits",
+    "concept": "current",
+    "sense": "electric_current",
+    "sense_label": {
+      "en-IN": "Electric current",
+      "hi-IN": "विद्युत धारा (करंट)",
+      "mr-IN": "विद्युत प्रवाह (करंट)"
+    },
+    "aliases": {
+      "en-IN": [
+        "electric current",
+        "electrical current",
+        "current",
+        "charge flow rate"
+      ],
+      "hi-IN": [
+        "विद्युत धारा",
+        "करंट",
+        "आवेश प्रवाह दर",
+        "धारा"
+      ],
+      "mr-IN": [
+        "विद्युत प्रवाह",
+        "करंट",
+        "प्रभार प्रवाहाचा दर",
+        "प्रवाह"
+      ],
+      "romanized": [
+        "electric current",
+        "vidyut dhara",
+        "vidyut pravah",
+        "current kya hai",
+        "ampere current"
+      ]
+    },
+    "symbols": [
+      "I",
+      "Q",
+      "t"
+    ],
+    "definition": {
+      "en-IN": "Electric current I is the rate at which electric charge Q flows through a cross-sectional area, I = ΔQ/Δt, measured in amperes (1 A = 1 C/s).",
+      "hi-IN": "विद्युत धारा I किसी चालक के अनुप्रस्थ काट से प्रति सेकंड प्रवाहित होने वाले आवेश Q की दर है: I = ΔQ/Δt, जिसकी इकाई एम्पियर (1 A = 1 C/s) है।",
+      "mr-IN": "विद्युत प्रवाह I म्हणजे वाहकाच्या छेदातून दर सेकंदाला वाहणाऱ्या विद्युत प्रभार Q चा दर: I = ΔQ/Δt, ज्याचे एकक अँपिअर (1 A = 1 C/s) आहे."
+    },
+    "example": {
+      "en-IN": "If 6 coulombs pass a wire cross-section in 2 seconds, the current is I = 6 / 2 = 3 A.",
+      "hi-IN": "यदि 2 सेकंड में 6 कूलॉम आवेश गुजरता है, तो करंट I = 6 / 2 = 3 A होता है।",
+      "mr-IN": "जर 2 सेकंदांत 6 कूलॉम्ब प्रभार वाहिला, तर करंट I = 6 / 2 = 3 A मिळतो."
+    },
+    "exclusions": [
+      "probability",
+      "gradient",
+      "graph traversal",
+      "sampling rate",
+      "spectrum"
+    ],
+    "units": [
+      "A",
+      "mA",
+      "µA",
+      "C/s"
+    ],
+    "source_id": "openstax-up2-9-1",
+    "source_label": "OpenStax University Physics Vol. 2",
+    "citation": "OpenStax, University Physics Volume 2, Section 9.1: Electrical Current",
+    "source_url": "https://openstax.org/books/university-physics-volume-2/pages/9-1-electrical-current",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "circuits.ohms_law.v1",
+    "domain": "circuits",
+    "concept": "ohms_law",
+    "sense": "linear_resistance_law",
+    "sense_label": {
+      "en-IN": "Ohm's law and resistance",
+      "hi-IN": "ओम का नियम और प्रतिरोध",
+      "mr-IN": "ओहमचा नियम आणि रोध"
+    },
+    "aliases": {
+      "en-IN": [
+        "Ohm's law",
+        "Ohms law",
+        "resistance",
+        "ohmic resistor"
+      ],
+      "hi-IN": [
+        "ओम का नियम",
+        "प्रतिरोध",
+        "रेजिस्टेंस",
+        "ओहमिक प्रतिरोध"
+      ],
+      "mr-IN": [
+        "ओहमचा नियम",
+        "रोध",
+        "रेझिस्टन्स",
+        "ओहमिक रोध"
+      ],
+      "romanized": [
+        "ohms law",
+        "ohm ka niyam",
+        "ohmcha niyam",
+        "pratirodh",
+        "rodh"
+      ]
+    },
+    "symbols": [
+      "V",
+      "I",
+      "R"
+    ],
+    "definition": {
+      "en-IN": "Ohm's law states that in an ohmic conductor at constant temperature, voltage V is directly proportional to current I, V = I·R, where resistance R is measured in ohms (Ω).",
+      "hi-IN": "ओम के नियम के अनुसार स्थिर ताप पर ओहमिक चालक में वोल्टेज V धारा I के समानुपाती होता है: V = I·R, जहाँ प्रतिरोध R की इकाई ओम (Ω) है।",
+      "mr-IN": "ओहमच्या नियमानुसार स्थिर तापमानाला ओहमिक वाहकातील व्होल्टेज V हा करंट I च्या समप्रमाणात असतो: V = I·R, जिथे रोध R चे एकक ओहम (Ω) आहे."
+    },
+    "example": {
+      "en-IN": "With 2 A flowing through a 10 Ω resistor, the voltage drop is V = 2 × 10 = 20 V.",
+      "hi-IN": "10 Ω के प्रतिरोध से 2 A करंट गुजरने पर वोल्टेज V = 2 × 10 = 20 V होता है।",
+      "mr-IN": "10 Ω च्या रोधातून 2 A करंट वाहिल्यास व्होल्टेज V = 2 × 10 = 20 V मिळतो."
+    },
+    "exclusions": [
+      "nonohmic diode",
+      "reverse bias",
+      "reactance",
+      "AC impedance",
+      "capacitance",
+      "डायोड",
+      "रिवर्स बायस",
+      "रिव्हर्स बायस",
+      "प्रतिबाधा"
+    ],
+    "units": [
+      "Ω",
+      "kΩ",
+      "V",
+      "A"
+    ],
+    "source_id": "openstax-up2-9-4",
+    "source_label": "OpenStax University Physics Vol. 2",
+    "citation": "OpenStax, University Physics Volume 2, Section 9.4: Ohm's Law",
+    "source_url": "https://openstax.org/books/university-physics-volume-2/pages/9-4-ohms-law",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "circuits.impedance.v1",
+    "domain": "circuits",
+    "concept": "impedance",
+    "sense": "ac_impedance",
+    "sense_label": {
+      "en-IN": "AC circuit impedance",
+      "hi-IN": "AC परिपथ इम्पीडन्स",
+      "mr-IN": "AC परिपथ इम्पीडन्स"
+    },
+    "aliases": {
+      "en-IN": [
+        "impedance",
+        "electrical impedance",
+        "RLC impedance",
+        "reactance and resistance"
+      ],
+      "hi-IN": [
+        "इम्पीडन्स",
+        "प्रतिबाधा",
+        "एसी प्रतिबाधा",
+        "रिएक्टेंस और प्रतिरोध"
+      ],
+      "mr-IN": [
+        "इम्पीडन्स",
+        "प्रतिबाधा",
+        "एसी प्रतिबाधा",
+        "रिअॅक्टन्स आणि रोध"
+      ],
+      "romanized": [
+        "impedance",
+        "pratibadha",
+        "ac impedance",
+        "rlc impedance"
+      ]
+    },
+    "symbols": [
+      "Z",
+      "R",
+      "X_L",
+      "X_C"
+    ],
+    "definition": {
+      "en-IN": "Impedance Z is the AC counterpart of resistance in an RLC circuit, combining resistance R and frequency-dependent net reactance (X_L - X_C) as Z = √(R² + (X_L - X_C)²), measured in ohms (Ω).",
+      "hi-IN": "इम्पीडन्स Z प्रत्यावर्ती धारा (AC) परिपथ में प्रतिरोध R और आवृत्ति-निर्भर रिएक्टेंस (X_L - X_C) का संयुक्त विरोध है: Z = √(R² + (X_L - X_C)²), जिसे ओम (Ω) में मापा जाता है।",
+      "mr-IN": "इम्पीडन्स Z म्हणजे AC परिपथातील रोध R आणि वारंवारतेवर अवलंबून असलेला रिअॅक्टन्स (X_L - X_C) यांचा एकत्रित विरोध: Z = √(R² + (X_L - X_C)²), जो ओहम (Ω) मध्ये मोजतात."
+    },
+    "example": {
+      "en-IN": "In a series circuit with R = 3 Ω and net reactance 4 Ω, impedance is Z = √(3² + 4²) = 5 Ω.",
+      "hi-IN": "यदि श्रेणी परिपथ में R = 3 Ω और शुद्ध रिएक्टेंस 4 Ω हो, तो इम्पीडन्स Z = √(3² + 4²) = 5 Ω होता है।",
+      "mr-IN": "जर मालिका परिपथात R = 3 Ω आणि निव्वळ रिअॅक्टन्स 4 Ω असेल, तर इम्पीडन्स Z = √(3² + 4²) = 5 Ω होतो."
+    },
+    "exclusions": [
+      "DC only resistor",
+      "graph weight",
+      "model weight",
+      "Big O"
+    ],
+    "units": [
+      "Ω",
+      "kΩ"
+    ],
+    "source_id": "openstax-up2-15-3",
+    "source_label": "OpenStax University Physics Vol. 2",
+    "citation": "OpenStax, University Physics Volume 2, Section 15.3: RLC Series Circuits",
+    "source_url": "https://openstax.org/books/university-physics-volume-2/pages/15-3-rlc-series-circuits",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  }
+]
