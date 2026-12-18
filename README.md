@@ -62,3 +62,21 @@ gate, 2 = incomplete; this does not substitute for live stage proof.
 For the calibrated normalized visual trace, use
 `python -m evaluation.visual_sync evaluation/private/visual_trace.json`.
 The independent synthetic tests do not establish live voice or visual performance.
+
+### Dataset, replay, usage and release-readiness tools
+
+- [Recording preparation](evaluation/recording.md): use private consented audio,
+  validate formats and checksums, and generate deterministic noisy clips.
+- [Replay harness](evaluation/replay.md): `python run_eval.py --help`. Use
+  `--dry-run` before provider calls; PCM arrival is not audible TTFA.
+- [Token experiment](evaluation/token_protocol.md): use the frozen 30-turn
+  workload and compare same-model baseline/optimized usage and quality.
+- [Integration checklist](evaluation/live_checks.md): collect real, calibrated
+  voice and browser evidence from the locked candidate. Use
+  `python -m evaluation.release_check evaluation/private/release.json` to
+  identify incomplete evidence. The public release.example.json is intentionally
+  pending, and its readiness check returns exit code 2.
+
+These tools are offline-tested using synthetic fixtures. They do not establish
+that any live performance gate has been passed. Keep raw recordings and traces
+private; do not commit generated evidence unless publication is authorized.
