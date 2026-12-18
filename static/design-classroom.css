@@ -988,7 +988,7 @@
 }
 
 /* ============================================================
- * 10. Blush Glass integration (presentation only)
+ * 10. Glacier Glass integration (presentation only)
  * Everything below is scoped to html.blush so the rules above stay the
  * standalone fallback. The classroom card joins the voice column
  * (stage, classroom, transcript); the lesson keeps the right column.
@@ -1026,8 +1026,8 @@
   --cls-blue-border: var(--blush-pink-strong);
   --cls-line: var(--line);
   --cls-control-border: var(--line-strong);
-  --cls-muted-bg: #F4EEF1;
-  --cls-muted-border: #D3C2CB;
+  --cls-muted-bg: #F1F5F9;
+  --cls-muted-border: #CBD5E1;
   --cls-muted-ink: var(--blush-ink-2);
   --cls-pending-bg: var(--warning-wash);
   --cls-pending-border: rgba(201, 138, 27, .55);
@@ -1049,12 +1049,12 @@
   font-size: 14px;
   letter-spacing: normal;
   scrollbar-width: thin;
-  scrollbar-color: #E3B9CB transparent;
+  scrollbar-color: #B8D4F2 transparent;
 }
 
 /* State is also written in the feedback text; the edge colour only reinforces it. */
 .blush .classroom-panel[data-state="busy"] { border-color: var(--cls-pending-border); }
-.blush .classroom-panel[data-state="pending"] { border-color: rgba(201, 52, 111, .45); }
+.blush .classroom-panel[data-state="pending"] { border-color: rgba(37, 99, 235, .45); }
 .blush .classroom-panel[data-state="disconnected"] { border-color: var(--glass-edge); }
 
 /* Single column inside the voice column at every width. */
@@ -1108,7 +1108,7 @@
   text-transform: none;
 }
 .blush .classroom-panel .classroom-feedback {
-  border-color: rgba(201, 52, 111, .25);
+  border-color: #BFDBFE;
   background: var(--blush-light);
   color: var(--blush-pink-text);
   font-weight: 600;
@@ -1155,17 +1155,17 @@
   grid-template-areas: "title action domain";
   min-height: 44px;
   padding: 6px 8px 6px 14px;
-  border-color: rgba(201, 52, 111, .35);
+  border-color: rgba(37, 99, 235, .38);
   background: var(--blush-light);
   box-shadow: inset 3px 0 0 var(--blush-pink-strong);
 }
 .blush .classroom-panel .classroom-topic:hover:not([aria-current="true"]):not([data-state="active"]):not([data-state="disabled"]):not([data-state="busy"]) {
-  border-color: rgba(201, 52, 111, .35);
-  background: #FFFBFD;
+  border-color: rgba(37, 99, 235, .38);
+  background: #F8FBFF;
 }
 .blush .classroom-panel .classroom-topic[data-state="busy"] {
   border-color: var(--line);
-  background: #FBF7F9;
+  background: #F5FAFF;
 }
 .blush .classroom-panel .classroom-topic-title {
   color: var(--blush-ink);
@@ -1176,7 +1176,7 @@
 .blush .classroom-panel .classroom-topic[data-state="active"] .classroom-topic-domain {
   align-self: center;
   border-color: var(--line);
-  background: #FBF6F8;
+  background: #F5FAFF;
   color: var(--blush-ink-2);
   font-size: 12px;
   font-weight: 600;
@@ -1213,7 +1213,7 @@
 }
 .blush .classroom-panel .classroom-empty {
   border-color: var(--line-strong);
-  background: #FFFBFD;
+  background: #F8FBFF;
   color: var(--blush-ink-2);
 }
 
@@ -1232,7 +1232,7 @@
   font-weight: 600;
 }
 .blush .classroom-panel .classroom-language-value {
-  border-color: rgba(201, 52, 111, .25);
+  border-color: #BFDBFE;
   background: var(--blush-light);
   color: var(--blush-pink-text);
   font-weight: 600;
@@ -1247,12 +1247,12 @@
 /* Reviewed sources: links read as links, plain labels as quiet chips. */
 .blush .classroom-panel span.classroom-source {
   border-color: var(--line);
-  background: #FBF6F8;
+  background: #F5FAFF;
   color: var(--blush-ink-2);
 }
 .blush .classroom-panel a.classroom-source {
   min-height: 44px;
-  border-color: rgba(201, 52, 111, .3);
+  border-color: rgba(37, 99, 235, .32);
   background: #fff;
   color: var(--blush-pink-text);
 }
@@ -1268,11 +1268,16 @@
   background: var(--blush-pink-strong);
   color: #fff;
   font-weight: 700;
-  box-shadow: 0 8px 20px rgba(201, 52, 111, .24);
+  box-shadow: 0 8px 20px rgba(37, 99, 235, .24);
 }
 .blush .classroom-panel .classroom-hold-button:hover:enabled {
-  border-color: #B42D62;
-  background: #B42D62;
+  border-color: #1D4ED8;
+  background: #1D4ED8;
+  color: #fff;
+}
+.blush .classroom-panel .classroom-hold-button:active:enabled {
+  border-color: #1E40AF;
+  background: #1E40AF;
   color: #fff;
 }
 .blush .classroom-panel .classroom-hold-toggle,
@@ -1296,8 +1301,8 @@
 .blush .classroom-panel .classroom-hold-button:disabled,
 .blush .classroom-panel .classroom-hold-toggle:disabled,
 .blush .classroom-panel #classroomSpeakToggle:disabled {
-  border: 1px dashed #D3C2CB;
-  background: #F4EEF1;
+  border: 1px dashed #CBD5E1;
+  background: #F1F5F9;
   color: var(--blush-ink-2);
   box-shadow: none;
 }
