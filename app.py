@@ -30,6 +30,7 @@ from visual_state import SceneError, SearchCursor, build_scene, describe_scene, 
 from tutor import tutor
 
 app = FastAPI()
+LIVE_CHECKS = {}
 STT = (
     "wss://api.sarvam.ai/speech-to-text-realtime/ws?model=saaras:v4"
     "&language_code=auto&mode=codemix&stream_type=fast&endpointing=manual"
@@ -105,6 +106,26 @@ class SarvamRecognition:
 
 def recognition_factory(headers: dict) -> RecognitionProvider:
     return SarvamRecognition(headers)
+
+
+def provider_seen(stage: str):
+    LIVE_CHECKS[stage] = monotonic()
+
+
+def failure_code(error: Exception) -> str:
+    if isinstance(error, ExceptionGroup):
+        return failure_code(error.exceptions[0])
+    if isinstance(error, ProviderFailure):
+        return error.code
+    if isinstance(error, TimeoutError):
+        return "provider_timeout"
+    response = getattr(error, "response", None)
+    status = getattr(response, "status_code", None)
+    if status in {401, 403}:
+        return "provider_credentials"
+    if status == 429:
+        return "provider_rate_limit"
+    return "tutor_failed"
 
 
 class ChatProvider(Protocol):
@@ -506,6 +527,8 @@ class VoiceConnection:
         self.media.clear()
 
     def invalidate_stt(self):
+        if self.ready:
+            self.state.health = "recovering"
         self.epoch += 1
         self.replace.set()
         self.active_config = None
@@ -698,6 +721,7 @@ class VoiceConnection:
                 raise ProviderFailure("restore_terms")
         self.state.health = "online"
         self.online_since = monotonic()
+        provider_seen("stt.sarvam")
         if not self.ready:
             self.ready = True
             self.emit("ready", provider="sarvam")
@@ -880,6 +904,9 @@ class VoiceConnection:
             async with asyncio.timeout(25):
                 await tutor(output, self.headers, self.http, turn, lang, history)
             output.finish(history)
+            if output.clause and output.clause.samples:
+                provider_seen("chat.sarvam-legacy")
+                provider_seen("tts.sarvam")
         except asyncio.CancelledError:
             usage.cancelled += 1
             raise
@@ -899,6 +926,7 @@ class VoiceConnection:
                 self.send_audio(clause, audio)
         if not clause.samples:
             raise ProviderFailure("empty_speech")
+        provider_seen("tts.sarvam")
         self.finish_clause(clause)
 
     async def speech_worker(self, queue, lang, pace):
@@ -974,6 +1002,7 @@ class VoiceConnection:
                 await publish(buffer)
                 if first_clause is None:
                     raise ProviderFailure("empty_answer")
+                provider_seen(f"chat.{provider.name}")
                 if card.strip():
                     self.emit("card", turn=turn, clause=first_clause.clause, text=card.strip())
                 await queue.put(None)
@@ -1144,6 +1173,7 @@ class VoiceConnection:
             decoded = json.loads(text)
             if not isinstance(decoded, dict):
                 raise ValueError("Expected a structured request object")
+            provider_seen(f"chat.{provider.name}")
             return decoded
         except asyncio.CancelledError:
             usage.cancelled += 1
@@ -1257,6 +1287,7 @@ class VoiceConnection:
 
     async def respond(self, turn, lang):
         state = self.state
+        usage = state.usage
         if not state.current(turn):
             return
         try:
@@ -1288,7 +1319,9 @@ class VoiceConnection:
                         await self.structured_reply(turn, lang, config)
                     else:
                         await self.stream_tutor(turn, lang, config)
-            except Exception:
+            except Exception as exc:
+                if failure_code(exc) in {"tts_codec", "tts_provider_error", "empty_speech", "output_backpressure"}:
+                    raise
                 fallback = configured_chat(fallback=True)
                 if not fallback or fallback == config or not state.current(turn) or any(
                     clause.samples for clause in state.clauses.values()
@@ -1299,14 +1332,21 @@ class VoiceConnection:
                 self.mark("llm.retry", turn, provider=fallback[0], previous_provider=config[0])
                 async with asyncio.timeout(25):
                     await self.stream_tutor(turn, lang, fallback)
-        except Exception:
+        except Exception as exc:
             if state.current(turn):
                 self.discard_output()
                 self.emit("playback.cut", turn=turn, reason="provider_failure")
-                self.error("tutor_failed", "Tutor generation or speech failed. Please try again.", turn=turn)
+                code = failure_code(exc)
+                message = {
+                    "provider_credentials": "Check the active tutor and speech credentials.",
+                    "provider_rate_limit": "The selected provider reached its rate limit. Please try again.",
+                    "provider_timeout": "The tutor response timed out. Please repeat your question.",
+                    "output_backpressure": "Playback delivery fell behind. Please repeat your question.",
+                }.get(code, "Tutor generation or speech failed. Please try again.")
+                self.error(code, message, turn=turn)
         finally:
-            if state.current(turn):
-                self.mark("usage.updated", turn, usage=state.usage.snapshot())
+            if state.usage is usage:
+                self.mark("usage.updated", turn, usage=usage.snapshot())
 
     async def run(self):
         jobs = [asyncio.create_task(operation()) for operation in (self.reader, self.writer, self.recognition)]
@@ -1328,8 +1368,16 @@ def pcm_samples(audio):
 
 @app.websocket("/voice")
 async def session(ui: WebSocket):
-    origin = urlparse(ui.headers.get("origin", ""))
-    if origin.scheme not in {"http", "https"} or origin.hostname not in {"localhost", "127.0.0.1"} or origin.netloc != ui.headers.get("host"):
+    try:
+        origin = urlparse(ui.headers.get("origin", ""))
+        allowed = (
+            origin.scheme in {"http", "https"} and origin.hostname in {"localhost", "127.0.0.1"}
+            and origin.netloc == ui.headers.get("host") and not origin.path and not origin.query
+            and not origin.fragment and not origin.username
+        )
+    except ValueError:
+        allowed = False
+    if not allowed:
         await ui.close(code=1008)
         return
     await ui.accept()
@@ -1372,8 +1420,14 @@ async def readiness():
         configured_chat(fallback=True)
     except ProviderFailure as exc:
         return JSONResponse(status_code=503, content={"status": exc.code, "live_provider_verified": False})
-    return {"status": "configured", "stt": "sarvam", "tts": "sarvam",
-            "chat": chat[0], "live_provider_verified": False}
+    stages = ("stt.sarvam", "tts.sarvam", f"chat.{chat[0]}")
+    now = monotonic()
+    observed = {stage: now - LIVE_CHECKS.get(stage, float("-inf")) < 300 for stage in stages}
+    live = all(observed.values())
+    return JSONResponse(status_code=200 if live else 503, content={
+        "status": "ready" if live else "configured", "checks": observed,
+        "stt": "sarvam", "tts": "sarvam", "chat": chat[0], "live_provider_verified": live,
+    })
 
 
 app.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True))
