@@ -81,6 +81,7 @@ class ReplayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r["status"], "ok")
         self.assertEqual(r["transcript"], "Dijkstra algorithm")
         self.assertTrue(r["ack_verified"])
+        self.assertEqual(r["ack_revision"], 1)
         self.assertEqual(r["stale_packets_seen"], 1)
         self.assertGreaterEqual(r["speech_end_to_pcm_arrival_ms"], 0)
         self.assertIsNone(r["ttfa_ms"])
@@ -136,26 +137,55 @@ class ReplayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(asyncio.all_tasks(), before)
 
     async def test_revision_required_for_verified_ack(self):
-        class NoRevision(Socket):
+        class InvalidRevision(Socket):
+            revision = None
+
             async def recv(self):
                 data = json.loads(await super().recv())
                 if data["kind"] == "ack":
-                    data.pop("revision")
+                    data["revision"] = self.revision
                 return json.dumps(data)
-        r = await run_trial(NoRevision(), job(), timeout=0.1)
-        self.assertFalse(r["ack_verified"])
-        self.assertEqual(r["status"], "error")
+        for revision in (None, True, 1.0):
+            with self.subTest(revision=repr(revision)):
+                ws = InvalidRevision()
+                ws.revision = revision
+                r = await run_trial(ws, job())
+                self.assertEqual(r["ack_revision"], revision)
+                self.assertFalse(r["ack_verified"])
+                self.assertEqual(r["status"], "error")
 
     async def test_unscoped_ack_cannot_verify_vocabulary(self):
         class NoSession(Socket):
+            def __init__(self):
+                super().__init__()
+                self.sent_unscoped_ack = False
+                self.after_ack = asyncio.Event()
+
             async def recv(self):
+                if self.sent_unscoped_ack:
+                    self.after_ack.set()
                 data = json.loads(await super().recv())
                 if data["kind"] == "ack":
                     data.pop("session")
+                    self.sent_unscoped_ack = True
                 return json.dumps(data)
-        r = await run_trial(NoSession(), job(), timeout=0.02)
+        ws = NoSession()
+
+        async def expire_after_drop(awaitable, timeout, phase):
+            if phase != "ack":
+                return await phase_deadline(awaitable, timeout, phase)
+            task = asyncio.create_task(awaitable)
+            try:
+                await asyncio.wait_for(ws.after_ack.wait(), 2)
+                return await phase_deadline(task, 0, phase)
+            finally:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+        r = await run_trial(ws, job(), deadline=expire_after_drop)
         self.assertFalse(r["ack_verified"])
         self.assertEqual(r["timeout_phase"], "vocabulary_ack")
+        self.assertEqual(r["stale_packets_seen"], 1)
 
     async def test_error(self):
         r = await run_trial(Socket(error=True), job(), timeout=0.1)
