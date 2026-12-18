@@ -1,19 +1,91 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aaroh · Voice lab</title>
-<style>
-body{margin:5vh auto;padding:0 5vw;max-width:970px;background:#0c1d25;color:#f0faf9;font:17px/1.5 system-ui}header,section,nav{display:flex;flex-wrap:wrap;gap:12px;align-items:center}header{justify-content:space-between}
-small,label{font-size:14px;color:#aad0d6}b{display:block;font-size:24px;color:#74edc6}article,main{background:#16313c;border-radius:16px;padding:20px;margin:12px 0;flex:1;min-width:140px}button,select,input{border:none;padding:12px;border-radius:9px;font:inherit;background:#254751;color:white}button{background:#74edc6;color:#10282d;font-weight:650;cursor:pointer}button:disabled{opacity:.5}#terms{flex:1}pre{white-space:pre-wrap;color:#ffe396;font-size:22px}h1{letter-spacing:-1px}#status{color:#ffe396}
-</style>
-<header><h1>Aaroh <small> / ED-02 VOICE LAB</small></h1><span id="status">Microphone off</span></header>
-<nav><button id="go">Start live session</button><button id="stop">Stop</button>
-<select id="lang"><option value="auto">Auto reply</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option></select>
-<label>Mic <meter id="meter" max=".15"></meter></label><label>VAD threshold <input id="threshold" type="range" min=".004" max=".14" step=".001" value=".025"></label></nav>
-<section><article>Voice activity<b id="vad">Idle</b></article><article>Reply language<b id="language">—</b></article><article>TTFA estimate<b id="ttfa">—</b></article><article>Cut buffer estimate<b id="cut">—</b></article></section><small id="summary"></small>
-<main><small id="stage">LIVE TRANSCRIPT</small><h2 id="words">Ask a STEM question in Hindi or Marathi.</h2><pre id="card"></pre></main>
-<nav><input id="terms" aria-label="Keyterms" placeholder="Topic terms, separated by commas"><button id="apply" disabled>Update STT</button><span id="ack"></span></nav>
-<p><small>Use a wired headset. Audio and questions go to Sarvam. Estimates use browser output timing. Verify acoustically before reporting.</small></p>
-<button id="save">Export session log</button>
-<details><summary>Benchmark only · local WAV replay</summary>
-<p>Select one 16 kHz mono clip before starting a fresh session. Replay replaces microphone input until reload. Keep disabled on stage.</p>
-<input id="clip" type="file" accept=".wav"><button id="play" disabled>Run clip</button></details>
-<script src="main.js"></script></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aaroh · STEM tutor</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <strong class="brand"><i class="wave"></i>Aaroh</strong>
+  <button class="plain" id="topicButton">STEM <span>/</span> <b id="topic">Open lesson</b> ▾</button>
+  <div class="row"><b id="status" role="status">Offline</b><time id="timer">00:00</time>
+    <button class="plain" id="settings" aria-label="Session settings" title="Settings">⚙</button>
+  </div>
+</header>
+<main>
+    <section id="practice" aria-label="Learning mode"><div class="row">
+      <label>Mode <select id="mode" disabled><option value="tutor">Tutor</option><option value="viva">Viva</option><option value="teach-back">Teach-back</option><option value="revision">Revision</option></select></label>
+      <button id="hint" disabled>Ask for a hint</button></div>
+      <small id="modeStatus" role="status">Start a session to enable available learning modes.</small>
+      <p id="question" aria-live="polite" hidden></p><small id="score" aria-live="polite"></small>
+      <small id="feedback" aria-live="polite"></small>
+    </section>
+  <section id="lesson" aria-label="Lesson">
+
+    <div class="row"><strong id="step">VOICE LESSON</strong><b id="paused" hidden>Ⅱ Paused</b></div>
+    <h1 id="title">What would you like to learn?</h1>
+    <div id="card"><p>Ask in Hindi, Marathi or a mix of English and either language. Interrupt anytime to ask about a step.</p></div>
+
+  </section>
+  <details id="transcript" open>
+    <summary><i class="wave"></i>Live transcript</summary>
+    <button id="latest" hidden>Jump to latest ↓</button><div id="log" role="log" tabindex="0"><p id="empty">Your conversation will appear here.</p></div>
+  </details>
+</main>
+<footer>
+  <div class="controls">
+    <div><strong id="activity">Ready to start</strong>
+      <small id="notice">Starting sends speech and questions to Sarvam. Use a headset.</small>
+    </div>
+    <canvas id="levels" height="56" width="500" aria-label="Audio level history"></canvas>
+    <label>Reply <select id="lang"><option value="auto">Auto</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option></select></label>
+    <button id="go" class="primary">Start live session</button>
+    <button id="mute" title="Alt + M" hidden>Mute mic</button>
+    <button id="stop" title="Alt + E" hidden>End session</button>
+  </div>
+  <div class="hud">
+    <div>VAD <output id="vad">Idle</output> <small id="detectorHud">Off</small></div>
+    <div>Detected <output id="detected">—</output></div>
+    <div>Reply <output id="language">Auto</output></div>
+    <div>TTFA <output id="ttfa">—</output></div>
+    <div>Cutoff <output id="cut">—</output></div>
+    <div>Terms <output id="count">—/50</output></div>
+    <button class="plain" id="details">Details ↗</button><button id="notes">Notes</button>
+  </div>
+</footer>
+<dialog id="panel" aria-label="Session settings and details">
+  <form method="dialog"><button>Close ×</button></form>
+  <h2>Session settings</h2>
+  <label>Topic <select id="subject"><option>Open lesson</option><option>Binary search</option><option>Electricity</option><option>Mechanics</option><option>Custom</option></select></label>
+  <p><label>Keyterms · separate with commas<input id="terms" autocomplete="off"></label></p>
+  <button id="apply" disabled>Update vocabulary</button>
+  <span id="ack" role="status"></span><p id="confirmed">No confirmed terms</p>
+  <label>VAD threshold <input id="threshold" type="range" min=".004" max=".14" step=".001" value=".025"></label>
+  <label><input type="checkbox" id="visual" checked> Show lesson visuals</label>
+  <p id="device"></p><p>Effective VAD detector <output id="detector" aria-live="polite">Off</output></p><button id="retryVad" disabled>Retry neural VAD</button>
+  <details id="bench"><summary>Benchmark only · WAV replay</summary>
+    <p>Choose a 16 kHz mono WAV before starting. End replay to return to live input. Replay sends audio to Sarvam.</p>
+    <input id="clip" type="file" accept=".wav"><button id="play" disabled>Run clip</button>
+  </details>
+  <h2>Session details</h2>
+  <p id="summary">No replies yet</p><p id="timing"></p>
+  <details><summary>Timing, drops and usage</summary><pre id="stats"></pre></details>
+  <p>Output timestamps map rendered samples to browser time. Estimates include audio buffers. Neither verifies acoustic latency.</p>
+  <button id="save">Save redacted JSON trace</button> <button id="saveVisual">Save visual evidence</button>
+</dialog>
+<dialog id="preview" aria-label="Session notes">
+  <form method="dialog"><button>Close ×</button></form>
+  <h2>Session notes</h2>
+  <div class="row"><select id="locale" aria-label="Notes language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="mr">मराठी</option></select>
+    <button id="copy">Copy</button><button id="download">Markdown ↓</button><button id="print">Print / PDF</button>
+  </div>
+  <small>Headings follow your selection. Original wording and quantities are preserved.</small>
+  <pre id="markdown"></pre>
+</dialog>
+<script src="hud.js"></script>
+<script src="visuals.js"></script>
+<script src="notes.js"></script>
+<script src="main.js"></script>
+</body></html>

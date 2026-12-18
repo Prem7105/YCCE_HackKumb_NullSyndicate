@@ -1,0 +1,118 @@
+*{box-sizing:border-box}
+:root{--ink:#1c1820;--purple:#650abb;--rule:1px solid #b7afa8;--paper:#fcf9f5}
+body{margin:0;background:var(--paper);color:var(--ink);font:clamp(16px,1.35vw,22px)/1.45 "Segoe UI","Nirmala UI",sans-serif;display:grid;grid-template-rows:auto 1fr auto;height:100dvh}
+button,select,input{font:inherit;color:inherit;background:transparent;padding:.54em .8em;border:var(--rule);border-radius:12px;max-width:100%}
+button,summary,select{font-weight:650;cursor:pointer}
+button:hover:enabled,summary:hover{background:#eadff8;color:#391263}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #9370db;outline-offset:2px}
+[hidden]{display:none!important}
+header,.row,.controls,.hud,.codeTop,article div{display:flex;align-items:center;gap:1em;justify-content:space-between}
+header,.controls,.hud{padding:1rem 2.5vw}
+header{border-bottom:var(--rule)}
+.plain{border:0;padding:.3em}
+#settings{font-size:1.45em;line-height:1}
+.brand,summary{display:flex;align-items:center;gap:.65em}
+.brand{font-size:1.65em;letter-spacing:-.04em}
+.wave,.wave:after,.wave:before{display:inline-block;background:var(--purple);height:1.15em;width:.17em;border-radius:1em;position:relative;margin:0 .65em}
+.wave:after,.wave:before{content:"";position:absolute;margin:0;top:20%;height:60%;left:-.32em}
+.wave:after{left:.32em}
+.wave{box-shadow:none}
+#topicButton span{margin:0 .6em;color:#877e85}
+#status:before{content:"";display:inline-block;width:.55em;height:.55em;background:#948c97;border-radius:50%;margin-right:.5em}
+#status.live:before{background:green}
+time,output{font-variant-numeric:tabular-nums}
+main{display:grid;grid-template-columns:59fr 41fr;min-height:0}
+#lesson,#transcript{min-width:0;padding:2vw 2.5vw;overflow:auto}
+#step,#activity,mark,#status.live{color:var(--purple);background:none;font-weight:700}
+#step{letter-spacing:.1em;font-size:.9em}
+h1{font:500 clamp(36px,4vw,80px)/1.12 Georgia,"Nirmala UI",serif;letter-spacing:-.035em;margin:.28em 0 .65em}
+#lesson:has(#card>p:only-child){background:radial-gradient(ellipse at bottom left,#eee5fa,transparent 64%)}
+#card>p{max-width:38ch;color:#544e5a;font-size:1.2em}
+#lesson,#log,dialog{overflow-wrap:anywhere}
+#transcript{border-left:var(--rule)}
+#transcript[open]{display:flex;flex-direction:column}
+#transcript summary{font-size:1.4em;padding-bottom:.75em}
+summary:after{content:"＋";margin-left:auto}
+details[open]>summary:after{content:"−"}
+#log{overflow:auto;flex:1;scrollbar-width:thin}
+article{margin:0 0 1.25em;font-size:1.1em;white-space:pre-wrap}
+article time,small,#empty,.partial{font-size:.85em;color:#615a63}
+article div{margin-bottom:.2em}
+.partial,.interruption{font-style:italic}
+.interruption,#paused{color:#994508}
+.controls,.hud{border-top:var(--rule);flex-wrap:wrap}
+.controls{padding-block:1.3em}
+.controls>div{max-width:35%}
+small{display:block}
+canvas{flex:1;min-width:60px;width:10%;height:56px}
+.primary,#mute,#stop{border-radius:2em;padding:.85em 1.2em}
+.primary{background:var(--purple);color:white}
+#mute{border:2px solid var(--purple);color:var(--purple)}
+#stop{background:#be3342;color:white}
+.hud{font-size:.83em;font-weight:700;gap:.6em}
+output{font:normal 1em Consolas,monospace;margin-left:.25em}
+dialog{border:var(--rule);border-radius:18px;width:min(94vw,680px);padding:1.5em;background:var(--paper);color:inherit}
+dialog::backdrop{background:#21132c66}
+dialog .row,.row{flex-wrap:wrap}
+form{float:right}
+h2{margin-top:0}
+#terms{width:100%}
+dialog details,#practice{margin-top:1em;border-top:var(--rule);padding:1em 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.formula{font:1.55em/1.6 Georgia,"Nirmala UI",serif;padding:.8em;background:#efe7fa;border-left:4px solid var(--purple);white-space:pre-wrap}
+.array{display:flex;gap:.5em;overflow:auto;padding:.4em 0}
+.cell{flex:1;text-align:center;min-width:3.1em;color:var(--purple);font:600 .88em Consolas,monospace}
+.cell b{display:block;padding:.5em .15em;border:1.5px solid #746c65;border-radius:8px;font:600 1.65em Georgia;color:var(--ink);margin:.2em 0}
+.cell .mid{background:var(--purple);color:white}
+.dim{opacity:.55}
+.code{background:#201e26;border-radius:14px;color:white;overflow:hidden;margin-top:1em;font-size:.9em}
+.codeTop{background:#302e37;padding:.4em 1em}
+.code code{display:block;overflow:auto;padding:.5em;white-space:pre;line-height:1.5;counter-reset:line}
+.code code div{min-width:100%;width:max-content;padding:0 .6em}
+.code code div:before{counter-increment:line;content:counter(line);display:inline-block;width:2em;color:#d3cddb}
+.active{background:#574078;border-radius:4px}
+@media(prefers-reduced-motion:no-preference){button{transition:background .15s}}
+@media(max-width:800px){
+ body{grid-template-rows:auto minmax(0,1fr) auto}
+ header{flex-wrap:wrap;gap:.35em}
+ #topicButton{order:3;width:100%;text-align:left}
+ .brand{font-size:1.35em}
+ main{display:block;overflow:auto}
+ #lesson,#transcript,header,.controls,.hud{padding:14px}
+ #lesson{min-height:32vh}
+ #transcript{border:0;border-top:var(--rule)}
+ #transcript summary{font-size:1.1em;padding:0}
+ #log{margin-top:.8em;max-height:36vh}
+ .controls{gap:.5em}
+ .controls>div{max-width:70%}
+ .controls label{font-size:.85em}
+ .controls select{padding:.35em}
+ .controls button{font-size:.88em;padding:.65em .85em}
+ .hud{font-size:.76em;padding-block:7px}
+ .controls{padding-block:8px}
+ .controls small{font-size:.75em}
+ #lesson{padding-bottom:0}
+ #lesson h1{font-size:30px}
+ canvas{height:38px}
+ footer{background:var(--paper)}
+}
+@media print{
+ body{display:block;height:auto;background:white}
+ body> :not(#preview),#preview>*:not(pre){display:none!important}
+ #preview[open]{position:static;max-width:none;display:block;overflow:visible;border:none;padding:0;width:auto;max-height:none}
+ #preview::backdrop{background:none}
+ #markdown{font:12pt/1.6 "Segoe UI","Nirmala UI",sans-serif;orphans:3;widows:3}
+}
+.code .keyword{color:#c5a5ff}.code .number{color:#f4d995}.code .comment{color:#b6d08b} #latest{align-self:flex-end;margin-bottom:.5em;font-size:.8em}
+
+@media(min-width:801px) and (max-height:850px){#lesson h1{margin:.2em 0 .38em;font-size:clamp(34px,3.6vw,62px)}#lesson{padding-top:1.4vw;padding-bottom:1vw}.code{margin-top:.65em}.codeTop{padding:.25em .8em}.code code{font-size:.85em;line-height:1.35}.cell b{padding:.35em .15em}}#practice{padding:.45em 0;margin:0 0 .65em;border-top:0;border-bottom:var(--rule);font-size:.88em}#practice p{margin:.35em 0}#practice small{margin:.2em 0}#practice button,#practice select{padding:.3em .55em}
+/* Keep lesson diagrams and code in view while the learning mode remains accessible. */
+@media(min-width:801px){
+  main{grid-template-areas:"lesson practice" "lesson transcript";grid-template-rows:auto minmax(0,1fr)}
+  #lesson{grid-area:lesson}
+  #practice{grid-area:practice;margin:0;padding:1em 2.5vw .7em;border-left:var(--rule);min-width:0;max-height:32vh;overflow:auto}
+  #transcript{grid-area:transcript;min-height:0}
+}
+@media(max-width:800px){#practice{margin:0;padding:.75em 14px}}
+#detectorHud{display:block;color:var(--purple);font-weight:650}
