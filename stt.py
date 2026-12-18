@@ -51,7 +51,9 @@ def normalize_terms(terms: Iterable[str]) -> tuple[str, ...]:
 def load_glossary() -> dict[str, tuple[str, ...]]:
     """Return validated topic packs for use with update_terms."""
     data = json.loads(Path(__file__).with_name("glossary.json").read_text(encoding="utf-8"))
-    return {topic: normalize_terms(terms) for topic, terms in data.items()}
+    topics = {topic: normalize_terms(terms) for topic, terms in data.items()}
+    topics["graphs"] = topics["graph"]
+    return topics
 
 
 @dataclass

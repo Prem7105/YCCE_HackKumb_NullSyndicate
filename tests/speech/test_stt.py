@@ -43,7 +43,9 @@ class VocabularyTests(unittest.TestCase):
 
     def test_topic_packs(self):
         glossary = load_glossary()
-        self.assertEqual(set(glossary), {"circuits", "graphs", "calculus", "signals"})
+        self.assertEqual(set(glossary), {"circuits", "graph", "graphs", "calculus", "signals",
+                                        "complexity", "algebra", "probability", "ml"})
+        self.assertIs(glossary["graph"], glossary["graphs"])
         for terms in glossary.values():
             self.assertTrue(terms)
             self.assertEqual(terms, normalize_terms(terms))
