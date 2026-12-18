@@ -135,6 +135,12 @@ class ReplayTests(unittest.IsolatedAsyncioTestCase):
             for i in range(0,40,2):
                 self.assertEqual(jobs[i]["pcm"],jobs[i+1]["pcm"])
                 self.assertNotEqual(jobs[i]["condition"],jobs[i+1]["condition"])
+            original_gloss = gloss.copy()
+            gloss.pop("graph")
+            g.write_text(json.dumps(gloss))
+            with self.assertRaisesRegex(ValueError, "missing exact suite topic keys: graph"):
+                load_workload(m,g,root)
+            g.write_text(json.dumps(original_gloss))
             (root/"mixed/01.wav").write_bytes(b"modified")
             with self.assertRaises(ValueError):
                 load_workload(m,g,root)

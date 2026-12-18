@@ -1,0 +1,21 @@
+{
+  "source": "pending",
+  "candidate_sha": null,
+  "manifest_sha256": null,
+  "calibration_reference": null,
+  "ttfa_source": null,
+  "rows": null,
+  "interruptions": [],
+  "rapid_double_interruption_verified": null,
+  "live_unseen_mic_verified": null,
+  "vocabulary_ack_verified": null,
+  "noise": [
+    {"mode":"ambient","duration_s":null,"false_starts":null},
+    {"mode":"playback","duration_s":null,"false_starts":null}
+  ],
+  "corrections": {"attempted":null,"missed":null},
+  "network": [],
+  "visual": null,
+  "tokens": null,
+  "clean_clone_verified": null
+}

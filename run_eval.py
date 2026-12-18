@@ -66,6 +66,9 @@ def load_workload(manifest_path, glossary_path, root):
     glossary = json.loads(glossary_bytes)
     if not isinstance(glossary, dict):
         raise ValueError("Expected a topic-to-terms glossary object")
+    missing_topics = sorted({q["topic"] for q in bench.suite} - set(glossary))
+    if missing_topics:
+        raise ValueError("Glossary missing exact suite topic keys: " + ", ".join(missing_topics))
     by_id = {c["id"]: c for c in clips}
     jobs = []
     for q in bench.suite:
