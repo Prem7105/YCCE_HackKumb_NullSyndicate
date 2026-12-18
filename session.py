@@ -115,6 +115,7 @@ class Session:
         self.detected = None
         self.language = "hi-IN"
         self.preference = "auto"
+        self.preference_source = 'auto'
         self.mode = "tutor"
         self.topic = None
         self.topics = deque(maxlen=24)

@@ -6,6 +6,36 @@ from router import classify
 
 
 class LanguageFollowupTests(unittest.IsolatedAsyncioTestCase):
+    async def test_new_english_question_clears_voice_language_but_not_manual_override(self):
+        voice = app.VoiceConnection(None, {}, None)
+        state = voice.state
+        voice.structured_reply = AsyncMock()
+        with patch.object(app, 'USE_INDIC_ADAPTERS', False), patch.object(app, 'TOKEN_EVAL_MODE', 'optimized'):
+            for turn, source, expected in [(1, 'voice', 'en-IN'), (2, 'manual', 'hi-IN')]:
+                state.start_turn(turn)
+                state.preference, state.preference_source = 'hi-IN', source
+                state.detected = 'en-IN'
+                state.question = 'Tell me about binary search in Python, full code.'
+                await voice.respond(turn, 'hi-IN')
+                self.assertEqual(voice.structured_reply.await_args.args[1], expected)
+
+    async def test_full_code_uses_dedicated_schema_and_python_followup(self):
+        voice = app.VoiceConnection(None, {}, None)
+        voice.state.start_turn(1)
+        voice.state.question = 'Full Python code for a square function'
+        voice.request_json = AsyncMock(return_value={'title': 'Python square',
+                                                     'lines': ['def square(x):', '    return x * x'],
+                                                     'text': 'Here is the complete function.'})
+        voice.speak_local = AsyncMock()
+        await voice.structured_reply(1, 'en-IN', ('sarvam', 'fixture', '', None))
+        self.assertEqual(voice.request_json.await_args.args[4], 'code.visual')
+        self.assertEqual(voice.request_json.await_args.kwargs['max_tokens'], 1100)
+        self.assertEqual(voice.speak_local.await_args.kwargs['scene']['lines'][1], '    return x * x')
+        self.assertEqual(classify('In Python.').intent, 'followup')
+        voice.request_json.side_effect = ValueError('truncated JSON')
+        await voice.structured_reply(1, 'en-IN', ('sarvam', 'fixture', '', None))
+        self.assertIn('code response was incomplete', voice.speak_local.await_args.args[2])
+
     async def test_code_scene_contains_actual_lines_not_spoken_source(self):
         voice = app.VoiceConnection(None, {}, None)
         voice.state.start_turn(1)

@@ -78,6 +78,8 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
     aliases.update(known)
     variable_names = "|".join(re.escape(name) for name in sorted(aliases, key=len, reverse=True))
     direct = text.rstrip(".")
+    if mode == 'tutor' and direct in {'in python', 'python में', 'python मध्ये'}:
+        return Intent('followup', values={'request': 'Show the full Python code for this topic'})
     if direct in {"and", "आणि", "और", "tell me about", "what is", "explain me", "click"}:
         return Intent("clarify", 0.5, {"reason": "incomplete"})
     if mode == 'tutor' and direct in {
@@ -163,6 +165,9 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
 
 
 MESSAGES = {
+    'code_failed': ('The code response was incomplete. Please ask for the code again.',
+                    'Code का जवाब अधूरा था। कृपया code फिर से माँगें।',
+                    'Code चे उत्तर अपूर्ण होते। कृपया code पुन्हा मागा।'),
     'code_ready': ('The requested code is on the lesson panel. You can copy it or ask about a line.',
                    'माँगा गया code lesson panel पर है। इसे copy करें या किसी line के बारे में पूछें।',
                    'मागितलेला code lesson panel वर आहे। तो copy करा किंवा एखाद्या line बद्दल विचारा।'),

@@ -789,6 +789,7 @@ class VoiceConnection:
                 self.mark("terms.pending", revision=revision, pending_count=len(event.terms))
         elif isinstance(event, LanguageChange):
             state.preference = event.value
+            state.preference_source = 'manual'
             self.mark("language.changed", preference=event.value)
         elif isinstance(event, PlaybackReceipt):
             previous_mode = state.mode
@@ -1421,6 +1422,7 @@ class VoiceConnection:
             return
         if name == "language":
             state.preference = options["value"]
+            state.preference_source = 'voice'
             if state.preference != "auto":
                 state.language = lang = state.preference
             self.mark("language.changed", turn, preference=state.preference)
@@ -1529,7 +1531,7 @@ class VoiceConnection:
         )
         return await self.request_json(turn, config, instruction, state.question, "structured")
 
-    async def request_json(self, turn, config, instruction, content, route):
+    async def request_json(self, turn, config, instruction, content, route, *, max_tokens=600):
         state = self.state
         usage = state.usage
         retry = getattr(self, "retrying_turn", None) == turn
@@ -1546,7 +1548,7 @@ class VoiceConnection:
         buffer = ""
         status = "ok"
         try:
-            async with asyncio.timeout(12), aclosing(provider.stream_response(messages, 600)) as stream:
+            async with asyncio.timeout(12), aclosing(provider.stream_response(messages, max_tokens)) as stream:
                 async for delta in stream:
                     if not state.current(turn):
                         raise asyncio.CancelledError
@@ -1578,6 +1580,31 @@ class VoiceConnection:
             usage.record(provider.name, provider.get_usage())
 
     async def structured_reply(self, turn, lang, config):
+        if re.search(r'\b(?:code|python|javascript|implementation)\b', normalize(self.state.question)):
+            instruction = (
+                'Return only JSON with title, lines and text. Provide one complete implementation '
+                'in the requested programming language. lines is an array of at most 24 code lines, '
+                'each at most 180 characters. Preserve indentation; no markdown fences. '
+                'text is one short spoken introduction; do not read source code aloud. '
+                f'Write text in {REPLY_LANGUAGES.get(lang, lang)}. '
+                'If the algorithm or required task is unclear, return only a text clarification with lines=[]. '
+                'Never execute generated code.'
+            )
+            try:
+                output = await self.request_json(turn, config, instruction, self.state.question,
+                                                 'code.visual', max_tokens=1100)
+                text = output.get('text')
+                if output.get('lines') == [] and isinstance(text, str) and text.strip():
+                    await self.speak_local(turn, lang, text)
+                    return
+                scene = build_scene({'type': 'code', 'title': output.get('title', 'Code'),
+                                     'lines': output.get('lines'), 'line': 1})
+                await self.speak_local(turn, lang,
+                                       text if isinstance(text, str) and text.strip() else localized('code_ready', lang),
+                                       scene=scene)
+            except (ValueError, SceneError):
+                await self.speak_local(turn, lang, localized('code_failed', lang))
+            return
         try:
             output = await self.extract_request(turn, lang, config)
             if output.get("kind") == "math":
@@ -1765,6 +1792,7 @@ class VoiceConnection:
             )
             if intent.intent == 'language' and state.last_question and state.mode == 'tutor':
                 state.preference = state.language = lang = intent.values['value']
+                state.preference_source = 'voice'
                 self.mark('language.changed', turn, preference=state.preference)
                 state.question = state.last_question
                 intent = classify(state.question, variables, mode=state.mode)
@@ -1777,6 +1805,15 @@ class VoiceConnection:
                 state.question = f"{state.last_question}\nFollow-up: {intent.values['request']}"[:1024]
                 intent = Intent('question')
             elif intent.intent in {'question', 'binary_search'} and state.mode == 'tutor':
+                if state.preference_source == 'voice':
+                    detected = (state.detected or '').split('-')[0]
+                    new_language = {'en': 'en-IN', 'hi': 'hi-IN', 'mr': 'mr-IN'}.get(detected)
+                    if re.match(r'^(?:tell me|explain|what|give me|about)\b', normalize(state.question)) and not re.search(r'[\u0900-\u097f]', state.question):
+                        new_language = 'en-IN'
+                    if new_language:
+                        state.preference = 'auto'
+                        state.preference_source = 'auto'
+                        state.language = lang = new_language
                 if normalize(state.question).rstrip('.') not in {'hello', 'hi', 'नमस्ते', 'नमस्कार'}:
                     state.last_question = state.question
             if intent.intent == 'question' and state.mode == 'tutor':
