@@ -119,6 +119,14 @@ _STOPWORDS = frozenset("""a an and are as at be by for from has have how if in i
 
 _ALL_UNSUPPORTED = frozenset(w for phrases in _UNSUPPORTED.values() for phrase in phrases for w in phrase.split())
 
+# Generic cross-domain words that must not independently corroborate a fuzzy
+# alias hit or trigger single-word fuzzy substitution collisions (e.g.
+# "function" vs "junction", or generic "point" corroborating an electrical node).
+_GENERIC_TERMS = frozenset("""point points value values change changes changing rate rates
+    field fields current power function functions number numbers total where equals equal
+    using gives given small large first second single between higher lower based means
+    called known""".split())
+
 
 def _normalize_spelling(token: str) -> str:
     """Fold common British/American -ise/-ize spellings on longer Latin tokens."""
@@ -285,7 +293,7 @@ def compile_entry(card: dict) -> Entry:
     return Entry(
         card, frozenset(aliases - shared), frozenset(shared), symbols, relations,
         frozenset(map(normalize, card["units"])), tuple(map(words, card["exclusions"])),
-        frozenset(w for w in definitions.split() if len(w) >= 5),
+        frozenset(w for w in definitions.split() if len(w) >= 5 and w not in _GENERIC_TERMS),
         fuzzy_terms, dict(counts), doc_len, dev_trigrams,
     )
 
@@ -462,6 +470,7 @@ def analyze(query: str, entries: tuple[Entry, ...], explicit: str | None = None)
         if t.isascii() and t.isalpha() and len(t) >= 6
         and t not in _STOPWORDS and t not in _ALL_SHARED
         and t not in _ALL_UNSUPPORTED and t not in _NEGATE
+        and t not in _GENERIC_TERMS
         and t.casefold() not in _UNIT_WORDS
     ]
     k1, b = 1.2, 0.75
@@ -517,12 +526,24 @@ def analyze(query: str, entries: tuple[Entry, ...], explicit: str | None = None)
         # unknown contexts (e.g. "financial derivativ") continue to abstain cleanly.
         if strength == 0 and q_fuzzy_candidates and entry.fuzzy_terms:
             fuzzy_hits = 0
+            first_char_same = False
             for qt in q_fuzzy_candidates:
                 if qt in entry.fuzzy_terms:
                     continue
-                if any(_is_osa_distance_one(qt, ct) for ct in entry.fuzzy_terms):
-                    fuzzy_hits += 1
-            if fuzzy_hits and (fuzzy_hits >= 2 or domain in domains or overlap >= 1 or bm25_hits >= 1):
+                for ct in entry.fuzzy_terms:
+                    if _is_osa_distance_one(qt, ct):
+                        # First-letter substitution frequently collides unrelated real
+                        # words across domains (e.g. "function" vs "junction", "bound"
+                        # vs "sound"). Require domain context or multiple fuzzy hits.
+                        if len(qt) == len(ct) and qt[0] != ct[0] and qt[1:] == ct[1:]:
+                            if domain in domains:
+                                fuzzy_hits += 1
+                        else:
+                            fuzzy_hits += 1
+                            first_char_same = True
+                        break
+            if fuzzy_hits and (fuzzy_hits >= 2 or domain in domains
+                               or (first_char_same and (overlap >= 1 or bm25_hits >= 1))):
                 strength = 3
         excluded = any(contains(text, phrase) for phrase in entry.exclusions)
         # In a comparison the other named domain is a proposed alternative.
