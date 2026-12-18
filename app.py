@@ -1104,14 +1104,15 @@ class VoiceConnection:
     async def math_work(self, operation, *args):
         # Bound both outstanding jobs and caller wait time. A running job retains its slot
         # until it completes, including when the caller is cancelled by speech onset.
-        if not MATH_SLOTS.acquire(blocking=False):
+        slots = MATH_SLOTS
+        if not slots.acquire(blocking=False):
             raise ProviderFailure("math_busy")
         try:
             future = MATH_POOL.submit(operation, *args)
         except RuntimeError:
-            MATH_SLOTS.release()
+            slots.release()
             raise
-        future.add_done_callback(lambda _: MATH_SLOTS.release())
+        future.add_done_callback(lambda _: slots.release())
         async with asyncio.timeout(MATH_TIMEOUT):
             return await asyncio.wrap_future(future)
 
@@ -1404,12 +1405,11 @@ class VoiceConnection:
                 async with asyncio.timeout(25):
                     await self.legacy_reply(turn, lang)
                 return
+            structured = numeric_candidate(state.question) or re.search(r"\bbinary search\b.*\d", normalize(state.question))
+            reply = self.structured_reply if structured else self.stream_tutor
             try:
                 async with asyncio.timeout(25):
-                    if numeric_candidate(state.question) or re.search(r"\bbinary search\b.*\d", normalize(state.question)):
-                        await self.structured_reply(turn, lang, config)
-                    else:
-                        await self.stream_tutor(turn, lang, config)
+                    await reply(turn, lang, config)
             except Exception as exc:
                 if failure_code(exc) in {"tts_codec", "tts_provider_error", "empty_speech", "output_backpressure"}:
                     raise
@@ -1422,7 +1422,7 @@ class VoiceConnection:
                 state.usage.retried += 1
                 self.mark("llm.retry", turn, provider=fallback[0], previous_provider=config[0])
                 async with asyncio.timeout(25):
-                    await self.stream_tutor(turn, lang, fallback)
+                    await reply(turn, lang, fallback)
         except Exception as exc:
             if state.current(turn):
                 self.discard_output()
