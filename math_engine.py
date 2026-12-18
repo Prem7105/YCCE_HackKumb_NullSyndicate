@@ -312,6 +312,18 @@ def calculate(request: dict) -> dict:
     return payload
 
 
+def kirchhoff_example(*, voltage=False):
+    """A single-loop voltage example or a junction with two outgoing branches."""
+    unit = "volt" if voltage else "ampere"
+    given, first, remaining = ("V_source", "V_1", "V_2") if voltage else ("I_in", "I_1", "I_2")
+    return {
+        "operation": "calculate", "target": remaining,
+        "relation": {"op": "subtract", "args": [given, first]},
+        "variables": {given: {"value": 12 if voltage else 5, "unit": unit},
+                      first: {"value": 7 if voltage else 2, "unit": unit}},
+    }
+
+
 def grade_quantity(answer: str, expected: dict) -> str:
     """Compare a recognized numerical answer against an already verified result."""
     if type(expected.get("value")) not in (int, float):

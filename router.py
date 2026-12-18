@@ -37,6 +37,15 @@ LANGUAGES = {
     "मराठी": "mr-IN", "english": "en-IN", "अंग्रेजी": "en-IN", "इंग्रजी": "en-IN",
     "auto": "auto",
 }
+PROGRAMMING_LANGUAGES = ("python", "javascript", "java", "c++")
+
+
+def programming_language(text):
+    names = "|".join(re.escape(name) for name in PROGRAMMING_LANGUAGES)
+    matches = re.findall(rf"(?<!\w)({names})(?![\w+])", normalize(text))
+    return matches[-1] if matches else None
+
+
 VARIABLES = {
     "current": "I", "करंट": "I", "धारा": "I", "प्रवाह": "I", "i": "I",
     "resistance": "R", "प्रतिरोध": "R", "रोध": "R", "रेझिस्टन्स": "R", "r": "R",
@@ -82,7 +91,31 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
         return Intent('clarify', .5, {'reason':'language'})
     if direct in {'tell','till','um','uh'}:
         return Intent('clarify', .5, {'reason':'incomplete'})
+    if direct in {"ok", "okay", "theek", "thik", "theek hai", "barobar", "ho barobar",
+                  "\u0920\u0940\u0915", "\u0920\u0940\u0915 \u0939\u0948", "\u092c\u0930\u094b\u092c\u0930"}:
+        return Intent("acknowledge")
     if mode == 'tutor':
+        mixed_example = re.fullmatch(
+            r"(marathit|hindi mein|\u092e\u0930\u093e\u0920\u0940\u0924|\u0939\u093f\u0902\u0926\u0940 \u092e\u0947\u0902) "
+            r"(?:(?:numerical|\u0938\u093e\u0902\u0916\u094d\u092f\u093f\u0915) )?(?:example|udaharana?|\u0909\u0926\u093e\u0939\u0930\u0923) "
+            r"(?:dya|do|de|dijiye|\u0926\u094d\u092f\u093e|\u0926\u094b|\u0926\u0940\u091c\u093f\u090f)", direct,
+        )
+        if mixed_example:
+            language = "mr-IN" if mixed_example[1] in {"marathit", "\u092e\u0930\u093e\u0920\u0940\u0924"} else "hi-IN"
+            request = ("Give a concrete numerical example with quantities and result"
+                       if "numerical" in direct or "\u0938\u093e\u0902\u0916\u094d\u092f\u093f\u0915" in direct
+                       else "Give a concrete example")
+            return Intent("followup", values={"request": request, "language": language})
+        implementation = re.fullmatch(r"(?:write it in|change it to|convert it to) (python|javascript|java|c\+\+)", direct)
+        if implementation:
+            return Intent("followup", values={"request": f"Show the full code in {implementation[1]}"})
+        if direct in {"show its implementation", "show me its implementation"}:
+            return Intent("followup", values={"request": "Show the full implementation"})
+        complexity = re.fullmatch(r"(?:give|explain|what is)(?: me)?(?: the)? (time|space) complexity", direct)
+        if complexity:
+            return Intent("followup", values={"request": f"Explain its {complexity[1]} complexity", "prose": True})
+        if direct in {"dry run this", "dry run it"}:
+            return Intent("followup", values={"request": "Dry run the displayed algorithm with a concrete example", "prose": True})
         line = re.fullmatch(r'(?:what happens (?:on|at)|explain|show) line (\d+)', direct)
         if line:
             return Intent('code_explain', values={'line': int(line[1])})
@@ -109,6 +142,13 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
         return Intent('reexplain')
     if mode == 'tutor' and direct in {'with example', 'with an example', 'give an example', 'give me an example', 'example please', 'example do', 'उदाहरण दो', 'उदाहरण द्या', 'example 2 numerical', 'another numerical example', 'code dijiye', 'show the code', 'code please'}:
         return Intent('followup', values={'request': original})
+    if direct == "return to previous code":
+        return Intent("restore_code")
+    translation = re.fullmatch(r"translate (?:it|that|this|the last answer) (?:to|into) (english|hindi|marathi)", direct)
+    if translation:
+        return Intent("translate_once", values={"value": LANGUAGES[translation[1]]})
+    if direct in {"automatic language", "auto language", "use automatic language", "switch back to auto"}:
+        return Intent("language", values={"value": "auto"})
     short_language = re.fullmatch(r'(?:in|explain in|say it in|answer in)\s+(.+)', direct)
     if short_language and short_language[1] in LANGUAGES:
         return Intent('language', values={'value': LANGUAGES[short_language[1]], 'explain': True})
@@ -208,6 +248,24 @@ MESSAGES = {
     "teach_back": ("Explain the concept in your own words.", "यह बात अपने शब्दों में समझाओ।", "ही संकल्पना तुमच्या शब्दांत समजावून सांगा।"),
     "bookmark": ("I saved your bookmark.", "मैंने इसे बुकमार्क कर लिया।", "मी हा बुकमार्क जतन केला।"),
     "doubt": ("I saved your doubt for later.", "मैंने तुम्हारा सवाल बाद के लिए रख लिया।", "मी तुमची शंका नंतरसाठी जतन केली।"),
+    "example_current": (
+        "Suppose 5 A enters a junction and 2 A leaves through one branch. The other branch carries the difference. ",
+        "\u092e\u093e\u0928\u094b junction \u092e\u0947\u0902 5 A \u0906\u0924\u093e \u0939\u0948 \u0914\u0930 \u090f\u0915 branch \u0938\u0947 2 A \u091c\u093e\u0924\u093e \u0939\u0948\u0964 \u0926\u0942\u0938\u0930\u0940 branch \u092e\u0947\u0902 \u092c\u091a\u093e current \u091c\u093e\u0924\u093e \u0939\u0948\u0964 ",
+        "\u0938\u092e\u091c\u093e junction \u092e\u0927\u094d\u092f\u0947 5 A \u092f\u0947\u0924\u094b \u0906\u0923\u093f \u090f\u0915\u093e branch \u092e\u0927\u0942\u0928 2 A \u091c\u093e\u0924\u094b. \u0926\u0941\u0938\u0931\u094d\u092f\u093e branch \u092e\u0927\u0942\u0928 \u0909\u0930\u0932\u0947\u0932\u093e current \u091c\u093e\u0924\u094b. ",
+    ),
+    "example_voltage": (
+        "Suppose a single loop has a 12 V source and a 7 V drop across the first component. The second drop is the difference. ",
+        "\u092e\u093e\u0928\u094b loop \u092e\u0947\u0902 source 12 V \u0939\u0948 \u0914\u0930 \u092a\u0939\u0932\u093e voltage drop 7 V \u0939\u0948\u0964 \u0926\u0942\u0938\u0930\u093e drop \u0907\u0928\u0915\u093e \u0905\u0902\u0924\u0930 \u0939\u0948\u0964 ",
+        "\u0938\u092e\u091c\u093e loop \u092e\u0927\u0940\u0932 source 12 V \u0906\u0939\u0947 \u0906\u0923\u093f \u092a\u0939\u093f\u0932\u093e voltage drop 7 V \u0906\u0939\u0947. \u0926\u0941\u0938\u0930\u093e drop \u092f\u093e\u0902\u091a\u094d\u092f\u093e\u0924\u0940\u0932 \u092b\u0930\u0915 \u0906\u0939\u0947. ",
+    ),
+    "clarify_context_capacity": (
+        "Topic memory is full. Finish a pending question or reset the session before opening a new topic.",
+        "\u0928\u092f\u093e topic \u0916\u094b\u0932\u0928\u0947 \u0938\u0947 \u092a\u0939\u0932\u0947 \u092c\u093e\u0915\u0940 \u0938\u0935\u093e\u0932 \u092a\u0942\u0930\u093e \u0915\u0930\u0947\u0902 \u092f\u093e session reset \u0915\u0930\u0947\u0902\u0964",
+        "\u0928\u0935\u093e topic \u0909\u0918\u0921\u0923\u094d\u092f\u093e\u092a\u0942\u0930\u094d\u0935\u0940 \u0909\u0930\u0932\u0947\u0932\u093e \u092a\u094d\u0930\u0936\u094d\u0928 \u092a\u0942\u0930\u094d\u0923 \u0915\u0930\u093e \u0915\u093f\u0902\u0935\u093e session reset \u0915\u0930\u093e.",
+    ),
+    "clarify_context": ("Which topic or problem should we work on?",
+                        "\u0915\u093f\u0938 \u0935\u093f\u0937\u092f \u092f\u093e \u0938\u0935\u093e\u0932 \u092a\u0930 \u0915\u093e\u092e \u0915\u0930\u0947\u0902?",
+                        "\u0915\u094b\u0923\u0924\u094d\u092f\u093e \u0935\u093f\u0937\u092f\u093e\u0935\u0930 \u0915\u093f\u0902\u0935\u093e \u092a\u094d\u0930\u0936\u094d\u0928\u093e\u0935\u0930 \u0915\u093e\u092e \u0915\u0930\u093e\u092f\u091a\u0947?"),
     "clarify_language": ("Choose Hindi, Marathi, or English.", "हिंदी, मराठी या English चुनो।", "हिंदी, मराठी किंवा English निवडा।"),
     "clarify_incomplete": ("Please finish your question.", "कृपया अपना सवाल पूरा बताइए।", "कृपया तुमचा प्रश्न पूर्ण सांगा।"),
     "clarify_variable": ("Which independent quantity and unit should I change?", "कौन सी दी हुई राशि और unit बदलनी है?", "कोणते दिलेले परिमाण आणि unit बदलायचे?"),

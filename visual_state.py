@@ -61,6 +61,36 @@ def binary_search_steps(values, target) -> list[dict]:
     return [validate_scene({**item, "total_steps": len(steps)}) for item in steps]
 
 
+BINARY_SEARCH_CODE = {
+    "python": [
+        "def binary_search(values, target):",
+        "    low, high = 0, len(values) - 1",
+        "    while low <= high:",
+        "        mid = low + (high - low) // 2",
+        "        if values[mid] == target:",
+        "            return mid",
+        "        if values[mid] < target:",
+        "            low = mid + 1",
+        "        else:",
+        "            high = mid - 1",
+        "    return -1",
+    ],
+    "c++": [
+        "#include <vector>",
+        "int binary_search(const std::vector<int>& values, int target) {",
+        "    int low = 0, high = static_cast<int>(values.size()) - 1;",
+        "    while (low <= high) {",
+        "        int mid = low + (high - low) / 2;",
+        "        if (values[mid] == target) return mid;",
+        "        if (values[mid] < target) low = mid + 1;",
+        "        else high = mid - 1;",
+        "    }",
+        "    return -1;",
+        "}",
+    ],
+}
+
+
 def validate_scene(scene: dict) -> dict:
     return SCENE.validate_python(scene).model_dump(exclude_none=True)
 

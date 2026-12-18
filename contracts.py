@@ -7,6 +7,7 @@ A completion receipt is a claim of rendered samples, not of comprehension.
 import base64
 import binascii
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from pydantic import (
     BaseModel, ConfigDict, Field, FiniteFloat, StringConstraints, TypeAdapter,
@@ -20,7 +21,7 @@ MAX_PCM_CHARS = 262_144
 MAX_SAFE_INTEGER = (1 << 53) - 1
 CLIENT_EVENTS = (
     "speech_start", "speech_end", "terms", "language", "playback.start",
-    "playback.complete", "playback.cut", "mode", "hint", "snapshot", "reset", "ping",
+    "playback.complete", "playback.cut", "mode", "hint", "snapshot", "reset", "ping", "context.select",
 )
 SERVER_KINDS = (
     "ready", "transcript.partial", "transcript.final", "pcm", "card", "ack",
@@ -121,13 +122,21 @@ class SessionControl(ClientEvent):
     event: Literal["snapshot", "reset"]
 
 
+class ContextSelect(ClientEvent):
+    event: Literal["context.select"]
+    session: SessionId
+    turn: Turn
+    context_revision: Turn
+    thread_id: SessionId
+
+
 class Ping(ClientEvent):
     event: Literal["ping"]
     nonce: Turn | None = None
 
 
 ClientMessage = Annotated[
-    SpeechBoundary | Terms | LanguageChange | PlaybackReceipt | ModeChange | Hint | SessionControl | Ping,
+    SpeechBoundary | Terms | LanguageChange | PlaybackReceipt | ModeChange | Hint | SessionControl | Ping | ContextSelect,
     Field(discriminator="event"),
 ]
 CLIENT = TypeAdapter(ClientMessage)
@@ -218,6 +227,7 @@ class ServerEvent(WireModel):
 class Features(WireModel):
     modes: bool = False
     hints: bool = False
+    context_v1: bool | None = None
 
 
 class Ready(ServerEvent):
@@ -310,6 +320,60 @@ class Error(ServerEvent):
 class ModeState(ServerEvent):
     kind: Literal["mode"]
     value: Mode
+
+
+RagDomain = Literal["circuits", "graph", "calculus", "signals", "complexity", "algebra", "probability", "ml"]
+ConceptId = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_.-]{1,80}$")]
+
+
+class ReviewedSource(WireModel):
+    source_id: ConceptId
+    source_label: Title
+    source_url: Annotated[str, StringConstraints(max_length=500)] | None
+
+    @field_validator("source_url")
+    @classmethod
+    def safe_url(cls, value):
+        if value is not None:
+            parsed = urlsplit(value)
+            if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+                    or any(char.isspace() or char == "\\" for char in value)):
+                raise ValueError("Expected an HTTPS source URL")
+        return value
+
+
+class RetrievalHit(ReviewedSource):
+    card_id: ConceptId
+    domain: RagDomain
+    sense: ConceptId
+    text: Annotated[str, StringConstraints(min_length=1, max_length=480)]
+
+
+class RetrievalChoice(WireModel):
+    domain: RagDomain
+    sense: ConceptId
+    label: Annotated[str, StringConstraints(min_length=1, max_length=80)]
+
+
+class RetrievalResult(WireModel):
+    v: Literal[1]
+    status: Literal["resolved", "clarify", "miss", "unavailable"]
+    domain: RagDomain | None
+    sense: ConceptId | None
+    hits: Annotated[list[RetrievalHit], Field(max_length=2)]
+    choices: Annotated[list[RetrievalChoice], Field(max_length=3)]
+    method: Literal["lexical", "hybrid", "none"]
+    corpus_version: ConceptId
+
+    @model_validator(mode="after")
+    def check_status(self):
+        if self.status == "resolved":
+            if not self.hits or self.choices or self.domain is None or self.sense is None:
+                raise ValueError("Resolved retrieval requires reviewed hits and a sense")
+        elif (self.hits or self.domain is not None or self.sense is not None
+              or (not 2 <= len(self.choices) <= 3 if self.status == "clarify" else self.choices)):
+            raise ValueError("Unexpected retrieval fields for status")
+        return self
 
 
 class Snapshot(ServerEvent):
