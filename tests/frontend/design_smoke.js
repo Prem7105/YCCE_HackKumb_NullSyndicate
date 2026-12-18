@@ -307,8 +307,15 @@ async function browserChecks(opts) {
         await evaluate('document.getElementById("notes").click()')
         await poll(()=>evaluate('document.getElementById("preview").open && !document.getElementById("print").disabled'))
         assert(await evaluate('document.getElementById("markdown").textContent.includes("Aaroh")'))
+        if(local){
+          await evaluate('document.getElementById("markdown").textContent="START-NOTES\\n"+Array.from({length:180},(_,i)=>"Synthetic pagination step "+i).join("\\n")+"\\nEND-NOTES"')
+          await cdp.send('Emulation.setEmulatedMedia',{media:'print'})
+          const top=await evaluate('document.getElementById("preview").getBoundingClientRect().top+scrollY')
+          assert(top>=-1,'long notes begin above the printable page: '+top)
+        }
         const pdf=await cdp.send('Page.printToPDF',{printBackground:true})
         assert(Buffer.from(pdf.data,'base64').subarray(0,4).toString()==='%PDF','invalid PDF data')
+        await cdp.send('Emulation.setEmulatedMedia',{media:'screen',features:[{name:'prefers-reduced-motion',value:'reduce'}]})
         await press('Escape','Escape',27)
         assert(await evaluate('!document.getElementById("preview").open'))
         return 'generated PDF in memory; native print dialog/pagination manual'

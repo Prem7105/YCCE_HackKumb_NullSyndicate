@@ -206,3 +206,8 @@ mark { background:var(--color-powder-blue); color:var(--ink); }
 }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; } }
 @media print { .skip-link { display:none; } .session-dock { display:none; } }
+/* Native dialogs are centered in the top layer. Long notes must start at the
+   page origin when printed, rather than losing their opening pages above it. */
+@media print {
+ #preview[open] { margin:0; inset:auto; height:auto; max-height:none; }
+}

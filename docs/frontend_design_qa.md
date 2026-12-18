@@ -258,3 +258,33 @@ A mocked FastAPI WebSocket timeout now emits matching session and revision=7.
 Core: 83 passed; evidence: 85 passed; frontend routes: 2 passed; frontend smoke:
 57 passed, 0 failed/skipped and 2 grouped manual checks. Core export smoke passes.
 All checks are offline/mocked; live provider and acoustic checks remain pending.
+
+
+### Visual and pagination review
+
+Reviewed runtime source 8823d257cf4abc5595c0e14d527607e5bd5ce83f in Chrome
+159 at 360, 768 and 1440 CSS px, with idle, synthetic 16-item binary-search/code,
+Hindi/Marathi transcript and Settings screenshots. Typography, panel spacing,
+wrapped array, code, speaker colors and controls were visually inspected.
+Actual Chrome Appearance zoom=200% again permits mouse/keyboard Settings use.
+No layout or production JavaScript changes were needed for these surfaces.
+
+A deeper print check found long notes were vertically centered above the page:
+the original PDF began at step 68/70 and omitted START-NOTES despite retaining
+END-NOTES. Print-only margin/inset reset fixes the dialog origin. The smoke
+harness now checks the long-notes print origin without relaxing other checks.
+At all three widths, fixed A4 exports span five pages and retain all 180
+synthetic numbered rows plus both markers (verified through PDF text extraction).
+Screenshots and generated PDFs are local temporary artifacts, not live evidence.
+The Chromium print engine is tested; native OS print dialog, physical printing,
+and Devanagari PDF text extraction fidelity remain unverified. Narrator exists
+but no spoken screen-reader output was observed through this environment.
+
+Frontend smoke 57 pass, 0 fail/skip (two grouped manual limitations remain);
+core 83, evidence 85 and static routes 2 pass. Audio harness, seven standalone
+audio suites and Chromium neural VAD smoke pass. Vocabulary failure correlation
+and preservation are covered by mocked frontend/core tests. No provider keys
+were present; live speech, physical microphone, acoustic latency and token
+savings remain pending. Start a credentialed local session with run.ps1; use a
+headset and verify speech, interruption, vocabulary ACK, viva and note delivery
+before live sign-off. Keys belong only in the server environment.
