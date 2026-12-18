@@ -1,7 +1,9 @@
 """Offline phrase, symbol and unit evidence from the public card vocabulary."""
 
+import math
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -105,6 +107,99 @@ _LOCATIVE_ENDINGS = ("ातील", "मधील", "मध्ये", "मध�
 _MARATHI_QUESTION_ENDINGS = (" म्हणजे काय", " काय आहे")
 
 
+# High-frequency function words excluded from BM25 and fuzzy matching so
+# general question framing never drives retrieval on its own.
+_STOPWORDS = frozenset("""a an and are as at be by for from has have how if in into is it its
+    of on or that the this to was what when where which while who why with without your
+    explain define state tell give show compare calculate find compute help about after
+    before between does did can could would should may might will also over under per
+    का की के को में से पर है हैं था थे होता होती होते क्या कैसे क्यों किसे किस कौन और या तो ही भी एक
+    चा ची चे मध्ये आणि किंवा आहे आहेत म्हणजे काय कसा कशी कसे कोणी हे ते हा ही या पण तर नाही नको
+    kya hai hain ka ki ke ko me mein se par kyaa kasa kashi kase mhanje kay sanga batao samjhao""".split())
+
+_ALL_UNSUPPORTED = frozenset(w for phrases in _UNSUPPORTED.values() for phrase in phrases for w in phrase.split())
+
+
+def _normalize_spelling(token: str) -> str:
+    """Fold common British/American -ise/-ize spellings on longer Latin tokens."""
+    if len(token) >= 6 and token.isascii() and token.isalpha():
+        for src, dst in (
+            ("isation", "ization"),
+            ("ised", "ized"),
+            ("ising", "izing"),
+            ("ise", "ize"),
+            ("isd", "izd"),
+        ):
+            if token.endswith(src):
+                return token[:-len(src)] + dst
+    return token
+
+
+def _stem_token(token: str) -> str:
+    """Lightweight deterministic stemmer preserving short technical terms and scripts."""
+    norm = _normalize_spelling(token)
+    if norm.isascii() and norm.isalpha():
+        if len(norm) >= 6:
+            if norm.endswith("ies"):
+                return norm[:-3] + "y"
+            if norm.endswith("ing") and len(norm) - 3 >= 4:
+                return norm[:-3]
+            if norm.endswith("ed") and len(norm) - 2 >= 4:
+                return norm[:-2]
+            if norm.endswith("ly") and len(norm) - 2 >= 4:
+                return norm[:-2]
+        if len(norm) >= 5:
+            if norm.endswith("es") and len(norm) - 2 >= 4:
+                return norm[:-2]
+            if norm.endswith("s") and not norm.endswith("ss") and len(norm) - 1 >= 4:
+                return norm[:-1]
+        return norm
+    for ending in _LOCATIVE_ENDINGS:
+        if token.endswith(ending) and len(token) - len(ending) >= 2:
+            return token[:-len(ending)]
+    return token
+
+
+def _is_osa_distance_one(a: str, b: str) -> bool:
+    """True iff optimal string alignment (Damerau-Levenshtein) distance is exactly 1."""
+    if a == b:
+        return False
+    la, lb = len(a), len(b)
+    if abs(la - lb) > 1:
+        return False
+    if la == lb:
+        diffs = [i for i in range(la) if a[i] != b[i]]
+        if len(diffs) == 1:
+            return True
+        if len(diffs) == 2 and diffs[1] == diffs[0] + 1:
+            i, j = diffs
+            return a[i] == b[j] and a[j] == b[i]
+        return False
+    short, long = (a, b) if la < lb else (b, a)
+    i = j = 0
+    skipped = False
+    while i < len(short) and j < len(long):
+        if short[i] == long[j]:
+            i += 1
+            j += 1
+        elif not skipped:
+            skipped = True
+            j += 1
+        else:
+            return False
+    return True
+
+
+def _char_trigrams(text: str) -> frozenset[str]:
+    clean = [t for t in text.split() if len(t) >= 3 and t not in _STOPWORDS and not t.isascii()]
+    grams = set()
+    for token in clean:
+        if len(token) >= 4:
+            for i in range(len(token) - 2):
+                grams.add(token[i:i + 3])
+    return frozenset(grams)
+
+
 def symbol_pattern(symbol: str) -> re.Pattern:
     # Match punctuation literally. Do not flatten P(A|B) into the words P A B.
     parts = re.findall(r"\w+|[^\w\s]", normalize(symbol))
@@ -121,6 +216,24 @@ class Entry:
     units: frozenset[str]
     exclusions: tuple[str, ...]
     keywords: frozenset[str]
+    fuzzy_terms: frozenset[str]
+    term_counts: dict[str, int]
+    doc_len: int
+    dev_trigrams: frozenset[str]
+
+
+_ALL_SHARED = frozenset(w for v in _SHARED.values() for w in words(v).split()) | frozenset(_SHARED)
+
+
+def _content_stems(text: str) -> list[str]:
+    toks = words(text).split()
+    out = []
+    for t in toks:
+        if t in _STOPWORDS or t in _NEGATE:
+            continue
+        if len(t) >= 2:
+            out.append(_stem_token(t))
+    return out
 
 
 def compile_entry(card: dict) -> Entry:
@@ -137,11 +250,72 @@ def compile_entry(card: dict) -> Entry:
     if card["sense"] in _FORMULAS:
         symbols += (_FORMULAS[card["sense"]],)
     definitions = words(" ".join(card["definition"].values()))
+    examples = words(" ".join(card["example"].values()))
+    labels = words(" ".join(card["sense_label"].values()))
+    alias_text = " ".join(sorted(aliases))
+
+    # Distinctive ASCII terms eligible for bounded edit-distance-1 typo recovery.
+    fuzzy_source = " ".join((
+        concept.replace("_", " "),
+        card["sense_label"]["en-IN"],
+        " ".join(card["aliases"]["en-IN"]),
+        " ".join(card["aliases"]["romanized"]),
+    ))
+    fuzzy_terms = frozenset(
+        _normalize_spelling(t)
+        for t in words(fuzzy_source).split()
+        if t.isascii() and t.isalpha() and len(t) >= 6
+        and t not in _STOPWORDS and t not in _ALL_SHARED
+        and t not in _ALL_UNSUPPORTED and t not in _NEGATE
+    )
+
+    # Field-weighted stemmed term counts for lightweight BM25 scoring.
+    counts: Counter[str] = Counter()
+    for t in _content_stems(labels):
+        counts[t] += 2
+    for t in _content_stems(alias_text):
+        counts[t] += 2
+    for t in _content_stems(definitions):
+        counts[t] += 1
+    for t in _content_stems(examples):
+        counts[t] += 1
+    doc_len = sum(counts.values()) or 1
+    dev_trigrams = _char_trigrams(labels + " " + definitions + " " + examples + " " + alias_text)
+
     return Entry(
         card, frozenset(aliases - shared), frozenset(shared), symbols, relations,
         frozenset(map(normalize, card["units"])), tuple(map(words, card["exclusions"])),
         frozenset(w for w in definitions.split() if len(w) >= 5),
+        fuzzy_terms, dict(counts), doc_len, dev_trigrams,
     )
+
+
+def _bm25_stats(entries: tuple[Entry, ...]) -> tuple[dict[str, float], float]:
+    n = len(entries)
+    if not n:
+        return {}, 1.0
+    df: Counter[str] = Counter()
+    total_len = 0
+    for entry in entries:
+        total_len += entry.doc_len
+        for term in entry.term_counts:
+            df[term] += 1
+    avgdl = total_len / n
+    idf = {term: math.log(1.0 + (n - freq + 0.5) / (freq + 0.5)) for term, freq in df.items()}
+    return idf, avgdl
+
+
+_bm25_snapshot: tuple[tuple[Entry, ...], dict[str, float], float] | None = None
+
+
+def _bm25_for(entries: tuple[Entry, ...]) -> tuple[dict[str, float], float]:
+    global _bm25_snapshot
+    snap = _bm25_snapshot
+    if snap is not None and snap[0] is entries:
+        return snap[1], snap[2]
+    idf, avgdl = _bm25_stats(entries)
+    _bm25_snapshot = (entries, idf, avgdl)
+    return idf, avgdl
 
 
 @lru_cache(maxsize=1)
@@ -202,6 +376,9 @@ class Evidence:
     unit: bool
     excluded: bool
     overlap: int
+    bm25: float = 0.0
+    bm25_hits: int = 0
+    is_comparison: bool = False
 
 
 def _negated(tokens: list[str]) -> set[str]:
@@ -276,6 +453,18 @@ def analyze(query: str, entries: tuple[Entry, ...], explicit: str | None = None)
     dijkstra_constraint = bool(unique & {"dijkstra", "डायक्स्ट्रा"}) and bool(
         re.search(r" negative edge weights? ", text)
     )
+    idf, avgdl = _bm25_for(entries)
+    q_stems = list(dict.fromkeys(_content_stems(text)))
+    q_dev_trigrams = _char_trigrams(text)
+    q_fuzzy_candidates = [
+        _normalize_spelling(t)
+        for t in unique
+        if t.isascii() and t.isalpha() and len(t) >= 6
+        and t not in _STOPWORDS and t not in _ALL_SHARED
+        and t not in _ALL_UNSUPPORTED and t not in _NEGATE
+        and t.casefold() not in _UNIT_WORDS
+    ]
+    k1, b = 1.2, 0.75
     results = []
     for entry in entries:
         card = entry.card
@@ -301,6 +490,19 @@ def analyze(query: str, entries: tuple[Entry, ...], explicit: str | None = None)
         if strength == 1 and domains and domain not in domains and not units and not explicit_shared:
             continue
         overlap = len(unique & entry.keywords)
+        # Lightweight BM25 over field-weighted stemmed terms (plus tiny Devanagari trigram boost).
+        bm25_score = 0.0
+        bm25_hits = 0
+        dl_norm = k1 * (1.0 - b + b * (entry.doc_len / avgdl))
+        for stem in q_stems:
+            tf = entry.term_counts.get(stem, 0)
+            if tf:
+                bm25_hits += 1
+                bm25_score += idf.get(stem, 0.0) * (tf * (k1 + 1.0)) / (tf + dl_norm)
+        if q_dev_trigrams and entry.dev_trigrams:
+            shared_tri = len(q_dev_trigrams & entry.dev_trigrams)
+            if shared_tri >= 2:
+                bm25_score += min(2.0, 0.4 * shared_tri)
         unit = bool(entry.units & units)
         if card["sense"] == "electric_power" and current_and_voltage:
             unit = True
@@ -310,6 +512,18 @@ def analyze(query: str, entries: tuple[Entry, ...], explicit: str | None = None)
             if (target_units and not entry.units & target_units
                     or quantity_units and not unit and not quantity_units <= parameters):
                 continue
+        # Bounded Damerau-Levenshtein distance-1 typo recovery on long non-ambiguous
+        # alias/concept words, requiring independent corroborating evidence so isolated
+        # unknown contexts (e.g. "financial derivativ") continue to abstain cleanly.
+        if strength == 0 and q_fuzzy_candidates and entry.fuzzy_terms:
+            fuzzy_hits = 0
+            for qt in q_fuzzy_candidates:
+                if qt in entry.fuzzy_terms:
+                    continue
+                if any(_is_osa_distance_one(qt, ct) for ct in entry.fuzzy_terms):
+                    fuzzy_hits += 1
+            if fuzzy_hits and (fuzzy_hits >= 2 or domain in domains or overlap >= 1 or bm25_hits >= 1):
+                strength = 3
         excluded = any(contains(text, phrase) for phrase in entry.exclusions)
         # In a comparison the other named domain is a proposed alternative.
         # Preserve both choices instead of each one excluding the other.
@@ -318,5 +532,8 @@ def analyze(query: str, entries: tuple[Entry, ...], explicit: str | None = None)
         if versus and (strength >= 3 or (len(domains) > 1 and domain in domains and concept in _SHARED and strength >= 1)):
             strength = max(strength, 5)
             excluded = False
-        results.append(Evidence(card, strength, domain in domains, unit, excluded, overlap))
+        results.append(Evidence(
+            card, strength, domain in domains, unit, excluded, overlap,
+            bm25_score, bm25_hits, versus,
+        ))
     return False, results

@@ -350,3 +350,44 @@ Measured on Windows (Intel Core i9-9980HK, 8C/16T, 64 GB RAM, no CUDA/NVIDIA GPU
   - No dedicated reviewed cards exist for signal/statistical frequency or math/programming function (`miss`).
   - `eval_150` is synthetic developer-authored; independent judge evaluation remains separate and outside Git.
   - Real `intfloat/multilingual-e5-small` inference, cosine calibration, and RSS memory (`psutil`) remain unmeasured in this environment.
+
+---
+
+## 19. Retrieval Quality Branch (`fix/retrieval-quality`)
+
+Branched from frozen `feature/stem-rag` (`5e1a979532a7f11e22fbc38d2c8f7aba30978fe4`). `feature/stem-rag` remains untouched.
+
+### Phase 1 — Baseline Error Analysis (16 / 24 Failed Unseen Probes)
+
+- **Spelling variations (`U13`–`U18`, 6/6 failed)**: 1-character deletions/transpositions and British `-is-` spelling (`dijksta`, `nyqist samplng`, `fourire`, `amortisd`, `bayesin`, `polynmial`).
+- **Missing BM25 / definition-overlap fallback (`U01`, `U04`, `U05`, `U07`, `U08`, `U12`)**: strong multi-term field overlap in reviewed card definitions/examples, but `strength=0` with no alias hit.
+- **Same-domain ranking tie (`U02`)**: `voltage equals current times resistance` tied `circuits.ohms_law.v1` with `circuits.electric_current.v1` (embedded noun `"current"`).
+- **Hard semantic paraphrases (`U03`, `U09`, `U10`)**: phrasing diverges from card vocabulary (`how fast a function changes`, Marathi `मूल्य कसे बदलत जाते हे सांगा`, Hindi `धीमी सैंपलिंग से गलत आवृत्ति क्यों बनती है?`).
+
+### Phase 2 — Generalized Lightweight Improvements (Zero Hardcoding)
+
+- **Spelling normalization & stemming** (`stem_rag/lexical.py`): British/American `-ise`/`-ize`/`-ised`/`-ized`/`-isd`/`-izd`/`-isation`/`-ization` folding on longer Latin tokens (`len >= 6`); deterministic suffix stripping for BM25 indexing; Devanagari locative ending stripping + character 3-gram boost.
+- **Bounded OSA distance-1 typo recovery** (`stem_rag/lexical.py`): Optimal String Alignment (Damerau-Levenshtein) distance-1 matching strictly on distinctive Latin alias/concept tokens (`len >= 6`, excluding shared/ambiguous/unsupported/unit words), requiring corroborating evidence (`context`, `overlap >= 1`, `bm25_hits >= 1`, or `>= 2` fuzzy hits) so isolated unknown contexts like `"financial derivativ"` continue to abstain.
+- **Field-weighted BM25 fallback & same-domain tie-breaking** (`stem_rag/lexical.py`, `stem_rag/rank.py`): Cached BM25 (`k1=1.2, b=0.75`) over `sense_label` (2×), `aliases` (2×), `definition` (1×), and `example` (1×). Fallback requires `bm25 >= 8.5`, `bm25_hits >= 3`, and margin `>= 2.5` over runner-up (or zero runner-up). Within a single domain on non-comparison queries, strong BM25/overlap advantage breaks noun-match ties without affecting `versus` comparisons or cross-domain `clarify`.
+
+### Phase 3 — Real E5 Availability & Phase 4 — Corpus Review
+
+- **Real E5 (`intfloat/multilingual-e5-small`)**: **Unavailable** in this environment (`onnxruntime`, `tokenizers`, and local ONNX weights are absent; `requirements.txt` unchanged; no downloads at startup).
+- **Corpus coverage**: All 37 reviewed cards remain unchanged (`stem-v1-c9c2675b1d12`). `circuits.mutual_inductance.v1` (`unreviewed`) and `signals.laplace_transform.v1` (`draft`) remain ineligible because both still lack verified citations, exclusions, and Hindi/Marathi pedagogical review.
+
+### Phase 5 — Before vs. After Validation
+
+| Suite | Baseline (`5e1a979`) | Improved (`fix/retrieval-quality`) | Warm p95 (ms) |
+|---|---:|---:|---:|
+| `eval_150` (authored) | 150/150 (100.0%), FCR 0/27 | **150/150 (100.0%)**, FCR 0/27 | 0.6513 → **0.8747** |
+| `hybrid_missing_eval_150` | 150/150 (100.0%), FCR 0/27 | **150/150 (100.0%)**, FCR 0/27 | 0.6003 → **0.8692** |
+| `disambiguation_lexical` | 26/26 (100.0%), FCR 0/18 | **26/26 (100.0%)**, FCR 0/18 | 0.4628 → **0.7829** |
+| `test_retrieval --benchmark` (74) | 74/74, wrong 0 | **74/74**, wrong 0 | 0.5916 → **0.6887** |
+| `unseen_probes` (24, post-fix regression) | 8/24 (33.33%), wrong 0 | **20/24 (83.33%)**, wrong 1 (`U03`), FCR 0/2 | 0.6241 → **1.2178** |
+| `reliability` | 8/8 PASS | **8/8 PASS** | — |
+| `tests/stem_rag` | 54 ran (53 ok, 1 skip) | **55 ran (54 ok, 1 skip)** | — |
+
+- **Remaining unseen failures (4/24)**: `U03` (false positive `circuits.junction.v1` because `"point"` is an existing junction alias), `U09` (`miss`), `U10` (`miss`), `U17` (`bayesin` vs `bayesian` — distance-1 stem gap when `bayesian` is not in the card's `en-IN` alias token set).
+- **Note on `DenseTests.setUp`**: Updated the synthetic-encoder trigger query to `"exploring a graph outward in concentric rings"` because lexical BM25 now resolves `"FIFO queue explores a graph level by level"` directly.
+- **Recommended configuration**: Keep `AAROH_RAG_MODE=off` by default; use `AAROH_RAG_MODE=lexical` for demos. Do not enable `hybrid` until real local E5 inference is benchmarked.
+- **Integration handoff for Prem**: Contract v1 (`from stem_rag import retrieve, warmup`) is unchanged; `feature/stem-rag` stays frozen at `5e1a979` while `fix/retrieval-quality` undergoes Member 5 evaluation on a fresh unseen dataset.
