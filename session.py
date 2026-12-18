@@ -216,7 +216,7 @@ class Session:
             self.interrupted.append({"turn": clause.turn, "clause": clause.clause, "scene": clause.scene,
                                      "frame": event.frame, "offset": event.offset})
             return True
-        if event.event != "playback.complete" or not clause.end_sent or frame <= clause.start:
+        if event.event != "playback.complete" or not clause.end_sent:
             return False
         if event.samples is not None and event.samples != clause.sent_samples:
             return False

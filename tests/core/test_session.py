@@ -42,6 +42,17 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([clause["text"] for clause in state.completed], ["Heard"])
         self.assertEqual(len(state.interrupted), 1)
 
+    def test_single_rendered_sample_can_complete_at_its_start_frame(self):
+        state = Session()
+        state.start_turn(1)
+        clause = state.new_clause(1, "One sample")
+        clause.sent_samples = 1
+        clause.end_sent = True
+        frame = {"session": state.id, "turn": 1, "clause": 1, "frame": 128, "offset": 4}
+        self.assertTrue(state.receipt(PlaybackReceipt(event="playback.start", **frame)))
+        self.assertFalse(state.receipt(PlaybackReceipt(event="playback.complete", samples=0, **frame)))
+        self.assertTrue(state.receipt(PlaybackReceipt(event="playback.complete", samples=1, **frame)))
+
     async def test_generation_and_tts_cleanup(self):
         state = Session()
         state.start_turn(1)
