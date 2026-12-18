@@ -14,9 +14,20 @@ Use Python 3.11, desktop Chrome or Edge, internet access and a Sarvam API
 key with Saaras realtime STT and Bulbul TTS access. The default chat route
 uses Sarvam Chat. Provider calls may cost money.
 
+In PowerShell, open the repo folder and create a local configuration file:
+
 ```powershell
-.\run.ps1                      # creates .venv, installs requirements, prompts for SARVAM_API_KEY privately
+Set-Location D:\Aaroh
+if (-not (Test-Path .env)) { Copy-Item env.example .env }
+notepad .env
 ```
+
+Replace `your-sarvam-key` with your key in the `SARVAM_API_KEY` line, save
+as UTF-8, then run `.\run.ps1`. The launcher creates `.venv` if needed and
+installs missing dependencies. Git ignores `.env`. Enclose values with spaces
+or `#` in quotes. The launcher reads the names listed in `env.example` and
+prefers values already set in PowerShell. It still prompts privately for
+missing keys unless you use `.\run.ps1 -NoPrompt`.
 
 On Windows, you can also run the app directly from PowerShell:
 
