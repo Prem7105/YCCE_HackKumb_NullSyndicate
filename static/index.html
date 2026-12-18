@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="blush">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Aaroh · STEM tutor</title>
-<meta name="theme-color" content="#ebf5ff">
+<meta name="theme-color" content="#FFFBFD">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="design-tokens.css">
 <link rel="stylesheet" href="styles.css">
@@ -12,51 +12,78 @@
 <link rel="stylesheet" href="design-learning.css">
 <link rel="stylesheet" href="design-session.css">
 </head>
-<body>
+<body data-voice="offline">
 <a class="skip-link" href="#lesson">Skip to lesson</a>
+<aside class="app-nav" aria-label="Aaroh">
+  <strong class="brand" aria-label="Aaroh STEM voice tutor">
+    <svg class="brand-mark" viewBox="0 0 40 32" aria-hidden="true"><path d="M3 29 18 4l6 10" fill="none" stroke="#E8458B" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 29 27 9l10 20" fill="none" stroke="#FFB199" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Aaroh</span>
+  </strong>
+  <nav class="nav-list" aria-label="Workspace sections">
+    <a class="nav-link" href="#stage" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg><span class="nav-label">Voice</span></a>
+    <a class="nav-link" href="#lesson"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg><span class="nav-label">Lesson</span></a>
+    <a class="nav-link" href="#transcript"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="nav-label">Transcript</span></a>
+    <a class="nav-link" href="#practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span class="nav-label">Practice</span></a>
+    <button class="nav-link nav-proxy" type="button" data-proxy="notes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg><span class="nav-label">Notes</span></button>
+    <button class="nav-link nav-proxy" type="button" data-proxy="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg><span class="nav-label">Settings</span></button>
+  </nav>
+</aside>
+<div class="shell">
 <header class="app-header">
-  <strong class="brand" aria-label="Aaroh STEM voice tutor"><i class="wave"></i>Aaroh</strong>
-  <button class="plain" id="topicButton">STEM <span>/</span> <b id="topic">Open lesson</b> ▾</button>
-  <div class="row"><b id="status" role="status">Offline</b><time id="timer">00:00</time>
-    <button class="plain" id="settings" aria-label="Session settings" title="Settings">⚙</button>
+  <button class="plain" id="topicButton"><span class="crumb">STEM</span> <span>/</span> <b id="topic">Open lesson</b> <i class="caret" aria-hidden="true"></i></button>
+  <div class="row header-meta"><b id="status" role="status">Offline</b><time id="timer">00:00</time>
+    <button class="plain" id="settings" aria-label="Session settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></button>
   </div>
 </header>
 <main class="workspace">
-    <section class="learning-panel" id="practice" aria-label="Learning mode"><div class="row">
-      <label>Mode <select id="mode" disabled><option value="tutor">Tutor</option><option value="viva">Viva</option><option value="teach-back">Teach-back</option><option value="revision">Revision</option></select></label>
-      <button id="hint" disabled>Ask for a hint</button></div>
-      <small id="modeStatus" role="status">Start a session to enable available learning modes.</small>
-      <p id="question" aria-live="polite" hidden></p><small id="score" aria-live="polite"></small>
-      <small id="feedback" aria-live="polite"></small>
-    </section>
+  <section class="stage" id="stage" aria-label="Voice session" tabindex="-1">
+    <div class="orb-wrap" id="orb" aria-hidden="true">
+      <i class="orb-shadow"></i><i class="orb-halo"></i><i class="orb-ring"></i>
+      <div class="orb"><i class="orb-caustic"></i><i class="orb-glint"></i></div>
+      <span class="orb-icon"></span>
+      <span class="orb-lang" id="orbLang" hidden></span>
+    </div>
+    <div class="stage-copy">
+      <p class="orb-state" aria-hidden="true"><span class="orb-state-icon"></span><span id="orbStateText">Offline</span></p>
+      <strong id="activity" role="status" aria-live="polite" aria-atomic="true">Ready to start</strong>
+      <small id="notice">Starting sends speech and questions to Sarvam. Use a headset.</small>
+    </div>
+  </section>
+  <details class="transcript-panel" id="transcript" open>
+    <summary><i class="wave"></i>Live transcript</summary>
+    <button id="latest" hidden>Jump to latest ↓</button><div id="log" role="log" tabindex="0"><p id="empty">Your conversation will appear here.</p></div>
+  </details>
   <section id="lesson" class="lesson-panel" aria-label="Lesson" tabindex="-1">
-
-    <div class="row"><strong id="step">VOICE LESSON</strong><b id="paused" hidden>Ⅱ Paused</b></div>
+    <div class="row lesson-head"><strong id="step">VOICE LESSON</strong><span class="lesson-tools"><b id="paused" hidden>Ⅱ Paused</b><button class="plain" id="lessonExpand" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span>Full view</span></button></span></div>
     <p class="lesson-eyebrow">Your space to understand.</p>
     <h1 id="title">What would you like to learn?</h1>
     <div id="card"><p>Ask in Hindi, Marathi or a mix of English and either language. Interrupt anytime to ask about a step.</p></div>
     <div class="lesson-guide" aria-label="How to use Aaroh">
       <span>Speak naturally</span><span lang="hi">हिन्दी</span><span lang="mr">मराठी</span><span>English terms welcome</span>
     </div>
-
   </section>
-  <details class="transcript-panel" id="transcript" open>
-    <summary><i class="wave"></i>Live transcript</summary>
-    <button id="latest" hidden>Jump to latest ↓</button><div id="log" role="log" tabindex="0"><p id="empty">Your conversation will appear here.</p></div>
-  </details>
+  <section class="learning-panel" id="practice" aria-label="Learning mode">
+    <h2 class="card-title">Practice &amp; viva</h2>
+    <div class="row">
+      <label>Mode <select id="mode" disabled><option value="tutor">Tutor</option><option value="viva">Viva</option><option value="teach-back">Teach-back</option><option value="revision">Revision</option></select></label>
+      <button id="hint" disabled>Ask for a hint</button></div>
+    <small id="modeStatus" role="status">Start a session to enable available learning modes.</small>
+    <p id="question" aria-live="polite" hidden></p>
+    <div class="viva-tally" id="vivaTally" aria-hidden="true" hidden></div>
+    <small id="score" aria-live="polite"></small>
+    <small id="feedback" aria-live="polite"></small>
+  </section>
 </main>
 <footer class="session-dock">
   <div class="controls">
-    <div><strong id="activity" role="status" aria-live="polite" aria-atomic="true">Ready to start</strong>
-      <small id="notice">Starting sends speech and questions to Sarvam. Use a headset.</small>
-    </div>
-    <canvas id="levels" height="56" width="500" aria-label="Audio level history"></canvas>
-    <label>Reply <select id="lang"><option value="auto">Auto</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option></select></label>
+    <span class="levels-well"><canvas id="levels" height="56" width="500" aria-label="Audio level history"></canvas></span>
+    <label class="lang-field">Reply <select id="lang"><option value="auto">Auto</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option></select></label>
     <button id="go" class="primary">Start live session</button>
     <button id="mute" title="Alt + M" aria-pressed="false" hidden>Mute mic</button>
     <button id="stop" title="Alt + E" hidden>End session</button>
+    <button class="plain hud-toggle" id="hudToggle" type="button" aria-expanded="false" aria-controls="hud">Stats</button>
   </div>
-  <div class="hud">
+  <div class="hud" id="hud">
     <div>VAD <output id="vad">Idle</output> <small id="detectorHud">Off</small></div>
     <div>Detected <output id="detected">—</output></div>
     <div>Reply <output id="language">Auto</output></div>
@@ -66,6 +93,7 @@
     <button class="plain" id="details">Details ↗</button><button id="notes">Notes</button>
   </div>
 </footer>
+</div>
 <dialog id="panel" aria-label="Session settings and details">
   <form method="dialog"><button>Close ×</button></form>
   <h2>Session settings</h2>
@@ -74,7 +102,7 @@
   <button id="apply" disabled>Update vocabulary</button>
   <span id="ack" role="status"></span><p id="confirmed">No confirmed terms</p>
   <label>VAD threshold <input id="threshold" type="range" min=".004" max=".14" step=".001" value=".025"></label>
-  <label><input type="checkbox" id="visual" checked> Show lesson visuals</label>
+  <label class="check"><input type="checkbox" id="visual" checked> Show lesson visuals</label>
   <p id="device"></p><p>Effective VAD detector <output id="detector" aria-live="polite">Off</output></p><button id="retryVad" disabled>Retry neural VAD</button>
   <details id="bench"><summary>Benchmark only · WAV replay</summary>
     <p>Choose a 16 kHz mono WAV before starting. End replay to return to live input. Replay sends audio to Sarvam.</p>
@@ -100,4 +128,5 @@
 <script src="visuals.js"></script>
 <script src="notes.js"></script>
 <script src="main.js"></script>
+<script src="aurora.js"></script>
 </body></html>

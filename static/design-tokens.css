@@ -1,20 +1,71 @@
-/* Shared foundation. Component styles load after styles.css. No remote fonts. */
+/* Shared foundation: Aaroh Blush Glass. Component styles load after styles.css. No remote fonts.
+   Legacy token names are kept so component stylesheets inherit the palette without edits. */
 :root {
   color-scheme: light;
-  --color-sky-tint: #ebf5ff;
-  --color-bone-white: #fafdff;
-  --color-paper-white: #ffffff;
-  --color-ink: #0a0d12;
-  --color-charcoal: #181d27;
-  --color-graphite: #535862;
-  --color-iris-blue: #0069e0;
-  --color-lavender-wash: #f1e6ff;
-  --color-mint-wash: #d3f6e3;
-  --color-powder-blue: #cce7ff;
-  --font-ui: Inter, system-ui, -apple-system, "Segoe UI", "Nirmala UI", "Noto Sans Devanagari", sans-serif;
-  --radius-cards: 32px;
-  --radius-inputs: 16px;
+
+  /* Palette */
+  --blush-white: #FFFFFF;
+  --blush-white-2: #FFFBFD;
+  --blush-pink: #E8458B;          /* accents, large shapes, decoration; 3.71:1 on white, never behind small text */
+  --blush-pink-strong: #C9346F;   /* white text on it 4.99:1; focus rings */
+  --blush-pink-text: #A4275F;     /* small pink text on blush 5.76:1 */
+  --blush-soft: #FCE4EF;
+  --blush-light: #FFF0F6;
+  --blush-ink: #2A1020;           /* 17.6:1 on white */
+  --blush-ink-2: #6E5866;         /* 6.46:1 on white, 5.38:1 on soft blush */
+  --orb-light: #FF8FBF;
+  --orb-magenta: #D63384;
+  --orb-violet: #A66BD6;
+  --orb-peach: #FFB199;
+  --peach-wash: #FFF1EA;
+  --success: #2F9E6A;
+  --success-text: #1F774D;
+  --warning: #C98A1B;
+  --warning-text: #875A0C;
+  --warning-wash: #FFF4E0;
+  --error: #D64A5E;
+  --error-text: #AE3146;
+  --error-wash: #FDECEE;
+  --line: rgba(110, 88, 102, .16);
+  --line-strong: rgba(110, 88, 102, .32);
+
+  /* Glass and depth */
+  --glass: rgba(255, 255, 255, .78);
+  --glass-float: rgba(255, 255, 255, .9);
+  --glass-read: rgba(255, 255, 255, .9);
+  --glass-nav: rgba(255, 255, 255, .62);
+  --glass-edge: rgba(255, 255, 255, .9);
+  --glass-inner: inset 0 1px 0 rgba(255, 255, 255, .8);
+  --shadow-soft: 0 18px 48px rgba(120, 30, 70, .10);
+  --shadow-float: 0 22px 56px rgba(120, 30, 70, .15), 0 2px 6px rgba(120, 30, 70, .06);
+  --shadow-lift: 0 6px 16px rgba(120, 30, 70, .14);
+
+  /* Shape, motion, type */
+  --radius-card: 24px;
+  --radius-surface: 18px;
+  --radius-input: 14px;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --dur: 200ms;
+  --font-math: "Cambria Math", "STIX Two Math", Cambria, Georgia, "Noto Serif Devanagari", "Nirmala UI", serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", Menlo, "Nirmala UI", monospace;
+  --dock-h: 96px;
+
+  /* Legacy names consumed by design-visuals/learning/session.css */
+  --color-sky-tint: var(--blush-light);
+  --color-bone-white: var(--blush-white-2);
+  --color-paper-white: var(--blush-white);
+  --color-ink: var(--blush-ink);
+  --color-charcoal: #3A1A2C;
+  --color-graphite: var(--blush-ink-2);
+  --color-iris-blue: var(--blush-pink-strong);
+  --color-lavender-wash: var(--peach-wash);
+  --color-mint-wash: #E3F4EA;
+  --color-powder-blue: var(--blush-soft);
+  --color-mist-gray: #F7F1F4;
+  --font-ui: "Segoe UI Variable", system-ui, -apple-system, "Segoe UI", "Noto Sans Devanagari", "Nirmala UI", sans-serif;
+  --radius-cards: var(--radius-card);
+  --radius-inputs: var(--radius-input);
   --radius-buttons: 9999px;
   --spacing-unit: 8px;
-  --page-max-width: 1440px;
+  --page-max-width: 1760px;
 }
