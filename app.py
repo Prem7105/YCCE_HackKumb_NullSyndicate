@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketException
 
 from contracts import (
-    SERVER, LanguageChange, ModeChange, Ping, PlaybackReceipt, SessionControl,
+    SERVER, Hint, LanguageChange, ModeChange, Ping, PlaybackReceipt, SessionControl,
     SpeechBoundary, Terms, parse_client, validate_mic,
 )
 from math_engine import MathError, calculate, describe_result, grade_quantity, modify
@@ -668,6 +668,15 @@ class VoiceConnection:
                           offset=event.offset, clock="browser_samples", render_ttfa_ms=render_ms)
             else:
                 self.rejected_receipts += 1
+        elif isinstance(event, Hint):
+            if not state.current(event.turn) or state.recognition != "idle":
+                self.error("stale_hint", "Request a hint on the current viva turn after recognition finishes.")
+            elif any(job and not job.done() for job in (state.generation, state.tts)) or any(
+                clause.samples and clause.status in {"pending", "started"} for clause in state.clauses.values()
+            ):
+                self.error("hint_busy", "Wait for the current reply to finish.")
+            else:
+                self.queue_hint(event.turn, event.question_id)
         elif isinstance(event, ModeChange):
             self.set_mode(event.value)
         elif isinstance(event, SessionControl):
@@ -681,6 +690,32 @@ class VoiceConnection:
             self.emit("snapshot", state=state.snapshot())
         elif isinstance(event, Ping):
             self.emit("pong", nonce=event.nonce)
+
+    def reserve_hint(self, question_id=None):
+        active = self.state.viva
+        if (self.state.mode != "viva" or not active or active["status"] != "pending"
+                or question_id is not None and question_id != active["id"]):
+            self.error("invalid_hint", "There is no matching active viva question.")
+            return None
+        if active["used_hint"] or active["hint_pending"]:
+            self.error("duplicate_hint", "A hint was already requested for this question.")
+            return None
+        active["hint_pending"] = True
+        return active
+
+    def queue_hint(self, turn, question_id):
+        active = self.reserve_hint(question_id)
+        if active:
+            self.state.register(self.deliver_hint(turn, self.state.language, active))
+
+    async def deliver_hint(self, turn, lang, active):
+        try:
+            async with asyncio.timeout(15):
+                await self.speak_local(turn, lang, active["hint"], viva_hint_id=active["id"])
+        except Exception:
+            active["hint_pending"] = False
+            if self.state.current(turn):
+                self.error("hint_failed", "The hint could not be delivered. Please try again.", turn=turn)
 
     def set_mode(self, value):
         self.state.set_mode(value)
@@ -1069,11 +1104,9 @@ class VoiceConnection:
             await self.speak_local(turn, lang, localized(state.mode, lang))
             return
         if name == "hint":
-            active = state.viva
-            if active and active["status"] == "pending":
-                await self.speak_local(turn, lang, active["hint"], viva_hint_id=active["id"])
-            else:
-                await self.speak_local(turn, lang, localized("hint_missing", lang))
+            active = self.reserve_hint()
+            if active:
+                await self.deliver_hint(turn, lang, active)
             return
         if name == "notes":
             self.emit("snapshot", state=state.snapshot())

@@ -150,6 +150,8 @@ class Session:
             if clause.status == "started":
                 self.interrupted.append({"turn": clause.turn, "clause": clause.clause, "scene": clause.scene})
                 clause.status = "cut"
+        if self.viva:
+            self.viva["hint_pending"] = False
         jobs = {task for task in (self.generation, self.tts) if task and not task.done()}
         for task in jobs:
             task.cancel()
@@ -201,6 +203,9 @@ class Session:
         if event.event == "playback.start" and clause.status == "pending":
             clause.start = frame
             clause.status = "started"
+            if clause.viva_hint_id is not None and self.viva and self.viva["id"] == clause.viva_hint_id:
+                self.viva["used_hint"] = True
+                self.viva["hint_pending"] = False
             if clause.scene is not None:
                 self.visible = clause.scene
                 self.last_visible_step = clause.scene.get("step")
@@ -240,8 +245,6 @@ class Session:
                 self.topics.append(clause.topic)
         if clause.viva_question:
             self.open_question(clause.viva_question, clause.turn, clause.clause)
-        if clause.viva_hint_id is not None and self.viva and self.viva["id"] == clause.viva_hint_id:
-            self.viva["used_hint"] = True
         if clause.correction:
             self.remember_misconception(clause.correction, corrected=True)
         if clause.formula:
@@ -315,7 +318,7 @@ class Session:
             self.viva["status"] = "unresolved"
         self.viva = {
             **question, "id": f"{turn}:{clause}", "turn": turn,
-            "used_hint": False, "attempts": [], "status": "pending",
+            "used_hint": False, "hint_pending": False, "attempts": [], "status": "pending",
         }
         self.learning.append(self.viva)
 

@@ -20,7 +20,7 @@ MAX_PCM_CHARS = 262_144
 MAX_SAFE_INTEGER = (1 << 53) - 1
 CLIENT_EVENTS = (
     "speech_start", "speech_end", "terms", "language", "playback.start",
-    "playback.complete", "playback.cut", "mode", "snapshot", "reset", "ping",
+    "playback.complete", "playback.cut", "mode", "hint", "snapshot", "reset", "ping",
 )
 SERVER_KINDS = (
     "ready", "transcript.partial", "transcript.final", "pcm", "card", "ack",
@@ -103,6 +103,13 @@ class ModeChange(ClientEvent):
     value: Mode
 
 
+class Hint(ClientEvent):
+    event: Literal["hint"]
+    session: SessionId
+    turn: Annotated[Turn, Field(gt=0)]
+    question_id: Annotated[str, StringConstraints(pattern=r"^\d{1,16}:\d{1,2}$")] | None = None
+
+
 class SessionControl(ClientEvent):
     event: Literal["snapshot", "reset"]
 
@@ -113,7 +120,7 @@ class Ping(ClientEvent):
 
 
 ClientMessage = Annotated[
-    SpeechBoundary | Terms | LanguageChange | PlaybackReceipt | ModeChange | SessionControl | Ping,
+    SpeechBoundary | Terms | LanguageChange | PlaybackReceipt | ModeChange | Hint | SessionControl | Ping,
     Field(discriminator="event"),
 ]
 CLIENT = TypeAdapter(ClientMessage)
