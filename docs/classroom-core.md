@@ -40,7 +40,7 @@ adapter sends no user ID, session ID or transcript history to retrieval. Reviewe
 references appear with their delivered clause. Calculations use the verified math
 engine. Code from providers is checked and displayed as text.
 
-All three classroom settings can also be read from the project-root \`.env\`
+All three classroom settings can also be read from the project-root `.env`
 at startup. Process settings take precedence. Restart to pick up file changes.
 The launcher still handles provider credentials.
 
@@ -74,14 +74,14 @@ Use these events for backend timing.
 
 | Event | Measurement |
 | --- | --- |
-| \`stt.final\` | Server speech-end dispatch to accepted final transcript |
-| \`intent.classified\` | Local classification and context resolution, each reported separately |
-| \`retrieval.finished\` | Optional retrieval wall time, method and status |
-| \`llm.first_token\`, \`llm.first_clause\` | Native and Indic chat time to first content delta and first speakable clause |
-| \`tts.first_pcm\` | Clause submission to first accepted PCM, excluding speech connection setup |
-| \`pcm.transmitted\` | First PCM sent by the server, relative to the speech-end event |
-| \`cancellation.settled\` | Backend task cancellation and cleanup |
-| \`playback.start\` | Browser-reported render TTFA when the browser sample clocks are available |
+| `stt.final` | Server speech-end dispatch to accepted final transcript |
+| `intent.classified` | Local classification and context resolution, each reported separately |
+| `retrieval.finished` | Optional retrieval wall time, method and status |
+| `llm.first_token`, `llm.first_clause` | Native and Indic chat time to first content delta and first speakable clause |
+| `tts.first_pcm` | Clause submission to first accepted PCM, excluding speech connection setup |
+| `pcm.transmitted` | First PCM sent by the server, relative to the speech-end event |
+| `cancellation.completed` / `cancellation.timeout` | Backend task cancellation and cleanup |
+| `playback.start` | Browser-reported render TTFA when the browser sample clocks are available |
 
 The acoustic targets remain audible TTFA P50 below 900 ms and P95 below
 1,500 ms, cutoff below 300 ms, and zero stale rendered audio. Evaluate those

@@ -135,6 +135,12 @@ class ResponseConversationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(steps[-1].scene["result"], "found")
         self.assertEqual(len(self.requests), token_requests + 1)
 
+    async def test_transliterated_code_line_uses_displayed_version(self):
+        await self.say("Binary search in Python.")
+        await self.say("\u0932\u093e\u0907\u0928 \u096a \u0938\u092e\u091d\u093e\u0913")
+        self.assertEqual(self.state.current_code["line"], 4)
+        self.assertEqual(json.loads(self.requests[-1][-1]["content"])["requested_line"], 4)
+
     async def test_c_force_quantities_and_localized_correction(self):
         await self.say("Explain Newton's second law in Hindi.")
         self.assertEqual(self.state.language, "hi-IN")

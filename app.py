@@ -2452,7 +2452,10 @@ class VoiceConnection:
             context_ms = (perf_counter() - context_started) * 1000
             target = (decision or {}).get("target_language")
             code_line = (decision or {}).get("code_line")
-            if code_line is not None and re.match(r"^(?:explain|show|what happens (?:on|at)) line ", normalize(state.question)):
+            if code_line is not None and self.state.current_code and (
+                (decision or {}).get("reason") == "code_followup"
+                or re.match(r"^(?:explain|show|what happens (?:on|at)) line ", normalize(state.question))
+            ):
                 intent = Intent("code_explain", values={"line": code_line})
             if target in REPLY_LANGUAGES and (state.preference_source != "manual" or state.preference == "auto"):
                 state.preference = state.language = lang = target
