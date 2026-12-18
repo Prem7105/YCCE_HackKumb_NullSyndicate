@@ -107,6 +107,19 @@
     <div>Terms <output id="count">—/50</output></div>
     <button class="plain" id="details">Details ↗</button><button id="notes">Notes</button><button class="plain hud-toggle" id="hudToggle" type="button" aria-expanded="false" aria-controls="hud">Stats</button>
   </div>
+  <div class="pipeline-strip" aria-label="Live measured pipeline status">
+    <span>Provider <output id="providerLive">Offline</output></span>
+    <span>TTFA P50 <output id="ttfaP50Live">—</output></span>
+    <span>TTFA P95 <output id="ttfaP95Live">—</output></span>
+    <span>STT final <output id="sttLive">—</output></span>
+    <span>LLM first token <output id="llmLive">—</output></span>
+    <span>TTS first PCM <output id="ttsLive">—</output></span>
+    <span>VAD <output id="vadLive">—</output></span>
+    <span>Software cut <output id="softwareCutLive">—</output></span>
+    <span>Cut estimate <output id="cutLive">—</output></span>
+    <span>Input <output id="inputLive">—</output></span>
+    <span>Output <output id="outputLive">—</output></span>
+  </div>
 </footer>
 </div>
 <dialog id="panel" aria-label="Session settings and details">
@@ -132,6 +145,12 @@
     <small>Render measures speech end to the first rendered audio frame. Latest 64 questions. The redacted JSON includes all questions and calls. A dash means pending or unavailable. Reported subtotals exclude missing counts. Local answers use zero model tokens. Cached and reasoning counts are reported separately.</small>
     <ol></ol>
   </section>
+  <details class="technology-status"><summary>Technology and measurement status</summary>
+    <p>Speech recognition <output id="sttStatus">Waiting</output> · Chat <output id="llmStatus">Waiting</output> · Speech output <output id="ttsStatus">Waiting</output></p>
+    <p>Context memory and topic restoration <output id="contextStatus">Waiting</output> · Reviewed lexical retrieval <output id="retrievalStatus">Waiting</output></p>
+    <p>Neural VAD <output id="neuralStatus">Waiting</output> · Classroom hold mode <output id="holdStatus">Waiting</output> · EchoGuard <output id="echoStatus">Waiting</output></p>
+    <small>Browser output timing is an estimate. Acoustic timing, 10 dB SNR performance, and zero stale sound at the speaker require independent physical measurement. Experimental dense retrieval is excluded from this demo.</small>
+  </details>
   <details><summary>Timing, drops and usage</summary><pre id="stats"></pre></details>
   <p>Output timestamps map rendered samples to browser time. Estimates include audio buffers. Neither verifies acoustic latency.</p>
   <button id="save">Save redacted JSON trace</button> <button id="saveVisual">Save visual evidence</button>

@@ -42,6 +42,13 @@ const HUD = (() => {
   const meter = document.querySelector('.live-meter')
   const report = document.querySelector('.turn-report')
   meter.onclick = () => el('details').click()
+  const live = (id,value) => { el(id).textContent = value }
+  new MutationObserver(() => live('holdStatus',el('classroomHoldStatus').textContent || 'Unavailable'))
+    .observe(el('classroomHoldStatus'),{childList:true,characterData:true,subtree:true})
+  function capabilities(features) {
+    live('contextStatus',features?.context_v1 === true ? 'Available' : 'Disabled')
+    live('retrievalStatus',features?.context_v1 === true ? 'Awaiting query' : 'Unavailable')
+  }
   function sumUsage(rows) {
     const calls = rows.flatMap(r => r.calls)
     const complete = rows.length && rows.every(r => r.reported)
@@ -69,6 +76,9 @@ const HUD = (() => {
     const row = turns.get(turn)
     if (!row || row[key] != null || !Number.isFinite(value) || value < 0) return
     row[key] = Math.round(value*100)/100
+    const target = {stt_final_ms:'sttLive',first_token_ms:'llmLive',tts_first_chunk_ms:'ttsLive',
+      detection_ms:'vadLive',software_cut_ms:'softwareCutLive',cut_estimate_ms:'cutLive'}[key]
+    if (target) live(target,duration(value))
     renderUsage()
   }
   function stage(name,metrics) {
@@ -76,6 +86,31 @@ const HUD = (() => {
       'llm.first_clause':'first_clause_ms','pcm.received':'server_pcm_ms'}[name]
     if (key) measure(key,metrics.since_speech_end_ms)
     if (name === 'tts.first_pcm') measure('tts_first_chunk_ms',metrics.elapsed_ms)
+    if (name === 'stt.connected') {
+      live('providerLive','STT connected')
+      live('sttStatus','Connected')
+    }
+    if (name === 'llm.started') live('llmStatus',label(metrics.provider)+' active')
+    if (name === 'llm.first_token') live('llmStatus',label(metrics.provider)+' responding')
+    if (name === 'tts.started') live('ttsStatus','Sarvam active')
+    if (name === 'tts.first_pcm') live('ttsStatus','PCM received')
+    if (name === 'retrieval.finished') live('retrievalStatus',label(metrics.status))
+    if (name === 'provider.failed') {
+      const service = label(metrics.stage)
+      const failure = label(metrics.code)
+      live('providerLive',service+' '+failure)
+      const target = service.startsWith('tts') ? 'ttsStatus' :
+        ['chat','llm','generation'].includes(service) ? 'llmStatus' :
+        service === 'stt' ? 'sttStatus' : null
+      if (target) live(target,failure)
+    }
+  }
+  function failure(stage,code) {
+    const service = label(stage)
+    if (!['stt','tts','chat','llm','generation'].includes(service)) return
+    const failureCode = label(code)
+    live('providerLive',service+' '+failureCode)
+    live(service === 'stt' ? 'sttStatus' : service === 'tts' ? 'ttsStatus' : 'llmStatus',failureCode)
   }
   function fileUsage() {
     const rows = [...turns.values()]
@@ -88,6 +123,8 @@ const HUD = (() => {
     const shown = totals.total_tokens == null && known.length
       ? display(known.reduce((a,b) => a+b,0))+' reported' : display(totals.total_tokens)
     meter.textContent = 'Render '+duration(latest?.render_ms)+' · '+shown+' tokens'
+    live('inputLive',display(totals.input_tokens))
+    live('outputLive',display(totals.output_tokens))
     report.querySelector('strong').textContent = 'Session · '+rows.length+' questions · '+rows.reduce((n,r)=>n+r.calls.length,0)+' calls'
     const tokens = u => 'In '+display(u.input_tokens)+' · Out '+display(u.output_tokens)+' · Total '+display(u.total_tokens)
     report.querySelector('p').textContent = tokens(totals)+' · Cached '+display(totals.cached_tokens)+' · Reasoning '+display(totals.reasoning_tokens)
@@ -120,6 +157,9 @@ const HUD = (() => {
   }
   function detail(values) {
     Object.assign(stats,values)
+    if (values.modelReady === true) live('neuralStatus','Ready')
+    if (values.modelReady === false) live('neuralStatus','Unavailable')
+    if (typeof values.echoGuard === 'boolean') live('echoStatus',values.echoGuard ? 'Active' : 'Inactive')
     show('stats',JSON.stringify(stats,null,2))
   }
   // Only measured fields are shareable. Never serialize arbitrary messages.
@@ -184,6 +224,9 @@ const HUD = (() => {
     end = started = null
     level(null)
     begin(0)
+    for (const id of ['sttLive','llmLive','ttsLive','vadLive','softwareCutLive','cutLive']) live(id,'—')
+    live('providerLive','Connecting')
+    for (const id of ['sttStatus','llmStatus','ttsStatus','contextStatus','retrievalStatus','neuralStatus','echoStatus']) live(id,'Waiting')
     show('cut','—')
     show('timing','Waiting for audio timing')
     detail({input:replay?'Replay':'Microphone',staleSamples:null,queueDepth:null,staleRenderedSamplesSource:'Unavailable without independent output measurement',sttFinalServerMs:null,llmFirstClauseServerMs:null,ttsFirstPcmServerMs:null,usage:null})
@@ -192,6 +235,7 @@ const HUD = (() => {
   function begin(t) {
     if (end && started == null) { interruptions++; record('reply.interrupted') }
     turn = t
+    for (const id of ['sttLive','llmLive','ttsLive','vadLive','softwareCutLive','cutLive']) live(id,'—')
     if (turn) turns.set(turn,{turn,route:'—',status:'pending',calls:[],reported:false})
     renderUsage()
     show('cut','—')
@@ -209,6 +253,8 @@ const HUD = (() => {
     }
     show('ttfaP50',quantile(.5))
     show('ttfaP95',quantile(.95))
+    live('ttfaP50Live',quantile(.5))
+    live('ttfaP95Live',quantile(.95))
     show('ttfaCount',a.length+' sample'+(a.length === 1 ? '' : 's'))
     show('summary','Recent browser output TTFA · '+a.length+'/20 · p50 '+quantile(.5)+' · p95 '+quantile(.95)+' · timeouts '+timeouts+' · interrupted '+interruptions)
   }
@@ -260,6 +306,7 @@ const HUD = (() => {
   function cutoff(d,ctx) {
     const verified = d.verified === true && Number.isFinite(d.cutoff_ms) && d.cutoff_ms >= 0
     show('cut',verified ? ms(d.cutoff_ms)+' verified' : '—')
+    if (verified) live('cutLive',duration(d.cutoff_ms)+' verified')
     if (verified) record('cutoff',d)
     else if (ctx && Number.isSafeInteger(d.acceptedOnsetFrame) && d.acceptedOnsetFrame >= 0 &&
              Number.isSafeInteger(d.interrupted?.firstSilentSample) && d.interrupted.firstSilentSample >= 0) {
@@ -296,5 +343,5 @@ const HUD = (() => {
     }))
     download('visual-evidence.json',JSON.stringify(events,null,2),'application/json')
   }
-  return {question,ledger,renderUsage,measure,stage,reset,begin,record,level,detail,usage,speechEnd,first,cutoff,cancelReply,stop(){clearTimeout(timer);level(null)}}
+  return {question,ledger,renderUsage,measure,stage,failure,capabilities,reset,begin,record,level,detail,usage,speechEnd,first,cutoff,cancelReply,stop(){clearTimeout(timer);level(null);live('providerLive','Offline')}}
 })()

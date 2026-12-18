@@ -43,7 +43,8 @@ try {
         $aarohConfigNames = @(
             'SARVAM_API_KEY', 'CHAT_PROVIDER', 'CHAT_MODEL', 'GEMINI_API_KEY',
             'GROQ_API_KEY', 'OLLAMA_BASE_URL', 'CHAT_FALLBACK_PROVIDER', 'CHAT_FALLBACK_MODEL',
-            'TTS_SPEAKER', 'AAROH_INDIC_ADAPTERS', 'TOKEN_EVAL_MODE',
+            'TTS_SPEAKER', 'AAROH_CONTEXT_V1', 'AAROH_RAG_MODE',
+            'AAROH_INDIC_ADAPTERS', 'TOKEN_EVAL_MODE',
             'AAROH_ALLOWED_ORIGINS', 'PORT', 'FORWARDED_ALLOW_IPS'
         )
         # Exchange parsed values over a captured pipe. Interpolation is disabled

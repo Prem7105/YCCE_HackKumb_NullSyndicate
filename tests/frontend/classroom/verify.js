@@ -30,7 +30,7 @@ function inspectPage() {
     }
   }
   window.initialIds=Array.from(document.querySelectorAll('[id]'),n=>n.id)
-  check(initialIds.length===89,'initial IDs')
+  check(initialIds.length===108,'initial IDs')
   check(!document.querySelector('.app-nav') && !!document.querySelector('.app-header .brand'),'single-page header')
   for (const selector of ['.levels-well','#stage .orb','#stage .stage-copy','.lang-field #lang']) {
     check(document.querySelectorAll(selector).length===1,selector)

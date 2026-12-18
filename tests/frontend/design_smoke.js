@@ -16,6 +16,8 @@ const requiredIds = [
   'question','score','feedback','lesson','step','paused','title','card','transcript',
   'latest','log','empty','activity','notice','landingIntro','landingStart','levels','lang','go','mute','stop','vad',
   'detectorHud','detected','language','ttfa','ttfaP50','ttfaP95','ttfaCount','cut','count','details','notes','panel',
+  'providerLive','ttfaP50Live','ttfaP95Live','sttLive','llmLive','ttsLive','vadLive','softwareCutLive','cutLive','inputLive','outputLive',
+  'sttStatus','llmStatus','ttsStatus','contextStatus','retrievalStatus','neuralStatus','holdStatus','echoStatus',
   'subject','terms','apply','ack','confirmed','threshold','visual','device','detector',
   'retryVad','bench','clip','play','summary','timing','stats','save','saveVisual',
   'preview','locale','copy','download','print','markdown'
@@ -360,10 +362,30 @@ async function browserChecks(opts) {
           HUD.speechEnd(ctx,{frame:16000})
           HUD.first(ctx,{frame:16000})
           return {p50:parseFloat(get('ttfaP50')),p95:parseFloat(get('ttfaP95')),
+            liveP50:parseFloat(get('ttfaP50Live')),liveP95:parseFloat(get('ttfaP95Live')),
             count:get('ttfaCount'),source:get('summary')}
         }.toString()+')()')
-        assert(r.p50>=150&&r.p50<=250&&r.p95>=250&&r.p95<=350&&r.count==='2 samples'&&
+        assert(r.p50>=150&&r.p50<=250&&r.p95>=250&&r.p95<=350&&
+          r.p50===r.liveP50&&r.p95===r.liveP95&&r.count==='2 samples'&&
           r.source.includes('browser output TTFA'),JSON.stringify(r))
+      })
+      await check('live pipeline displays measured stages and honest capability state',async()=>{
+        const r=await evaluate('('+function(){
+          const get=id=>document.getElementById(id).textContent
+          HUD.reset('qa-pipeline',false)
+          HUD.capabilities({context_v1:true})
+          HUD.begin(1)
+          HUD.stage('stt.connected',{})
+          HUD.stage('stt.final',{since_speech_end_ms:120})
+          HUD.stage('llm.first_token',{since_speech_end_ms:420,provider:'gemini'})
+          HUD.stage('tts.first_pcm',{elapsed_ms:85})
+          HUD.measure('software_cut_ms',12)
+          HUD.stage('retrieval.finished',{status:'miss'})
+          return {provider:get('providerLive'),stt:get('sttLive'),llm:get('llmLive'),tts:get('ttsLive'),
+            cut:get('softwareCutLive'),context:get('contextStatus'),retrieval:get('retrievalStatus'),input:get('inputLive')}
+        }.toString()+')()')
+        assert(r.provider==='STT connected'&&r.stt==='120 ms'&&r.llm==='420 ms'&&r.tts==='85 ms'&&
+          r.cut==='12 ms'&&r.context==='Available'&&r.retrieval==='miss'&&r.input==='—',JSON.stringify(r))
       })
       await check('Stats control reveals the measured HUD',async()=>{
         const r=await evaluate('('+function(){

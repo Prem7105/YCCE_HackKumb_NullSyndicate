@@ -155,6 +155,7 @@ function ready(s,d) {
   s.stableTimer = setTimeout(() => { if (current === s && s.ready) { attempts = 0; recovery = null } },10000)
   s.start = performance.now()
   HUD.record('ready',{provider:d.provider})
+  HUD.capabilities(d.features)
   HUD.record('visuals',{mode:el('visual').checked ? 'enabled' : 'disabled'})
   s.clock = setInterval(() => show('timer',elapsed(s)),500)
   // Each connection owns a fresh worklet with no previous session.
@@ -294,6 +295,7 @@ function receive(s,d) {
       break
     case 'error':
       if (Classroom.error(s,d)) { send(s,'snapshot'); break }
+      HUD.failure(d.stage,d.code)
       show('activity',d.text || 'Provider error')
       if (s.hintPending && /hint/.test(d.code || '')) {
         clearHint(s,d.text || 'Hint failed'); send(s,'snapshot')
