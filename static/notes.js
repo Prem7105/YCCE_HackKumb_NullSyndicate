@@ -5,8 +5,9 @@ const Notes = (() => {
     mr:'विषय|संकल्पना|आकृत्या आणि सूत्रे|उदाहरणे|शंका|चुका आणि दुरुस्त्या|तोंडी परीक्षा|खुणा|उजळणी|अपूर्ण|स्वतंत्र|मदतीने|न सुटलेले|गुणांकन नाही'
   }
   const grades = ['independent','assisted','unresolved','ungraded']
-  let rows, snapshot, job, language, topic, duration
-  function reset() {
+  let rows, snapshot, job, language, topic, duration, archives = []
+  function reset(preserveArchives=false) {
+    if (!preserveArchives) archives = []
     clearTimeout(job)
     el('preview').close()
     show('markdown','')
@@ -107,7 +108,7 @@ const Notes = (() => {
     for (const id of ['copy','download','print']) el(id).disabled = true
     show('copy','Copy')
     job = setTimeout(() => {
-      show('markdown',build())
+      show('markdown',[...archives,build()].join('\n\n---\n\n'))
       for (const id of ['copy','download','print']) el(id).disabled = false
     },0)
   }
@@ -121,5 +122,5 @@ const Notes = (() => {
   el('copy').onclick = () => copyText(el('copy'),el('markdown').textContent)
   el('print').onclick = () => window.print()
   reset()
-  return {reset,update,confirmed,metadata(t,d){topic=t;duration=d},add:row => rows.push(row),lang(code){language = labels[code?.slice(0,2)] ? code.slice(0,2) : 'en'}}
+  return {reset,archive(){if(rows.length || snapshot.viva?.length) archives.push(build()); rows=[]; snapshot={}},update,confirmed,metadata(t,d){topic=t;duration=d},add:row => rows.push(row),lang(code){language = labels[code?.slice(0,2)] ? code.slice(0,2) : 'en'}}
 })()

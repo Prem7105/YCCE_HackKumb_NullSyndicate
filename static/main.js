@@ -1,5 +1,6 @@
 'use strict'
 let current
+let reconnectTimer, recovery, attempts = 0
 const presets = {
   'Binary search':'binary search, sorted array, midpoint, low, high',
   Electricity:'current, resistance, voltage, Ohm, ampere',
@@ -10,7 +11,7 @@ function elapsed(s) {
   return [Math.floor(n/60),n%60].map(v => String(v).padStart(2,'0')).join(':')
 }
 function send(s,event,fields={}) {
-  if (s === current && s.ws?.readyState === 1)
+  if (s && s === current && s.ws?.readyState === 1)
     s.ws.send(JSON.stringify({event,...(s.strict ? {session:s.id} : {}),...fields}))
 }
 function logLine(s,who,text,kind='',replace=null) {
@@ -48,13 +49,17 @@ function interrupt(s) {
   s.playing = null
   Visuals.onPlaybackCut()
 }
-function closeSession(s,message='Ended') {
+function closeSession(s,message='Ended',recovering=false) {
+  clearTimeout(reconnectTimer)
+  reconnectTimer = null
+  if (!recovering) { recovery = null; attempts = 0 }
   if (!s || current !== s) return
   current = null
   interrupt(s)
   Notes.metadata(el('topic').textContent,elapsed(s))
   clearInterval(s.clock)
   clearInterval(s.statsClock)
+  clearTimeout(s.stableTimer)
   cancelAnimationFrame(s.meterFrame)
   clearTimeout(s.connectTimeout)
   clearTimeout(s.hintTimer)
@@ -63,7 +68,7 @@ function closeSession(s,message='Ended') {
   s.stream?.getTracks().forEach(t => t.stop())
   s.node?.disconnect()
   s.analyser?.disconnect()
-  s.ws?.close()
+  if (s.ws) { s.ws.onclose = s.ws.onmessage = s.ws.onerror = null; s.ws.close() }
   if (s.ctx?.state && s.ctx.state !== 'closed') s.ctx.close()
   HUD.stop()
   HUD.record('session.close')
@@ -79,9 +84,34 @@ function closeSession(s,message='Ended') {
   el('stop').hidden = el('mute').hidden = true
   for (const id of ['apply','play','hint','mode']) el(id).disabled = true
   show('modeStatus','Start a session to enable available learning modes.')
-  el('clip').value = ''
-  el('clip').onchange()
+  if (!recovering) el('clip').value = ''
+  if (!recovering) el('clip').onchange()
   if (s.pending) show('ack','Update unconfirmed')
+}
+function retryConnection(s,event={}) {
+  if (current !== s) return
+  if (s.replay || [1003,1007,1008,1009,1010,4001,4003,4401,4403].includes(event.code)) return closeSession(s,'Connection closed. Start again.')
+  if (s.ready) {
+    recovery = {terms:s.terms.slice(),topic:el('topic').textContent,lang:el('lang').value,muted:s.stream?.getAudioTracks()[0]?.enabled === false}
+    interrupt(s)
+    Notes.metadata(el('topic').textContent,elapsed(s))
+    Notes.archive()
+  }
+  recovery ||= {terms:[],topic:'Open lesson',lang:el('lang').value,muted:false}
+  closeSession(s,'Connection lost',true)
+  if (attempts >= 5) {
+    show('status','Failed')
+    show('activity','Unable to reconnect after five attempts')
+    show('go','Retry connection')
+    el('stop').hidden = false
+    return
+  }
+  const delay = 500 * 2 ** attempts++
+  show('status','Reconnecting '+attempts+'/5')
+  show('activity','Connection lost · starting a fresh session')
+  el('go').hidden = el('clip').disabled = true
+  el('stop').hidden = false
+  reconnectTimer = setTimeout(() => { reconnectTimer = null; start(true) },delay)
 }
 function ready(s,d) {
   if (s.ready) return
@@ -96,6 +126,7 @@ function ready(s,d) {
   if (track && track.readyState !== 'live') return closeSession(s,'Microphone disconnected')
   if (s.ctx.state !== 'running') return closeSession(s,'Audio suspended. Start again.')
   s.ready = true
+  s.stableTimer = setTimeout(() => { if (current === s && s.ready) { attempts = 0; recovery = null } },10000)
   s.start = performance.now()
   HUD.record('ready',{provider:d.provider})
   HUD.record('visuals',{mode:el('visual').checked ? 'enabled' : 'disabled'})
@@ -132,10 +163,11 @@ function ready(s,d) {
   }
   show('status',s.replay ? 'Replay' : 'Live')
   el('status').className = s.replay ? '' : 'live'
-  show('activity',s.replay ? 'WAV replay' : 'Listening')
-  show('notice',s.replay ? 'No microphone · Run clip in Settings' : 'Interrupt anytime · Alt + M to mute')
+  show('activity',s.replay ? 'WAV replay' : s.reconnecting ? 'Connection restored · fresh session' : 'Listening')
+  show('notice',s.replay ? 'No microphone · Run clip in Settings' : s.reconnecting ? 'Previous session notes preserved · new session' : 'Interrupt anytime · Alt + M to mute')
   show('vad','Listening')
   el('mute').hidden = s.replay
+  if (s.reconnecting && recovery?.muted && track) { track.enabled = false; show('mute','Unmute mic'); show('status','Muted'); el('status').className = '' }
   el('play').disabled = !s.replay
   el('apply').disabled = false
   s.modes = d.features?.modes === true
@@ -143,7 +175,7 @@ function ready(s,d) {
   s.mode = 'tutor'
   el('practice').hidden = false
   el('mode').disabled = !s.modes
-  show('modeStatus',s.modes ? 'Choose a mode. Ask for a topic or say next question in Viva.' : 'Learning modes unavailable on this server.')
+  show('modeStatus',s.modes ? 'Choose a mode. Ask for a topic or say next step in Viva.' : 'Learning modes unavailable on this server.')
   if (s.strict) send(s,'snapshot')
   const settings = track?.getSettings()
   const device = settings ? 'Echo cancellation '+(settings.echoCancellation ?? 'unknown')+' · Noise suppression '+(settings.noiseSuppression ?? 'unknown') : 'Replay · no microphone'
@@ -261,6 +293,9 @@ function receive(s,d) {
         const metrics = Object.fromEntries(Object.entries(d.metrics).filter(([key,value]) => Number.isFinite(value)))
         HUD.detail(metrics)
       }
+      break
+    case 'reset':
+      closeSession(s,'Server reset · start a fresh session')
       break
     case 'mode':
       confirmMode(s,d.value)
@@ -467,13 +502,20 @@ function forward(s,d) {
   send(s,d.kind,{session:d.session,turn,clause,frame,offset})
   HUD.record(d.kind,d)
 }
-async function start() {
-  if (current) return
+async function start(reconnecting=false) {
+  if (current || reconnectTimer) return
+  reconnecting = reconnecting === true
+  if (!reconnecting) { attempts = 0; recovery = null }
   if (!window.isSecureContext) return show('activity','Use localhost or HTTPS for audio')
-  const replay = !!el('clip').files.length
-  const s = current = {replay,id:crypto.randomUUID(),turn:0,terms:[],revision:0,texts:new Map(),reported:new Set(),windows:new Set(),sequence:-1,score:-1}
+  const replay = !reconnecting && !!el('clip').files.length
+  const s = current = {replay,reconnecting,id:crypto.randomUUID(),turn:0,terms:[],revision:0,texts:new Map(),reported:new Set(),windows:new Set(),sequence:-1,score:-1}
   HUD.reset(s.id,replay)
-  Notes.reset()
+  Notes.reset(reconnecting)
+  if (reconnecting && recovery) {
+    el('terms').value = recovery.terms.join(', ')
+    el('subject').value = Array.from(el('subject').options).some(o=>o.value===recovery.topic) ? recovery.topic : 'Open lesson'
+    el('lang').value = recovery.lang
+  }
   Visuals.reset(s.id,0)
   el('log').replaceChildren()
   el('latest').hidden = true
@@ -487,8 +529,8 @@ async function start() {
   show('device','')
   show('timer','00:00')
   show('detected','—')
-  show('status',replay ? 'Replay' : 'Connecting…')
-  show('activity',replay ? 'Preparing replay' : 'Allow microphone access')
+  show('status',replay ? 'Replay' : reconnecting ? 'Reconnecting '+attempts+'/5' : 'Connecting…')
+  show('activity',replay ? 'Preparing replay' : reconnecting ? 'Opening fresh session' : 'Allow microphone access')
   try {
     const ctx = s.ctx = new AudioContext({sampleRate:16000,latencyHint:'interactive'})
     await ctx.resume()
@@ -528,8 +570,8 @@ async function start() {
     node.onprocessorerror = () => closeSession(s,'Audio processor failed')
     node.port.onmessage = ({data}) => { if (current === s) worklet(s,data) }
     const ws = s.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://')+location.host+'/voice')
-    s.connectTimeout = setTimeout(() => closeSession(s,'Provider connection timed out'),20000)
-    ws.onclose = () => closeSession(s,'Connection closed. Start again.')
+    s.connectTimeout = setTimeout(() => retryConnection(s),20000)
+    ws.onclose = event => retryConnection(s,event)
     ws.onmessage = ({data}) => {
       if (current !== s) return
       try { receive(s,JSON.parse(data)) }
@@ -542,9 +584,17 @@ async function start() {
 el('latest').onclick = () => { el('log').scrollTop = el('log').scrollHeight; el('latest').hidden = true }
 el('log').onscroll = () => { el('latest').hidden = el('log').scrollHeight-el('log').scrollTop-el('log').clientHeight < 45 }
 el('notes').addEventListener('click',() => { if(current) Notes.metadata(el('topic').textContent,elapsed(current)) },true)
-el('go').onclick = start
-el('stop').onclick = () => closeSession(current)
-window.addEventListener('pagehide',() => closeSession(current))
+el('go').onclick = () => { if (recovery) { attempts = 0; start(true) } else start() }
+function endSession() {
+  if (current) return closeSession(current)
+  clearTimeout(reconnectTimer)
+  reconnectTimer = null; recovery = null; attempts = 0
+  el('go').hidden = el('clip').disabled = false
+  el('stop').hidden = true
+  show('status','Offline'); show('activity','Ended'); show('go','Start live session')
+}
+el('stop').onclick = endSession
+window.addEventListener('pagehide',endSession)
 el('mute').onclick = () => {
   const track = current?.stream?.getAudioTracks()[0]
   if (!track) return
@@ -594,7 +644,7 @@ function confirmMode(s,mode) {
   }
   s.mode = mode
   el('mode').value = mode === 'teach_back' ? 'teach-back' : mode
-  show('modeStatus',mode === 'viva' ? 'Viva active · ask for a topic or say next question. Select Tutor to end Viva.' : 'Confirmed mode · '+el('mode').selectedOptions[0].textContent)
+  show('modeStatus',mode === 'viva' ? 'Viva active · ask for a topic or say next step. Select Tutor to end Viva.' : 'Confirmed mode · '+el('mode').selectedOptions[0].textContent)
 }
 function updateLearning(s,state) {
   if (state.mode) confirmMode(s,state.mode)
