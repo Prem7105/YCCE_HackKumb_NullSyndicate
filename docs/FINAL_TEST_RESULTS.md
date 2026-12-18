@@ -14,6 +14,7 @@ The counts below were checked after merging the Glacier Glass interface and demo
 | Dependency check | Passed |
 | Python compilation | Passed |
 | JavaScript syntax | 57 files passed |
+| Glacier Glass design smoke | 59 passed, 2 manual checks unverified |
 | Classroom UI logic | 57 checks passed |
 | Audio and classroom audio regressions | Passed, including 1,024 randomized classroom sequences and 1,000 simulated interruptions |
 | RNNoise stream tests | 6 passed |
@@ -33,3 +34,5 @@ Final request regressions cover seven natural code generation phrasings, negativ
 Direct-provider Sarvam STT connection succeeded. One direct Sarvam TTS smoke produced two chunks and 40,960 PCM bytes, with 835.2 ms from connection to first PCM. This single observation is not a percentile or an audible latency measurement. Physical acoustic cutoff, browser render TTFA, and visual skew percentiles remain unmeasured.
 
 The merged Glacier Glass design smoke passed 59 checks and marked two manual checks unverified. All 57 JavaScript files passed `node --check`. The classroom browser test passed nine responsive layouts, and the Chrome audio and neural VAD smokes passed with synthetic input. The complete reconnect suite passed 15 scenarios.
+
+The release checkout started through the unmodified `run.ps1` with the ignored local `.env` and classroom flags. It served `/health`, Glacier styles, and the Silero model with HTTP 200. A WebSocket connection received `ready` with `context_v1=true`. `/ready` remained 503 before all three provider stages had completed in that server process. A separate bounded direct-provider smoke using this checkout connected to Sarvam STT, received a nonempty Gemini chat reply with 20 provider-reported tokens in 1,474 ms, and received three Sarvam TTS chunks containing 46,200 PCM bytes in 4,179 ms. These are single direct-provider observations, not application or audible latency percentiles.

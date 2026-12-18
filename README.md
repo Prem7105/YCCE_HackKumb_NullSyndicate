@@ -220,6 +220,7 @@ Results for the merged release candidate, as published in [docs/FINAL_TEST_RESUL
 | STEM retrieval Python | 57 run, 56 passed, 1 skipped (optional E5 assets) |
 | Classroom evaluation Python | 110 passed |
 | JavaScript syntax | 57 files passed |
+| Glacier Glass design smoke | 59 passed, 2 manual checks unverified |
 | Classroom UI logic | 57 checks passed |
 | Audio and classroom-audio regressions | Passed, including 1,024 randomized classroom sequences and 1,000 simulated interruptions |
 | Reconnect regression (Chrome) | 15 scenarios passed; 30 of 30 synthetic stress cycles recovered |
