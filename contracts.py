@@ -144,6 +144,9 @@ class ArrayScene(SceneBase):
     snippet: Literal["binary_search"] | None = None
     line: Annotated[int, Field(ge=1, le=8)] | None = None
     result: Literal["searching", "found", "missing"] | None = None
+    next_low: Index | None = None
+    next_high: Annotated[int, Field(ge=-1, le=15)] | None = None
+    total_steps: Annotated[int, Field(ge=1, le=64)] | None = None
 
     @model_validator(mode="after")
     def check_bounds(self):
@@ -155,6 +158,12 @@ class ArrayScene(SceneBase):
         if self.mid is not None:
             if self.low is None or self.high is None or not self.low <= self.mid <= self.high:
                 raise ValueError("Midpoint must be within the search range")
+        if self.next_low is not None and self.next_low > size:
+            raise ValueError("Next low pointer exceeds search range")
+        if self.next_high is not None and self.next_high >= size:
+            raise ValueError("Next high pointer exceeds search range")
+        if self.step is not None and self.total_steps is not None and self.step > self.total_steps:
+            raise ValueError("Step exceeds total steps")
         return self
 
 
