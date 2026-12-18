@@ -20,6 +20,8 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(classify("Resistance double karo").values["factor"], 2)
         self.assertEqual(classify("Voltage 50 kar do").values["value"], 50)
         self.assertEqual(classify("Resistance 20 ohm kar do").values["unit"], "ohm")
+        self.assertEqual(classify("Current 2 MA").values["unit"], "MA")
+        self.assertEqual(classify("Current 2 µA").values["unit"], "μA")
         self.assertEqual(classify("Current ५०० milliampere hai").values["value"], 500)
         self.assertEqual(classify("मराठी मध्ये सांग").values, {"value": "mr-IN"})
         self.assertEqual(classify("Resistance वीस ओम कर दो").values["value"], 20)

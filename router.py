@@ -49,7 +49,7 @@ FACTORS = {
 }
 NUMBER = r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)"
 END = r"(?:\s+(?:kar do|kar diya|karo|kara|hai|ahe|केला तर|कर दो|करो|करा|कर|है|आहे|ठेवा))?"
-UNIT_WORD = r"[a-zωµ°%\u0900-\u097f]+(?:/[a-z]+(?:\^[23])?)?"
+UNIT_WORD = r"[a-zωµμ°%\u0900-\u097f]+(?:/[a-z]+(?:\^[23])?)?"
 UNITS = rf"{UNIT_WORD}(?:\s+{UNIT_WORD}){{0,2}}"
 FACTOR = "|".join(FACTORS)
 CARDINALS = {
@@ -64,13 +64,15 @@ def numeric_value(text: str) -> float:
     return float(CARDINALS[text]) if text in CARDINALS else float(text)
 
 
-def normalize(text: str) -> str:
-    text = unicodedata.normalize("NFKC", text).casefold().replace("−", "-")
-    return " ".join(text.split()).strip(" ,।!?;:")
+def normalize(text: str, *, preserve_case: bool = False) -> str:
+    text = unicodedata.normalize("NFKC", text).replace("−", "-")
+    text = " ".join(text.split()).strip(" ,।!?;:")
+    return text if preserve_case else text.casefold()
 
 
 def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor") -> Intent:
-    text = normalize(text)
+    original = normalize(text, preserve_case=True)
+    text = original.casefold()
     known = {name.casefold(): name for name in variables}
     aliases = {alias: known.get(symbol.casefold(), symbol) for alias, symbol in VARIABLES.items()}
     aliases.update(known)
@@ -114,10 +116,10 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
     if not value:
         value = re.fullmatch(
             rf"(?:(?:set|change|make)\s+(?:the\s+)?)?(?P<name>{variable_names})\s*"
-            rf"(?:=\s*|(?:to|is)\s+)?(?P<value>{SPOKEN_NUMBER})\s*(?P<unit>{UNITS}?){END}(?:\.)?", text,
+            rf"(?:=\s*|(?:to|is)\s+)?(?P<value>{SPOKEN_NUMBER})\s*(?P<unit>{UNITS}?){END}(?:\.)?", original, flags=re.IGNORECASE,
         )
     if value:
-        name = value["name"]
+        name = value["name"].casefold()
         if name == "target":
             return Intent("target", values={"target": numeric_value(value["value"])})
         return Intent("modify_variable", values={

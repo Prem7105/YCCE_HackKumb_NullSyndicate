@@ -170,9 +170,11 @@ def numeric(request):
         values[name] = quantity(spec.get("value"), spec.get("unit", ""))
     relation, label = Expression(values).build(request.get("relation"))
     expected_unit = TARGET_UNITS.get(target)
-    if expected_unit is not None:
+    output_unit = request.get("output_unit")
+    if output_unit is None:
+        output_unit = expected_unit
+    elif expected_unit is not None and output_unit != expected_unit:
         relation.to(expected_unit)
-    output_unit = request.get("output_unit") or expected_unit
     result = relation.to(quantity(1, output_unit).units) if output_unit is not None else relation.to_base_units()
     formula = f"{target} = {label.removeprefix('(').removesuffix(')')}" if isinstance(request.get("relation"), dict) else f"{target} = {label}"
     substitutions = ", ".join(
@@ -314,11 +316,11 @@ def grade_quantity(answer: str, expected: dict) -> str:
     """Compare a recognized numerical answer against an already verified result."""
     if type(expected.get("value")) not in (int, float):
         return "ungraded"
-    clean = answer.strip().rstrip(".।!?").casefold().replace("−", "-")
+    clean = answer.strip().rstrip(".।!?").replace("−", "-")
     match = re.fullmatch(
         r"(?:(?:the answer is|answer is|उत्तर|जवाब|मूल्य)\s+)?"
         r"(?P<value>[+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(?P<unit>[^\d]{0,48}?)"
-        r"(?:\s+(?:है|आहे))?", clean,
+        r"(?:\s+(?:है|आहे))?", clean, flags=re.IGNORECASE,
     )
     if not match:
         return "ungraded"

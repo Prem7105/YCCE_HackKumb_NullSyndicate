@@ -66,6 +66,7 @@ class MathTests(unittest.TestCase):
         self.assertEqual(grade_quantity("0.4 ampere", expected), "unresolved")
         self.assertEqual(grade_quantity("500", expected), "ungraded")
         self.assertEqual(grade_quantity("unclear", expected), "ungraded")
+        self.assertEqual(grade_quantity("500 MA", expected), "ungraded")
 
     def test_decimal_signed_and_scaled_quantities(self):
         for value, source, target, expected in (
