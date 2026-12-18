@@ -69,6 +69,8 @@ async def fake_tutor(output, headers, http, turn, lang, history):
 
 class WebSocketTests(unittest.TestCase):
     def setUp(self):
+        self.addCleanup(patch.stopall)
+        patch.dict("os.environ", {"CHAT_PROVIDER": "sarvam-legacy", "CHAT_FALLBACK_PROVIDER": ""}).start()
         self.client = TestClient(app.app, base_url="http://localhost")
         self.headers = {"origin": "http://localhost", "host": "localhost"}
         self.providers = []

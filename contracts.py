@@ -204,6 +204,7 @@ class PCM(ServerEvent):
     kind: Literal["pcm"]
     turn: Turn
     audio: str = Field(min_length=4, max_length=MAX_PCM_CHARS)
+    text: Content | None = None
 
     @field_validator("audio")
     @classmethod
@@ -239,6 +240,7 @@ class Playback(ServerEvent):
     frame: Turn | None = None
     offset: Annotated[int, Field(ge=0, le=4095)] | None = None
     samples: Turn | None = None
+    text: Content | None = None
     cancelled_turn: Turn | None = None
     reason: Title | None = None
 

@@ -2,6 +2,8 @@
 import asyncio
 import json
 import os
+import re
+from contextlib import aclosing
 from collections import deque
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -99,6 +101,224 @@ class SarvamRecognition:
 
 def recognition_factory(headers: dict) -> RecognitionProvider:
     return SarvamRecognition(headers)
+
+
+class ChatProvider(Protocol):
+    name: str
+    def stream_response(self, messages: list[dict], max_tokens: int) -> AsyncIterator[str]: ...
+    async def cancel(self) -> None: ...
+    def get_usage(self) -> dict: ...
+
+
+class SpeechProvider(Protocol):
+    async def connect(self, language: str, pace: float) -> None: ...
+    def stream_audio(self, text: str) -> AsyncIterator[str]: ...
+    async def flush(self) -> None: ...
+    async def cancel(self) -> None: ...
+    async def close(self) -> None: ...
+
+
+CHAT_DEFAULTS = {
+    "sarvam": "sarvam-105b-conversations",
+    "sarvam-legacy": "sarvam-105b-conversations",
+    "gemini": "gemini-3.1-flash-lite",
+    "groq": "",
+    "ollama": "gemma3:4b",
+}
+CHAT_KEYS = {"gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY"}
+
+
+def configured_chat(fallback=False):
+    provider_var = "CHAT_FALLBACK_PROVIDER" if fallback else "CHAT_PROVIDER"
+    model_var = "CHAT_FALLBACK_MODEL" if fallback else "CHAT_MODEL"
+    name = os.getenv(provider_var, "" if fallback else "sarvam").strip().lower()
+    if fallback and not name:
+        return None
+    if name not in CHAT_DEFAULTS or fallback and name == "sarvam-legacy":
+        raise ProviderFailure("invalid_chat_provider", fatal=True)
+    model = os.getenv(model_var, CHAT_DEFAULTS[name]).strip()
+    if not re.fullmatch(r"[A-Za-z0-9._:/-]{1,128}", model) or name == "gemini" and "/" in model:
+        raise ProviderFailure("invalid_chat_model", fatal=True)
+    key_name = CHAT_KEYS.get(name)
+    key = os.getenv(key_name, "").strip() if key_name else ""
+    if key_name and not key:
+        raise ProviderFailure("missing_" + key_name.lower(), fatal=True)
+    endpoint = None
+    if name == "ollama":
+        endpoint = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
+        address = urlparse(endpoint)
+        if address.scheme != "http" or address.hostname not in {"127.0.0.1", "localhost", "::1"} or address.path or address.username or address.query or address.fragment:
+            raise ProviderFailure("invalid_ollama_url", fatal=True)
+    return name, model, key, endpoint
+
+
+class StreamingChat:
+    def __init__(self, http, sarvam_headers, config):
+        self.http = http
+        self.name, self.model, self.key, self.endpoint = config
+        self.sarvam_headers = sarvam_headers
+        self.response = None
+        self.usage = {}
+
+    def get_usage(self):
+        return self.usage.copy()
+
+    async def cancel(self):
+        if self.response is not None:
+            await self.response.aclose()
+
+    async def stream_response(self, messages, max_tokens):
+        data = {"model": self.model, "messages": messages, "stream": True, "max_tokens": max_tokens}
+        if self.name == "gemini":
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:streamGenerateContent?alt=sse"
+            headers = {"x-goog-api-key": self.key}
+            data = {
+                "systemInstruction": {"parts": [{"text": messages[0]["content"]}]},
+                "contents": [
+                    {"role": "model" if item["role"] == "assistant" else "user",
+                     "parts": [{"text": item["content"]}]}
+                    for item in messages[1:]
+                ],
+                "generationConfig": {"maxOutputTokens": max_tokens},
+            }
+        elif self.name == "groq":
+            url = "https://api.groq.com/openai/v1/chat/completions"
+            headers = {"Authorization": f"Bearer {self.key}"}
+        elif self.name == "ollama":
+            url = f"{self.endpoint}/api/chat"
+            headers = {}
+            data.pop("max_tokens")
+            data["options"] = {"num_predict": max_tokens, "num_ctx": 2048}
+        else:
+            url = "https://api.sarvam.ai/v2/chat/completions"
+            headers = self.sarvam_headers
+        try:
+            async with self.http.stream("POST", url, headers=headers, json=data) as response:
+                self.response = response
+                response.raise_for_status()
+                async for line in response.aiter_lines():
+                    if self.name == "ollama":
+                        if not line.strip():
+                            continue
+                        body = line
+                    elif line.startswith("data:"):
+                        body = line[5:].strip()
+                    else:
+                        continue
+                    if body == "[DONE]":
+                        break
+                    delta = self.read_delta(json.loads(body))
+                    if delta:
+                        yield delta
+        finally:
+            self.response = None
+
+    def read_delta(self, data):
+        if data.get("error"):
+            raise ProviderFailure("chat_provider_error")
+        if self.name == "gemini":
+            usage = data.get("usageMetadata")
+            if usage:
+                self.usage.update({
+                    "input_tokens": usage.get("promptTokenCount"),
+                    "output_tokens": usage.get("candidatesTokenCount"),
+                    "total_tokens": usage.get("totalTokenCount"),
+                })
+            candidates = data.get("candidates") or []
+            if not candidates:
+                return ""
+            return "".join(
+                part.get("text", "") for part in candidates[0].get("content", {}).get("parts", [])
+                if not part.get("thought")
+            )
+        if self.name == "ollama":
+            if data.get("done"):
+                self.usage.update({"input_tokens": data.get("prompt_eval_count"),
+                                   "output_tokens": data.get("eval_count")})
+            return (data.get("message") or {}).get("content") or ""
+        usage = data.get("usage") or (data.get("x_groq") or {}).get("usage")
+        if usage:
+            self.usage.update({
+                "input_tokens": usage.get("prompt_tokens"),
+                "output_tokens": usage.get("completion_tokens"),
+                "total_tokens": usage.get("total_tokens"),
+            })
+        choices = data.get("choices") or []
+        if not choices:
+            return ""
+        return (choices[0].get("delta") or {}).get("content") or ""
+
+
+class SarvamSpeech:
+    URL = "wss://api.sarvam.ai/text-to-speech/ws?model=bulbul:v4-flash&send_completion_event=true"
+
+    def __init__(self, headers):
+        self.headers = headers
+        self.socket = None
+
+    async def connect(self, language, pace):
+        self.socket = await websockets.connect(
+            self.URL, additional_headers=self.headers, open_timeout=4, close_timeout=0.5,
+            max_size=512 * 1024, max_queue=16,
+        )
+        await self.socket.send(json.dumps({
+            "type": "config", "data": {
+                "language_code": language, "speaker": os.getenv("TTS_SPEAKER", "simran_en_customer"),
+                "output_audio_codec": "linear16", "speech_sample_rate": 16000,
+                "min_buffer_size": 50, "pace": pace, "enable_preprocessing": True,
+            },
+        }))
+
+    async def flush(self):
+        await self.socket.send('{"type":"flush"}')
+
+    async def stream_audio(self, text):
+        await self.socket.send(json.dumps({"type": "text", "data": {"text": text}}))
+        await self.flush()
+        while True:
+            event = json.loads(await self.socket.recv())
+            kind = event.get("type")
+            data = event.get("data") or {}
+            if kind == "audio":
+                if data.get("content_type") not in {None, "audio/pcm", "audio/linear16", "audio/raw"}:
+                    raise ProviderFailure("tts_codec")
+                if data.get("audio"):
+                    yield data["audio"]
+            elif kind == "event" and data.get("event_type") == "final":
+                return
+            elif kind == "error":
+                raise ProviderFailure("tts_provider_error")
+
+    async def cancel(self):
+        await self.close()
+
+    async def close(self):
+        if self.socket is not None:
+            await self.socket.close()
+
+
+def chat_factory(http, headers, config) -> ChatProvider:
+    return StreamingChat(http, headers, config)
+
+
+def speech_factory(headers) -> SpeechProvider:
+    return SarvamSpeech(headers)
+
+
+def extract_clause(buffer):
+    """Wait for whitespace after a dot so a split decimal survives streaming."""
+    for match in re.finditer(r"[।!?\n]|\.(?=\s)", buffer):
+        end = match.end()
+        first = buffer[:end].strip()
+        if re.search(r"\b(?:[A-Za-z]|e\.g|i\.e|Mr|Dr|Prof)\.$", first):
+            continue
+        if first:
+            return first, buffer[end:].lstrip()
+    return None, buffer
+
+
+def spoken_text(text):
+    return " ".join(re.sub(r"[*#_\x60]+", "", text).split())[:1024]
 
 
 async def stop_tasks(tasks):
@@ -251,11 +471,14 @@ class VoiceConnection:
         if "pcm.received" not in self.state.turn_times:
             self.mark("pcm.received", clause.turn)
         clause.samples += pcm_samples(audio)
-        self.emit("pcm", turn=clause.turn, clause=clause.clause, audio=audio)
+        first = clause.samples == pcm_samples(audio)
+        self.emit("pcm", turn=clause.turn, clause=clause.clause, audio=audio,
+                  text=clause.text if first and clause.text else None)
 
     def finish_clause(self, clause):
         if clause.samples:
-            self.emit("playback.end", turn=clause.turn, clause=clause.clause, samples=clause.samples)
+            self.emit("playback.end", turn=clause.turn, clause=clause.clause, samples=clause.samples,
+                      text=clause.text or None)
 
     def discard_output(self):
         self.stale += len(self.media)
@@ -577,7 +800,7 @@ class VoiceConnection:
                     return
                 await asyncio.sleep(min(0.15 * 2 ** (attempts - 1), 1.2))
 
-    async def respond(self, turn, lang):
+    async def legacy_reply(self, turn, lang):
         state = self.state
         if not state.current(turn):
             return
@@ -593,15 +816,138 @@ class VoiceConnection:
         except asyncio.CancelledError:
             usage.cancelled += 1
             raise
+        finally:
+            usage.record("sarvam-legacy", {})
+
+    async def speak_clause(self, provider, clause):
+        if not self.state.current(clause.turn):
+            raise asyncio.CancelledError
+        if clause.scene is not None:
+            self.emit("visual", turn=clause.turn, clause=clause.clause, scene=clause.scene)
+        if clause.formula:
+            self.emit("card", turn=clause.turn, clause=clause.clause, text=clause.formula[:180])
+        self.mark("tts.started", clause.turn, clause=clause.clause, provider="sarvam")
+        async with asyncio.timeout(10), aclosing(provider.stream_audio(clause.text)) as stream:
+            async for audio in stream:
+                self.send_audio(clause, audio)
+        if not clause.samples:
+            raise ProviderFailure("empty_speech")
+        self.finish_clause(clause)
+
+    async def speech_worker(self, queue, lang, pace):
+        speech = speech_factory(self.headers)
+        try:
+            await speech.connect(lang, pace)
+            while (clause := await queue.get()) is not None:
+                await self.speak_clause(speech, clause)
+        except asyncio.CancelledError:
+            await speech.cancel()
+            raise
+        finally:
+            await speech.close()
+
+    async def stream_tutor(self, turn, lang, config):
+        state = self.state
+        provider = chat_factory(self.http, self.headers, config)
+        usage = state.usage
+        usage.calls += 1
+        self.mark("llm.started", turn, provider=provider.name)
+        instruction = (
+            f"Teach STEM in natural {lang}, with English technical terms. "
+            "Start with one direct short sentence, and use at most two sentences. "
+            "Use Devanagari for Hindi or Marathi. Speak quantities naturally. Avoid greetings, filler, markdown and derivation traces. "
+            "Clarify missing assumptions. After the spoken text, optionally append | and a plain-text formula or concept. "
+            f"Confirmed lesson state: {json.dumps(state.context(), ensure_ascii=False, separators=(',', ':'))[:1400]}"
+        )
+        messages = [{"role": "system", "content": instruction}, *state.history(),
+                    {"role": "user", "content": state.question}]
+        queue = asyncio.Queue(maxsize=4)
+        buffer = card = ""
+        card_started = False
+        first_clause = None
+
+        async def publish(text):
+            nonlocal first_clause
+            text = spoken_text(text)
+            if not text:
+                return
+            if not state.current(turn):
+                raise asyncio.CancelledError
+            clause = state.new_clause(turn, text)
+            if first_clause is None:
+                first_clause = clause
+                self.mark("llm.first_clause", turn, provider=provider.name)
+            await queue.put(clause)
+
+        try:
+            async with asyncio.TaskGroup() as tasks:
+                worker = tasks.create_task(self.speech_worker(queue, lang, 0.8 if state.slow else 1.0))
+                state.tts = worker
+                async with aclosing(provider.stream_response(messages, 160)) as stream:
+                    async for delta in stream:
+                        if not state.current(turn):
+                            raise asyncio.CancelledError
+                        if card_started:
+                            card = (card + delta)[:180]
+                            continue
+                        text, separator, anchor = delta.partition("|")
+                        buffer += text
+                        card_started = bool(separator)
+                        if card_started:
+                            card = anchor[:180]
+                        while buffer:
+                            clause, buffer = extract_clause(buffer)
+                            if clause is None:
+                                if card_started or len(buffer) > 360:
+                                    await publish(buffer)
+                                    buffer = ""
+                                break
+                            await publish(clause)
+                await publish(buffer)
+                if first_clause is None:
+                    raise ProviderFailure("empty_answer")
+                if card.strip():
+                    self.emit("card", turn=turn, clause=first_clause.clause, text=card.strip())
+                await queue.put(None)
+        except asyncio.CancelledError:
+            usage.cancelled += 1
+            await provider.cancel()
+            raise
+        finally:
+            usage.record(provider.name, provider.get_usage())
+
+    async def respond(self, turn, lang):
+        state = self.state
+        if not state.current(turn):
+            return
+        try:
+            config = configured_chat()
+            if config[0] == "sarvam-legacy":
+                async with asyncio.timeout(25):
+                    await self.legacy_reply(turn, lang)
+                return
+            try:
+                async with asyncio.timeout(25):
+                    await self.stream_tutor(turn, lang, config)
+            except Exception:
+                fallback = configured_chat(fallback=True)
+                if not fallback or fallback == config or not state.current(turn) or any(
+                    clause.samples for clause in state.clauses.values()
+                ):
+                    raise
+                self.discard_output()
+                state.usage.retried += 1
+                self.mark("llm.retry", turn, provider=fallback[0])
+                async with asyncio.timeout(25):
+                    await self.stream_tutor(turn, lang, fallback)
         except Exception:
             if state.current(turn):
                 self.discard_output()
                 self.emit("playback.cut", turn=turn, reason="provider_failure")
                 self.error("tutor_failed", "Tutor generation or speech failed. Please try again.", turn=turn)
         finally:
-            usage.record("sarvam", {})
             if state.current(turn):
-                self.mark("usage.updated", turn, usage=usage.snapshot())
+                self.mark("usage.updated", turn, usage=state.usage.snapshot())
 
     async def run(self):
         jobs = [asyncio.create_task(operation()) for operation in (self.reader, self.writer, self.recognition)]
@@ -634,6 +980,15 @@ async def session(ui: WebSocket):
                             "text": "Set SARVAM_API_KEY and restart.", "fatal": True})
         await ui.close(code=1011)
         return
+    try:
+        configured_chat()
+        configured_chat(fallback=True)
+    except ProviderFailure as exc:
+        await ui.send_json({"kind": "error", "code": exc.code,
+                            "text": "Check the selected chat provider, model and server-side credentials.",
+                            "fatal": True})
+        await ui.close(code=1011)
+        return
     async with httpx.AsyncClient(timeout=httpx.Timeout(15, connect=4)) as http:
         connection = VoiceConnection(ui, {"Api-Subscription-Key": key}, http)
         connection.mark("session.start")
@@ -651,11 +1006,15 @@ async def health():
 
 @app.get("/ready")
 async def readiness():
-    configured = bool(os.getenv("SARVAM_API_KEY", "").strip())
-    return JSONResponse(status_code=200 if configured else 503, content={
-        "status": "configured" if configured else "missing_credentials",
-        "provider": "sarvam", "live_provider_verified": False,
-    })
+    try:
+        if not os.getenv("SARVAM_API_KEY", "").strip():
+            raise ProviderFailure("missing_credentials")
+        chat = configured_chat()
+        configured_chat(fallback=True)
+    except ProviderFailure as exc:
+        return JSONResponse(status_code=503, content={"status": exc.code, "live_provider_verified": False})
+    return {"status": "configured", "stt": "sarvam", "tts": "sarvam",
+            "chat": chat[0], "live_provider_verified": False}
 
 
 app.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True))
