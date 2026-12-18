@@ -6,6 +6,47 @@ Isolated, local-only ML research experiments under `experiments/classroom_audio/
 
 **Not integrated into the production speech pipeline; performs no production gating or user authorization.**
 
+## Guided microphone check
+
+Run from the repository root with the existing ML environment and cached weights.
+
+```powershell
+& ..\aaroh-ml-venv\Scripts\python.exe -B experiments\classroom_audio\speaker_lab.py
+```
+
+Open [the speaker check](http://127.0.0.1:8103/) in Chrome. Keep this tab in front.
+The lab binds to loopback, disables model downloads and chooses CUDA when available.
+The default cache is `..\aaroh-ml-cache\speechbrain`. Set `AAROH_SPEAKER_CACHE_DIR`
+to use another approved cache outside Git.
+
+1. Use a quiet room and the default microphone. The enrolling adult must explicitly
+   opt in. A second consenting adult can opt in separately. Exclude anyone else
+   from earshot. Choose **Start guided check** and allow microphone access.
+2. Read each sentence at **Speak now**. Three clean, consistent four-second
+   enrollment captures produce one temporary template. Failed segments are retried
+   up to twice. Fresh prompts cover near speech, three short commands, distance
+   and noise. Optional prompts cover the other adult speaking alone nearby and
+   farther away, then both speaking together. The overlap flag comes from that
+   prompt. It does not demonstrate automatic separation.
+3. Skip any unavailable check during its countdown. Mark incorrect prompts by
+   unchecking them before exporting the redacted JSON outside Git. The report
+   preserves excluded attempts, the 22-field trial inside each check, and
+   unmeasured playback fields as null. Use only included attempts for counts.
+   The browser displays cosine scores locally and omits them from exports.
+4. **Stop & delete enrollment** releases the mic and removes the temporary template
+   or draft. Completion does the same. A disconnected tab loses its enrollment
+   when the loopback stream closes. A two-minute inactivity timeout is the backstop.
+   Stop the service with Ctrl+C. Neither the browser nor the service saves recordings.
+
+The check uses 16 kHz mono samples. Active duration is an energy estimate, including
+possible noise. Model time measures ECAPA inference. Total time runs from requesting
+the clip through receipt of the local result, including collection and preprocessing
+but excluding the countdown and model startup. RAM is the current Python working
+set and GPU memory is peak allocated PyTorch CUDA tensors for the check. Uncertain
+and insufficient-speech decisions count as abstentions. A single enrolled adult and
+at most one other speaker give descriptive counts only. FAR and FRR remain null.
+Neither the placeholder thresholds nor these trial results authorize users.
+
 ## 1. Architecture
 
 ```text

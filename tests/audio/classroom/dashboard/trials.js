@@ -19,6 +19,27 @@ export const steps = [
 ].map(([id,name,truth,text,lang='und'],index)=>({id,name,truth,text,lang,
  mode:index<11?'normal':'hold',tutor:index>=5 && index<=13,expected:id==='rapid'?2:1}))
 
+const commands=[
+ ['ruko','hi-IN','रुको'],['thamba','mr-IN','थांबा'],['stop','en-IN','Stop'],
+ ['again','en-IN','Explain it again'],['samjhao','hi-IN','Hindi mein samjhao'],['sanga','mr-IN','मराठीत सांगा']
+]
+const condition=(id,extra={})=>({...steps.find(x=>x.id===id),...extra})
+export const groups={
+ echo:Array.from({length:5},()=>condition('echo')),
+ commands:[...['normal','low'].flatMap(volume=>commands.map(([key,lang,command])=>
+  condition('short',{id:key+'-'+volume,lang,command,volume}))),
+  condition('rapid',{command:'Stop',lang:'en-IN',volume:'normal'})],
+ room:[condition('quiet',{cue:'Stay quiet. Leave the fan off.'}),
+  condition('typing',{cue:'Type normally without speaking. Use letter keys only.'}),
+  condition('clapping',{id:'desk',cue:'Tap the desk several times without speaking.'}),
+  condition('fan',{cue:'Leave the fan on. Do not speak.',setup:'Turn the fan on now.'})],
+ people:[condition('conversation',{cue:'Let consenting adults talk in the background. Stay silent yourself.'}),
+  condition('conversation',{id:'nearby',cue:'Ask the other adult to speak nearby. Stay silent yourself.'}),
+  condition('closed',{cue:'Other adult speaks while tutor plays. Leave hold closed.'})],
+ controls:[condition('release'),condition('echo',{id:'provider',truth:'unknown'}),
+  condition('echo',{id:'recovery',truth:'unknown'}),condition('reconnect')]
+}
+
 export function assess(t,review) {
  const n=t.events.length
  const expected=t.truth==='target' ? t.expected : ['silence','other'].includes(t.truth) ? 0 : null
@@ -26,12 +47,30 @@ export function assess(t,review) {
  t.review=review
  t.falseStarts=expected===null ? null : Math.max(0,n-expected)
  t.misses=expected===null ? null : Math.max(0,expected-n)
+ // A tutor that cuts itself before the cue did not hear an intended command.
+ // Only count prompted attempts. A turn may satisfy at most one prompt.
+ if(t.cues){
+  const prompts=new Map(t.cues.map(c=>[c.turn,c.frame]))
+  let hits=0
+  for(const e of t.events){
+   const turn=e.turn-1
+   const prompted=prompts.has(turn)&&e.candidateOnsetFrame>=prompts.get(turn)
+   e.truth=prompted?'target':t.cues.length?'unknown':'silence'
+   if(prompted){prompts.delete(turn);hits++}
+  }
+  t.prompted=t.cues.length
+  t.falseStarts=n-hits
+  t.misses=t.prompted-hits
+  if(t.prompted<t.expected)t.incomplete=true
+ }
  if (review==='false' && n) t.falseStarts=Math.max(1,t.falseStarts||0)
  if (review==='miss') t.misses=Math.max(1,t.misses||0)
  t.result=t.invalid ? 'Excluded' : t.falseStarts && t.misses ? 'False + missed' :
   t.falseStarts ? 'False start' : t.misses ? 'Missed' :
   expected===null ? 'Unscored' : t.tutor && expected>t.events.filter(e=>e.cut).length ?
   'No verified cut' : 'As expected'
+ if(t.checks&&!t.invalid)t.result=Object.values(t.checks).every(Boolean)?'Checks passed':'Check failed'
+ if(!t.invalid&&t.incomplete&&!t.falseStarts&&!t.misses)t.result='Incomplete'
 }
 
 export function rows(trials,build,run) {
@@ -41,7 +80,7 @@ export function rows(trials,build,run) {
   for (let i=0;i<total;i++) {
    const e=t.events[i]
    const cut=e?.cut
-   const truth=t.truth
+   const truth=e?.truth??t.truth
    result.push({v:1,sha:build.sha,run_id:run,trial_id:t.id+'-'+(i+1),
     condition:t.mode+'-'+t.condition,lang:t.lang,snr_db:null,truth,
     accepted:e ? true : t.truth==='unknown' ? null : false,source:'physical',

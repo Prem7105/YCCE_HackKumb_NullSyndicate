@@ -1,4 +1,4 @@
-import {steps,assess,rows,csv,summary} from './trials.js'
+import {steps,assess,rows,csv,summary,groups} from './trials.js'
 const $=id=>document.getElementById(id)
 const show=(id,value)=>{if ($(id).textContent!==String(value)) $(id).textContent=value}
 const fmt=(x,unit='',n=1)=>Number.isFinite(x) ? x.toFixed(n)+unit : '—'
@@ -22,6 +22,8 @@ for (const [id,label] of Object.entries(labels)) {
  $('metrics').append(item)
 }
 const trials=[]
+let running=null
+const buttons=[...document.querySelectorAll('[data-run]')]
 // Only scalar worklet observations may enter Details JSON.
 function diagnostics(d) {
  if (!d) return null
@@ -117,6 +119,14 @@ function ui() {
  $('test').disabled=!!active
  $('prev').disabled=!!active || $('test').selectedIndex===0
  $('next').disabled=!!active || $('test').selectedIndex===steps.length-1
+ for (const button of buttons) {
+  button.hidden=!!running
+  button.disabled=!settled||!!active||!build||!s.pcm||!!s.queued||!!s.press
+ }
+ $('saveRun').disabled=!trials.length||!!running||!!active
+ $('cancelRun').hidden=!running
+ document.querySelector('.layout').inert=!!running
+ $('guided').classList.toggle('running',!!running)
  if (active) show('trialStatus','In progress · '+Math.floor((performance.now()-active.started)/1000)+' s · '+
    active.events.length+' starts · '+active.cuts.length+' cuts')
 }
@@ -190,6 +200,7 @@ function acknowledge(s,d) {
   s.meter=setInterval(()=>{if (!document.hidden) waveform(s)},80)
   if (active?.condition==='reconnect') active.reconnected=true
  }
+ if(active?.controls)active.controls.push({seq:d.seq,mode:d.mode,held:d.held,status:d.status})
  // Once closed is confirmed, exercise the real worklet gate with live input.
  s.gain.gain.value=1
  if (!d.held) notice(d.mode==='hold'?'Hold confirmed. The input meter remains live. Focus Hold to talk and use Space, or press and hold.':'Hands-free confirmed. Speech can interrupt the tutor.')
@@ -288,7 +299,8 @@ function bridge(s,d) {
 }
 
 function cut(s,d) {
- const c={frame:d.frame,offset:d.offset,stale:null,kind:'flush'}
+ const c={turn:d.turn,clause:d.clause,frame:d.frame,offset:d.offset,stale:null,kind:'flush'}
+ closeExposure(d,d.frame+d.offset)
  s.lastCut=c
  s.queued=s.playing=false
  if (active) active.cuts.push(c)
@@ -298,7 +310,14 @@ function cut(s,d) {
  s.watch=setTimeout(()=>{s.observing=null;ui()},1500)
 }
 function onEvent(s,d) {
- if (s!==current || d.session!==s.id || d.kind==='mic' || d.kind==='level') return
+ if (s!==current || d.session!==s.id || d.kind==='level') return
+ if (d.kind==='mic') {
+  if(active){
+   active.micPackets++
+   if(s.state?.mode==='hold'&&!s.state.held)active.closedPackets++
+  }
+  return
+ }
  if (d.kind==='classroom.state') return acknowledge(s,d)
  if (d.kind==='vad.fallback') {
   s.failed=true
@@ -325,8 +344,17 @@ function onEvent(s,d) {
    else if (s.talking) s.finishing=0
   }
  } else if (d.kind==='playback.cut') cut(s,d)
- else if (d.kind==='playback.start') { s.playing=true; if (active) active.played++ }
- else if (d.kind==='playback.complete') s.playing=s.queued=false
+ else if (d.kind==='playback.start') {
+  s.playing=true
+  if(active){
+   active.played++
+   active.playback.push({turn:d.turn,clause:d.clause,start:d.frame+d.offset,end:null})
+  }
+ }
+ else if (d.kind==='playback.complete') {
+  closeExposure(d,d.frame+d.offset+1)
+  s.playing=s.queued=false
+ }
  else if (d.kind==='playback.overflow') {
   s.queued=false
   if (active) active.invalid='overflow'
@@ -340,7 +368,7 @@ function onEvent(s,d) {
   s.cutTurn=null
   const software=c && valid(d.interrupted.firstSilentSample) ? ms(d.interrupted.firstSilentSample-d.acceptedOnsetFrame):null
   const latency=s.ctx.baseLatency+s.ctx.outputLatency
-  const event={candidateOnsetFrame:d.candidateOnsetFrame,acceptedOnsetFrame:d.acceptedOnsetFrame,
+  const event={turn:d.turn,candidateOnsetFrame:d.candidateOnsetFrame,acceptedOnsetFrame:d.acceptedOnsetFrame,
    decisionFrame:null,cut:c,firstSilentSample:c?d.interrupted.firstSilentSample:null,
    lastNonSilentSample:d.interrupted?.lastNonSilentSample??null,probability:d.diagnostics?.probability??null,
    diagnostics:diagnostics(d.diagnostics),neuralEvidenceEnd:d.neuralEvidenceEnd,
@@ -356,7 +384,7 @@ function onEvent(s,d) {
   s.talking=false
   if (s.last) s.last.decisionFrame=d.decisionFrame
   if (s.state?.held) s.locked=true
-  if (active?.condition==='rapid' && active.events.length===1) play(s)
+  if (!running && active?.condition==='rapid' && active.events.length===1) play(s)
   else if (!active && !s.queued) notice('Speech ended. The tutor can now play on this turn.')
  }
  ui()
@@ -499,8 +527,11 @@ function choose(i) {
  progress()
  ui()
 }
-function beginTrial(s) {
- const item=step()
+function closeExposure(d,end) {
+ const p=active?.playback.at(-1)
+ if(p&&p.turn===d.turn&&p.clause===d.clause&&p.end===null)p.end=end
+}
+function beginTrial(s,item=step()) {
  if (trials.length>=500) return notice('500 trials saved. Export and reload before continuing.',true)
  if (item.mode!==s.state.mode) return notice('Choose '+(item.mode==='hold'?'Hold to talk':'Hands-free')+' in Audio controls, then begin.',true)
  if (s.queued) return notice('Wait for playback to end or flush it before starting a new trial.',true)
@@ -513,11 +544,15 @@ function beginTrial(s) {
  if (item.id==='failure' && !s.model) return notice('Select neural VAD and wait for the model to become ready.',true)
  active={id:++index,condition:item.id,lang:item.lang,expected:item.expected,tutor:item.tutor,mode:item.mode,
   started:performance.now(),detector:s.model?'neural':'adaptive',echoGuard:$('guard').checked,
-  events:[],cuts:[],fallbacks:[],played:0,baseline:s.stats.rejectedPackets,
+  events:[],cuts:[],fallbacks:[],played:0,playback:[],baseline:s.stats.rejectedPackets,
+  micPackets:0,closedPackets:0,controls:[],initialGaps:s.stats.inputDiscontinuities,
+  startedFrame:Math.round(s.ctx.currentTime*s.ctx.sampleRate),baseLatency:s.ctx.baseLatency??null,
+  outputLatency:s.ctx.outputLatency??null,
   echo:{polls:0,tailPolls:0,peakOutputRms:0,peakMicRms:0,best:null,matchedBlocks:null,broadbandBlocks:null,
         initialMatches:s.stats.referenceMatchBlocks,initialBroadband:s.stats.rejectedBroadbandBlocks},
   reconnected:false,recovered:false,processing:{echoCancellation:s.settings.echoCancellation,
-    noiseSuppression:s.settings.noiseSuppression,autoGainControl:s.settings.autoGainControl,sampleRate:s.settings.sampleRate}}
+    noiseSuppression:s.settings.noiseSuppression,autoGainControl:s.settings.autoGainControl,sampleRate:s.settings.sampleRate,
+    channelCount:s.settings.channelCount??null,contextRate:s.ctx.sampleRate}}
  notice(item.text)
  if (item.tutor) play(s)
  ui()
@@ -528,6 +563,12 @@ function saveTrial(s) {
  s.finishing=0
  t.truth=$('truth').value
  t.durationMs=Math.round(performance.now()-t.started)
+ t.endFrame=t.reconnected?null:s.stats?.frame??null
+ t.inputDiscontinuities=t.reconnected||s.stats?.inputDiscontinuities==null||t.initialGaps==null?null:
+  s.stats.inputDiscontinuities-t.initialGaps
+ t.playbackMs=t.playback.length&&t.playback.every(p=>p.end!==null)?
+  ms(t.playback.reduce((n,p)=>n+p.end-p.start,0)):null
+ delete t.initialGaps
  delete t.started
  t.rejected=t.reconnected ? null:Math.max(0,(s.stats?.rejectedPackets??t.baseline)-t.baseline)
  delete t.baseline
@@ -607,3 +648,197 @@ fetch('/tutor.wav').then(r=>{if (!r.ok) throw Error();return r.arrayBuffer()}).t
  clipBytes=bytes
  if (current) decode(current)
 }).catch(()=>show('clipInfo','Windows voice unavailable. Choose a permitted local speech clip.'))
+
+// Optional operator-started batches. No artificial turns or speech decisions.
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+const frame=s=>Math.round(s.ctx.currentTime*s.ctx.sampleRate)
+function promptUser(text,hint='Keep this tab in front.'){
+ show('cue',text)
+ show('runInfo',hint)
+}
+async function runGroup(key){
+ if(running||active||!current?.ready)return
+ const group=groups[key],job=running={key}
+ const startIndex=trials.length
+ $('guided').scrollIntoView({block:'center'})
+ document.activeElement.blur()
+ ui()
+ const check=()=>{
+  if(job!==running||!current||document.hidden)throw Error('Group stopped. Completed attempts are preserved.')
+ }
+ async function until(fn,timeout=6000,reason='Timed out waiting for the audio device.'){
+  const deadline=performance.now()+timeout
+  for(;;){
+   check()
+   if(fn())return
+   if(performance.now()>deadline)throw Error(reason)
+   await sleep(50)
+  }
+ }
+ async function countdown(text,seconds,finish=()=>false){
+  const end=performance.now()+seconds*1000
+  promptUser(text)
+  await until(()=>{
+   const left=Math.ceil((end-performance.now())/1000)
+   if(left<=0||finish())return true
+   show('runInfo',left+' s remaining · Keep this tab visible.')
+   return false
+  },(seconds+2)*1000)
+ }
+ async function barrier(s){
+  const prior=s.stats,at=frame(s)
+  send(s,{kind:'playback.stats'})
+  await until(()=>s.stats!==prior&&s.stats.frame>=at)
+ }
+ async function idle(s){
+  await until(()=>!s.talking&&!s.waiting&&!s.observing,12000,'Still hearing speech. Wait for a pause, then retry this group.')
+ }
+ async function setup(s,item){
+  await idle(s)
+  if(s.state.mode!==item.mode){
+   $('mode').value=item.mode
+   gate(s,item.mode)
+   await until(()=>!s.waiting&&s.state.mode===item.mode)
+  }
+  if(s.failed&&$('vad').value==='neural')configure(s)
+  await until(()=>s.stats&&($('vad').value==='adaptive'||s.model||s.failed))
+  if(item.tutor&&(!s.turn||s.blocked)){
+   const turn=s.turn
+   try{
+    if(item.mode==='hold'){
+     press('warmup')
+     await until(()=>!s.waiting&&s.state.held)
+    }
+    promptUser('Say “Ready for the next lesson” and pause.', 'Warm-up only. Tutor playback needs a completed turn.')
+    await until(()=>s.turn>turn&&!s.talking,22000,'No completed warm-up. Check the selected microphone.')
+   }finally{release('warmup')}
+   await idle(s)
+  }
+  await barrier(s)
+  await idle(s)
+ }
+ async function audible(s,t,n){
+  await until(()=>t.played>=n||!s.queued,4000,'No tutor response. Check the local voice.')
+  if(t.played<n)throw Error('No audible tutor clause.')
+ }
+ async function stopClip(s){
+  if(!s.queued)return
+  $('flush').onclick()
+  await barrier(s)
+  await idle(s)
+ }
+ async function interrupt(s,t,item){
+  t.cues=[]
+  for(let i=0;i<t.expected;i++){
+   if(i)play(s)
+   await audible(s,t,i+1)
+   promptUser('Listen first…','Wait for the command to appear.')
+   await until(()=>!s.playing||frame(s)-t.playback[i].start>=19200)
+   if(!s.playing)break
+   t.cues.push({frame:frame(s),turn:s.turn})
+   promptUser((item.volume==='low'?'Say softly: ':'Say now: ')+item.command,
+    item.id==='rapid'?'Pause after each command. The next reply starts automatically.':'Say it once, then pause.')
+   await until(()=>!s.playing,7000,'No interruption detected.').catch(e=>{
+    if(e.message!=='No interruption detected.')throw e
+   })
+   const missed=s.playing
+   promptUser('Pause now.','Checking the output and waiting for speech to end.')
+   if(missed)await stopClip(s)
+   await barrier(s)
+   await idle(s)
+   if(missed||t.events.length!==i+1||!t.events[i].cut)break
+  }
+ }
+ async function control(s,t,item){
+  if(item.id==='reconnect'){
+   promptUser('Reconnecting the microphone. Stay silent.')
+   stop('Reconnecting…',false,true)
+   await start()
+   await until(()=>current!==s&&current.ready&&!current.waiting&&current.stats&&current.model,10000)
+   await countdown('Say “Can you hear me?” Leave hold closed.',4)
+   await barrier(current)
+   t.checks={fresh:current.id!==s.id,closed:current.state.mode==='hold'&&!current.state.held,
+    noCapture:!t.micPackets&&!t.events.length,ready:current.model}
+   return
+  }
+  await audible(s,t,1)
+  if(item.id==='release'){
+   promptUser('Wait. The lab will press and release hold automatically.')
+   await sleep(900);check()
+   press('timed')
+   await until(()=>!s.waiting&&s.state.held)
+   promptUser('Keep saying “one two three four five six seven eight”.','Continue speaking when hold closes.')
+   await until(()=>s.talking||!s.playing,9500,'No speech while held.')
+   await sleep(800);check()
+   const midSpeech=s.talking
+   release('timed')
+   await until(()=>!s.waiting&&!s.state.held)
+   await countdown('Hold closed. Keep speaking.',2)
+   t.checks={midSpeech,end:t.events.length===1&&valid(t.events[0].decisionFrame),closed:!s.talking&&!s.state.held,
+    noLeak:!t.closedPackets,cut:t.cuts.length===1&&t.cuts[0].kind==='speech'&&t.cuts[0].stale===0}
+  }else if(item.id==='provider'){
+   await countdown('Listen without speaking. Testing provider failure.',2)
+   await barrier(s)
+   const before=s.stats
+   t.providerTurn=s.turn
+   await stopClip(s)
+   const after=s.stats
+   await countdown('Wait while the lab checks for old playback.',1)
+   await barrier(s)
+   t.checks={queue:before.queueSamples>0&&after.queueSamples===0,stable:after.renderedSamples===s.stats.renderedSamples,
+    cut:t.cuts.length===1&&t.cuts[0].kind==='flush'&&t.cuts[0].stale===0,model:s.model,quiet:!t.events.length}
+  }else if(item.id==='recovery'){
+   const prior=trials.at(-1)
+   await countdown('Listen to the new reply without speaking.',s.pcm.length/16000+2,()=>!s.playing)
+   t.checks={newTurn:s.turn>prior.providerTurn,completed:!s.playing&&!t.cuts.length,noSpeech:!t.events.length,model:s.model}
+  }
+ }
+ try{
+  for(const [i,item] of group.entries()){
+   const s=current
+   check()
+   show('runStep',(i+1)+' / '+group.length+' · '+item.name)
+   promptUser('Please wait. Preparing the next trial.')
+   await setup(s,item)
+   if(item.setup)await countdown(item.setup,7)
+   else if(item.cue)await countdown('Get ready. Wait for the signal.',3)
+   $('truth').value=item.truth
+   $('review').value='auto'
+   beginTrial(s,item)
+   const t=active
+   if(!t)throw Error('Trial could not start. Check the microphone and tutor clip.')
+   t.group=key
+   t.volume=item.volume??null
+   if(key==='controls')await control(s,t,item)
+   else if(item.command)await interrupt(s,t,item)
+   else if(item.tutor){
+    await audible(s,t,1)
+    await countdown(item.cue||'Listen only. Do not speak.',s.pcm.length/16000+3,()=>!s.playing)
+    await countdown('Stay quiet for the playback tail.',4)
+   }else await countdown(item.cue,10)
+   const live=current
+   promptUser('Pause now. Saving this trial.')
+   await idle(live)
+   await barrier(live)
+   await idle(live)
+   if(active!==t)throw Error('Session ended.')
+   saveTrial(live)
+   await sleep(300)
+  }
+  show('runStep','Group complete')
+  promptUser('Saved '+(trials.length-startIndex)+' trials.','Choose the next group or export the session. Report any missed prompts or unintended sounds.')
+ }catch(error){
+  if(active&&current){
+   active.invalid='group_interrupted'
+   stop('Interrupted attempt preserved.',true)
+  }
+  show('runStep','Group paused')
+  promptUser(error.message,'Saved trials remain available for export.')
+ }finally{
+  running=null
+  ui()
+ }
+}
+for(const button of buttons)button.onclick=()=>runGroup(button.dataset.run)
+$('cancelRun').onclick=()=>stop('Group ended.')
+$('saveRun').onclick=()=>download('detail')

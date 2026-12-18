@@ -3,7 +3,20 @@ const vm=require('node:vm')
 const fs=require('node:fs')
 const path=require('node:path')
 async function check() {
- const {assess,summary,rows,csv}=await import('./trials.js')
+ const {assess,summary,rows,csv,groups}=await import('./trials.js')
+ assert.equal(groups.echo.length,5)
+ assert.equal(groups.commands.length,13)
+ for(const volume of ['normal','low'])assert.equal(groups.commands.filter(t=>t.volume===volume&&t.expected===1).length,6)
+ assert.ok(groups.people.every(t=>t.truth==='other'))
+ const early={...groups.commands[0],condition:'short',id:1,cues:[],events:[{turn:2,candidateOnsetFrame:123}]}
+ assess(early,'auto')
+ assert.equal(early.falseStarts,1)
+ assert.equal(early.misses,0)
+ assert.equal(rows([early],{},'fixture')[0].truth,'silence')
+ const delayed={...early,cues:[{frame:128,turn:1}],events:[{turn:2,candidateOnsetFrame:123}]}
+ assess(delayed,'auto')
+ assert.equal(delayed.falseStarts,1)
+ assert.equal(delayed.misses,1)
  const t={id:1,expected:2,truth:'target',condition:'rapid',mode:'normal',tutor:true,invalid:null,
   detector:'neural',rejected:5,lang:'und',fallbacks:[],events:[{detectionMs:64,softwareMs:0,
   estimateMs:12,cut:{stale:0},candidateOnsetFrame:3200,acceptedOnsetFrame:4224,firstSilentSample:4224}]}

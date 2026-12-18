@@ -15,6 +15,20 @@
  <div class="title"><div><h1>Classroom validation</h1><p>Live device testing · No microphone recordings or uploads</p></div>
  <div id="identity">Session — &nbsp; / &nbsp; Turn —</div></div>
  <div id="notice" role="status" aria-live="polite">Start the microphone to check your devices. Hold-to-talk starts closed.</div>
+ <section id="guided">
+  <div class="row"><h2>Timed classroom checks</h2><span id="runStep">One group at a time</span></div>
+  <p id="cue" role="status">Keep this tab visible. Start the microphone, then choose a group.</p>
+  <p id="runInfo">Use the laptop speakers. Only include other people with their consent. No audio is saved.</p>
+  <div class="row actions" id="batches">
+   <button data-run="echo" class="primary" disabled>1 · Tutor only ×5</button>
+   <button data-run="commands" disabled>2 · Commands</button>
+   <button data-run="room" disabled>3 · Room sounds</button>
+   <button data-run="people" disabled>4 · Other speaker</button>
+   <button data-run="controls" disabled>5 · Hold &amp; recovery</button>
+   <button id="cancelRun" hidden>End group</button>
+   <button id="saveRun" disabled>Export session</button>
+  </div>
+ </section>
  <div class="layout">
  <div class="stack">
   <section class="scope">
