@@ -637,10 +637,17 @@ body:has(#go:not([hidden])) #levels{display:none}
 .blush body[data-voice=offline] .stage-copy{gap:12px}
 .blush body[data-voice=offline] .stage #activity{font-size:15px;font-weight:600}
 @media (min-width:1024px){
-  .blush body[data-voice=offline],.blush body[data-voice=offline] .shell{height:auto;min-height:100dvh;overflow:visible}
-  .blush body[data-voice=offline] .workspace{grid-template-areas:"stage stage" "lesson lesson" "transcript practice";grid-template-rows:auto auto auto;overflow:visible}
-  .blush body[data-voice=offline] #lesson{min-height:260px;overflow:visible}
-  .blush body[data-voice=offline] .session-dock{position:sticky;bottom:12px;z-index:5}
+  .blush body[data-voice=offline] .workspace{grid-template-areas:"stage stage" "transcript lesson" "practice lesson";grid-template-rows:auto minmax(0,1fr) auto}
+  .blush body[data-voice=offline] .stage{grid-template-columns:140px minmax(0,1fr);min-height:210px;padding:20px 28px}
+  .blush body[data-voice=offline] .orb-wrap{width:130px}
+  .blush body[data-voice=offline] .stage-copy{gap:5px}
+  .blush body[data-voice=offline] .orb-state,.blush body[data-voice=offline] #activity{display:none}
+  .blush body[data-voice=offline] .landing-intro{max-width:none}
+  .blush body[data-voice=offline] .landing-intro .landing-kicker{margin-bottom:4px;font-size:11px}
+  .blush body[data-voice=offline] .landing-intro h2{font-size:clamp(25px,2.5vw,34px)}
+  .blush body[data-voice=offline] .landing-intro>p:not(.landing-kicker){max-width:85ch;margin:7px 0 10px;font-size:14px;line-height:1.35}
+  .blush body[data-voice=offline] #landingStart{min-height:40px;padding:7px 18px}
+  .blush body[data-voice=offline] #notice{max-width:none;font-size:12px}
 }
 @media (max-width:639px){
   .blush body[data-voice=offline] .stage{grid-template-columns:minmax(0,1fr);gap:12px;padding:24px}

@@ -20,7 +20,7 @@ const requiredIds = [
   'retryVad','bench','clip','play','summary','timing','stats','save','saveVisual',
   'preview','locale','copy','download','print','markdown'
 ]
-const viewports = [[360,800],[768,1024],[1440,900],[720,450]]
+const viewports = [[360,800],[768,1024],[1024,768],[1366,768],[1440,900],[720,450]]
 const results = []
 let phase = 'static'
 function record(name,status,detail='') {
@@ -248,9 +248,11 @@ async function browserChecks(opts) {
           return {rail:!!document.querySelector('.app-nav'),
             brand:!!document.querySelector('.app-header .brand'),
             panels:ids.map(id=>({id,visible:!!document.getElementById(id).getClientRects().length})),
-            actions:['go','mute','stop','notes','settings','hudToggle'].every(id=>!!document.getElementById(id))}
+            actions:['go','mute','stop','notes','settings','hudToggle'].every(id=>!!document.getElementById(id)),
+            desktopFit:innerWidth<1024 || [document.querySelector('.app-header'),...ids.map(id=>document.getElementById(id)),document.querySelector('.session-dock')]
+              .every(node=>node.getBoundingClientRect().bottom<=innerHeight+1)}
         }.toString()+')()')
-        assert(!r.rail&&r.brand&&r.actions&&r.panels.every(p=>p.visible),JSON.stringify(r))
+        assert(!r.rail&&r.brand&&r.actions&&r.desktopFit&&r.panels.every(p=>p.visible),JSON.stringify(r))
       })
       await check('stylesheet loaded',async()=>{
         const r=await evaluate('Array.from(document.querySelectorAll("link[rel=stylesheet]")).map(e=>({href:e.getAttribute("href"),loaded:!!e.sheet}))')
