@@ -80,7 +80,8 @@ def _require_current(turn, is_current):
 
 async def tutor(ui, headers, http, turn, lang, history, *, snapshot=None, viva: Viva | None = None,
                 transfer: Question | None = None, teach_back_active=False, response_clear=True,
-                paused_cursor=None, resolve_visual=None, is_current=None, chat=None, tts=None):
+                paused_cursor=None, resolve_visual=None, is_current=None, chat=None, tts=None,
+                session_id=None, retry=False, on_attempt=None):
     """Run the starter callable with optional context from the session owner.
 
     Core supplies a delivery-confirmed snapshot and activates returned learning
@@ -151,7 +152,8 @@ async def tutor(ui, headers, http, turn, lang, history, *, snapshot=None, viva: 
     working_history = list(history)
     voice = await stream_tutor(_SpeechOnly(ui) if speech_only else ui, headers, http, turn,
                                lang, working_history, chat=reply if reply is not None else chat,
-                               tts=tts, is_current=is_current)
+                               tts=tts, is_current=is_current, session_id=session_id, retry=retry,
+                               on_attempt=on_attempt)
     _require_current(turn, is_current)
     assistant = working_history[-1]
     # Core's legacy output consumes this per-reply scratch list in finish().

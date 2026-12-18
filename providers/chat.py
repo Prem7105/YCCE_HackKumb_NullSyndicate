@@ -2,16 +2,19 @@
 
 import asyncio
 import json
+import logging
 import os
 import re
 from contextlib import aclosing
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
+from uuid import uuid4
 
 from .errors import ProviderError, status_error
 
 _SARVAM_URL = "https://api.sarvam.ai/v2/chat/completions"
 _GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 _MODELS = {"sarvam": "sarvam-105b-conversations", "gemini": "gemini-3.1-flash-lite"}
+_LOG = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -21,6 +24,27 @@ class TokenUsage:
     total_tokens: int | None = None
     cached_tokens: int | None = None
     reasoning_tokens: int | None = None
+
+    def merge(self, update):
+        return replace(self, **{key: value for key, value in asdict(update).items() if value is not None})
+
+
+@dataclass(frozen=True)
+class ChatAttempt:
+    attempt_id: str
+    provider: str
+    model: str
+    session_id: str | None
+    turn_id: int | None
+    status: str
+    retry: bool
+    usage: TokenUsage
+
+    def as_record(self) -> dict:
+        """Return the evidence attempt shape with optional session and turn IDs."""
+        record = asdict(self)
+        record["usage"]["repeated_context_tokens"] = None
+        return record
 
 
 @dataclass(frozen=True)
@@ -109,12 +133,29 @@ class ChatProvider:
             "generationConfig": {"maxOutputTokens": max_tokens},
         }
 
-    async def stream(self, system, history, *, max_tokens=768):
-        """Yield ChatDelta values. Close the iterator if consumption stops early."""
+    async def stream(self, system, history, *, max_tokens=768, session_id=None,
+                     turn_id=None, retry=False, on_attempt=None):
+        """Yield ChatDelta values and finalize one attempt through a synchronous sink.
+
+        on_attempt receives a ChatAttempt after a completed request, failure, or
+        cancellation. Close the iterator if consumption stops early. The caller
+        supplies correlation and retry information because it owns the route.
+        """
         url, headers, body = self._request(system, history, max_tokens)
+        attempt_id = uuid4().hex
+        usage = TokenUsage()
+        status = "error"
         finished = False
+        deadline = asyncio.timeout(self.timeout)
+
+        def capture(incoming):
+            nonlocal usage
+            if incoming is not None:
+                usage = usage.merge(incoming)
+                return usage
+
         try:
-            async with asyncio.timeout(self.timeout):
+            async with deadline:
                 async with self.http.stream("POST", url, headers=headers, json=body,
                                             timeout=self.timeout) as response:
                     if not 200 <= response.status_code < 300:
@@ -124,24 +165,45 @@ class ChatProvider:
                             if self.provider == "sarvam" and frame == "[DONE]":
                                 finished = True
                                 break
-                            delta, finished_now = self._parse(frame)
+                            delta, finished_now = self._parse(frame, capture)
                             finished = finished or finished_now
                             if delta.text or delta.usage is not None:
                                 yield delta
                     if not finished:
                         raise ProviderError(self.provider, "incomplete_stream")
-        except ProviderError:
+            status = "ok"
+        except (asyncio.CancelledError, GeneratorExit):
+            status = "timeout" if deadline.expired() else "cancelled"
+            raise
+        except ProviderError as exc:
+            if exc.code == "timeout":
+                status = "timeout"
             raise
         except TimeoutError:
+            status = "timeout"
             raise ProviderError(self.provider, "timeout") from None
         except Exception as exc:
             # HTTP client transport errors can contain URLs or request details.
             code = "timeout" if type(exc).__name__.endswith("Timeout") else "connection_failed"
+            if code == "timeout":
+                status = "timeout"
             raise ProviderError(self.provider, code) from None
+        finally:
+            if on_attempt is not None:
+                attempt = ChatAttempt(attempt_id, self.provider, self.model, session_id, turn_id,
+                                      status, retry, usage)
+                try:
+                    on_attempt(attempt)
+                except Exception as exc:
+                    _LOG.warning("Chat attempt sink failed (%s)", type(exc).__name__)
 
-    def _parse(self, frame):
+    def _parse(self, frame, capture):
         try:
             packet = json.loads(frame)
+            if self.provider == "sarvam":
+                reported = capture(_sarvam_usage(packet.get("usage") or {}))
+            else:
+                reported = capture(_gemini_usage(packet.get("usageMetadata") or {}))
             error = packet.get("error")
             if error is not None:
                 status = error.get("code")
@@ -153,12 +215,12 @@ class ChatProvider:
                 text = choices[0]["delta"].get("content") if choices else ""
                 if text is not None and not isinstance(text, str):
                     raise TypeError
-                return ChatDelta(text or "", _sarvam_usage(packet.get("usage") or {})), False
-            return self._parse_gemini(packet)
+                return ChatDelta(text or "", reported), False
+            return self._parse_gemini(packet, reported)
         except (ValueError, TypeError, AttributeError, KeyError, IndexError):
             raise ProviderError(self.provider, "malformed_response") from None
 
-    def _parse_gemini(self, packet):
+    def _parse_gemini(self, packet, usage):
         if (packet.get("promptFeedback") or {}).get("blockReason"):
             raise ProviderError(self.provider, "blocked_response")
         candidates = packet.get("candidates", [])
@@ -170,5 +232,4 @@ class ChatProvider:
             raise ProviderError(self.provider, "blocked_response")
         parts = (candidate.get("content") or {}).get("parts", [])
         text = "".join(part.get("text", "") for part in parts if not part.get("thought"))
-        usage = _gemini_usage(packet.get("usageMetadata") or {})
         return ChatDelta(text, usage), finish in ("STOP", "MAX_TOKENS")

@@ -117,7 +117,7 @@ class CoreRecognition:
 class CoreChat:
     """Expose Sarvam or Gemini deltas and reported usage through core's protocol."""
 
-    def __init__(self, http, headers, config):
+    def __init__(self, http, headers, config, *, session_id=None, turn_id=None, retry=False, on_attempt=None):
         self.name, model, api_key, _ = config
         if self.name not in {"gemini", "sarvam", "sarvam-legacy"}:
             raise ValueError("Keep core's factory for other chat providers")
@@ -126,16 +126,21 @@ class CoreChat:
         self._chat = ChatProvider(http, provider, key, model=model)
         self._owner = None
         self._usage = {}
+        self._attempt = None
+        self._context = {"session_id": session_id, "turn_id": turn_id, "retry": retry}
+        self._on_attempt = on_attempt
 
     async def stream_response(self, messages, max_tokens):
         if self._owner is not None:
             raise RuntimeError("A chat response is already running")
         self._owner = asyncio.current_task()
         self._usage.clear()
+        self._attempt = None
         try:
             system = "\n".join(message["content"] for message in messages if message["role"] == "system")
             history = [message for message in messages if message["role"] != "system"]
-            async with aclosing(self._chat.stream(system, history, max_tokens=max_tokens)) as stream:
+            async with aclosing(self._chat.stream(system, history, max_tokens=max_tokens,
+                                                   on_attempt=self._capture, **self._context)) as stream:
                 async for delta in stream:
                     if delta.usage is not None:
                         self._usage.update({key: value for key, value in asdict(delta.usage).items()
@@ -151,6 +156,16 @@ class CoreChat:
 
     def get_usage(self):
         return self._usage.copy()
+
+    def _capture(self, attempt):
+        self._attempt = attempt
+        self._usage.update({key: value for key, value in asdict(attempt.usage).items() if value is not None})
+        if self._on_attempt is not None:
+            self._on_attempt(attempt.as_record())
+
+    def get_attempt(self):
+        """Return the finalized attempt record after the stream closes, or None."""
+        return self._attempt.as_record() if self._attempt is not None else None
 
 
 class CoreSpeech:

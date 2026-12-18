@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from contracts import SAMPLE_RATE
 
-from .chat import ChatProvider, TokenUsage
+from .chat import ChatAttempt, ChatProvider, TokenUsage
 from .clauses import ClauseChunker
 from .errors import ProviderError
 from .tts import BulbulTTS, check_cancelled
@@ -19,10 +19,11 @@ class TutorResult:
     provider: str
     model: str
     usage: TokenUsage | None
+    attempt: ChatAttempt | None = None
 
 
 async def tutor(ui, headers, http, turn, lang, history, *, chat=None, tts=None,
-                is_current=None, timeout=25):
+                is_current=None, timeout=25, session_id=None, retry=False, on_attempt=None):
     """Stream one answer. The session cancels this task on speech onset.
 
     Optionally pass is_current(turn) as a second check against the session's
@@ -43,6 +44,7 @@ Everything after that marker is visual and will not be spoken."""
     queue = asyncio.Queue(maxsize=4)
     spoken = []
     usage = None
+    attempt = None
     messages = [dict(message) for message in history[-6:]]
 
     def check_turn():
@@ -63,12 +65,23 @@ Everything after that marker is visual and will not be spoken."""
                 check_turn()
                 spoken.append(clause)
 
+    def capture(finalized):
+        nonlocal attempt
+        attempt = finalized
+        if on_attempt is not None:
+            on_attempt(finalized.as_record())
+
     check_turn()
     try:
         async with asyncio.timeout(timeout):
             async with asyncio.TaskGroup() as tasks:
                 tasks.create_task(speak())
-                async with aclosing(chat.stream(system, messages)) as deltas:
+                if isinstance(chat, ChatProvider):
+                    stream = chat.stream(system, messages, session_id=session_id, turn_id=turn,
+                                         retry=retry, on_attempt=capture)
+                else:
+                    stream = chat.stream(system, messages)
+                async with aclosing(stream) as deltas:
                     async for delta in deltas:
                         check_turn()
                         if delta.usage is not None:
@@ -91,4 +104,4 @@ Everything after that marker is visual and will not be spoken."""
             raise errors.exceptions[0] from None
         raise
     history.append({"role": "assistant", "content": " ".join(spoken)})
-    return TutorResult(chat.provider, chat.model, usage)
+    return TutorResult(chat.provider, chat.model, usage, attempt)
