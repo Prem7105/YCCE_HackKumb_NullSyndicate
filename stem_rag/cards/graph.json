@@ -1,0 +1,290 @@
+[
+  {
+    "card_id": "graph.vertex.v1",
+    "domain": "graph",
+    "concept": "node",
+    "sense": "vertex",
+    "sense_label": {
+      "en-IN": "Graph vertex",
+      "hi-IN": "ग्राफ शीर्ष (नोड)",
+      "mr-IN": "ग्राफ शिरोबिंदू (नोड)"
+    },
+    "aliases": {
+      "en-IN": [
+        "graph node",
+        "vertex",
+        "vertices",
+        "graph vertex",
+        "node in graph theory"
+      ],
+      "hi-IN": [
+        "ग्राफ नोड",
+        "शीर्ष",
+        "ग्राफ का नोड",
+        "वर्टेक्स",
+        "ग्राफ में नोड"
+      ],
+      "mr-IN": [
+        "ग्राफ नोड",
+        "शिरोबिंदू",
+        "ग्राफमधील नोड",
+        "व्हर्टेक्स",
+        "ग्राफ मधला नोड"
+      ],
+      "romanized": [
+        "graph node",
+        "graph vertex",
+        "graph mein node",
+        "graph madhla node",
+        "shirsh"
+      ]
+    },
+    "symbols": [
+      "G=(V,E)",
+      "V",
+      "E"
+    ],
+    "definition": {
+      "en-IN": "In graph theory, a node (vertex) is a fundamental object in set V of a graph G = (V, E), connected to other vertices by directed or undirected edges.",
+      "hi-IN": "ग्राफ सिद्धांत में नोड (शीर्ष) ग्राफ G = (V, E) के समुच्चय V का एक मूल घटक है, जो अन्य शीर्षों से एज (किनारों) द्वारा जुड़ा होता है।",
+      "mr-IN": "ग्राफ सिद्धांतामध्ये नोड (शिरोबिंदू) हा G = (V, E) या ग्राफमधील संच V चा मूलभूत घटक असून तो इतर शिरोबिंदूंना एजने (कडेने) जोडलेला असतो."
+    },
+    "example": {
+      "en-IN": "In a road network modeled as a graph, intersections are vertices and road segments are edges.",
+      "hi-IN": "सड़क नेटवर्क को ग्राफ मानें तो चौराहे शीर्ष (नोड) हैं और सड़कें उनके बीच के किनारे हैं।",
+      "mr-IN": "रस्त्यांच्या जाळ्याच्या ग्राफमध्ये चौक हे शिरोबिंदू (नोड) असतात आणि रस्ते त्यांच्यातील कडा असतात."
+    },
+    "exclusions": [
+      "circuit",
+      "voltage",
+      "current",
+      "resistor",
+      "Kirchhoff",
+      "ampere",
+      "volt",
+      "ohm",
+      "परिपथ",
+      "विद्युत",
+      "व्होल्टेज",
+      "करंट"
+    ],
+    "units": [],
+    "source_id": "mit-ocw-6006-graph",
+    "source_label": "MIT OCW 6.006 Introduction to Algorithms",
+    "citation": "MIT OpenCourseWare 6.006, Introduction to Algorithms, Graph Representations and BFS",
+    "source_url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms/",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "graph.edge_weight.v1",
+    "domain": "graph",
+    "concept": "weight",
+    "sense": "edge_weight",
+    "sense_label": {
+      "en-IN": "Graph edge weight",
+      "hi-IN": "ग्राफ एज भार (वेट)",
+      "mr-IN": "ग्राफ कडेचे वजन (वेट)"
+    },
+    "aliases": {
+      "en-IN": [
+        "edge weight",
+        "weighted graph",
+        "edge cost",
+        "path weight",
+        "graph weight"
+      ],
+      "hi-IN": [
+        "एज वेट",
+        "भारित ग्राफ",
+        "किनारे का भार",
+        "ग्राफ वेट",
+        "पथ लागत"
+      ],
+      "mr-IN": [
+        "एज वेट",
+        "भारित ग्राफ",
+        "कडेचे वजन",
+        "ग्राफ वेट",
+        "मार्गाचा खर्च"
+      ],
+      "romanized": [
+        "edge weight",
+        "weighted graph",
+        "graph weight",
+        "kinare ka bhar",
+        "kadeche vajan"
+      ]
+    },
+    "symbols": [
+      "w(u,v)"
+    ],
+    "definition": {
+      "en-IN": "An edge weight w(u, v) is a numerical value assigned to an edge in a weighted graph representing traversal cost, distance, or capacity between vertices u and v.",
+      "hi-IN": "भारित ग्राफ में एज वेट w(u, v) किसी किनारे को दिया गया संख्यात्मक मान है जो शीर्ष u से v तक जाने की लागत, दूरी या क्षमता दर्शाता है।",
+      "mr-IN": "भारित ग्राफमध्ये एज वेट w(u, v) म्हणजे शिरोबिंदू u ते v या कडेला दिलेले संख्यात्मक मूल्य, जे अंतर, खर्च किंवा क्षमता दर्शवते."
+    },
+    "example": {
+      "en-IN": "If edge (A, B) has weight 4 and (B, C) has weight 3, total path weight A→B→C is 7.",
+      "hi-IN": "यदि किनारे (A, B) का भार 4 और (B, C) का भार 3 है, तो पथ A→B→C का कुल भार 7 है।",
+      "mr-IN": "जर कडा (A, B) चे वजन 4 आणि (B, C) चे वजन 3 असेल, तर A→B→C मार्गाचे एकूण वजन 7 होते."
+    },
+    "exclusions": [
+      "neural network",
+      "model weight",
+      "feature weight",
+      "loss function",
+      "kilogram",
+      "newton",
+      "gravity",
+      "मशीन लर्निंग",
+      "मॉडल",
+      "मॉडेल",
+      "लॉस फंक्शन",
+      "फीचर भार",
+      "फीचर वजन"
+    ],
+    "units": [],
+    "source_id": "mit-ocw-6006-graph",
+    "source_label": "MIT OCW 6.006 Introduction to Algorithms",
+    "citation": "MIT OpenCourseWare 6.006, Introduction to Algorithms, Weighted Graphs and Shortest Paths",
+    "source_url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms/",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "graph.breadth_first_search.v1",
+    "domain": "graph",
+    "concept": "breadth_first_search",
+    "sense": "level_order_traversal",
+    "sense_label": {
+      "en-IN": "Breadth-first search (BFS)",
+      "hi-IN": "ब्रेड्थ-फर्स्ट सर्च (BFS)",
+      "mr-IN": "ब्रेड्थ-फर्स्ट सर्च (BFS)"
+    },
+    "aliases": {
+      "en-IN": [
+        "breadth-first search",
+        "BFS",
+        "level-order graph traversal",
+        "unweighted shortest path"
+      ],
+      "hi-IN": [
+        "ब्रेड्थ-फर्स्ट सर्च",
+        "बीएफएस",
+        "स्तर-क्रम खोज",
+        "लेवल-ऑर्डर ट्रैवर्सल"
+      ],
+      "mr-IN": [
+        "ब्रेड्थ-फर्स्ट सर्च",
+        "बीएफएस",
+        "पातळी-निहाय शोध",
+        "लेव्हल-ऑर्डर ट्रॅव्हर्सल"
+      ],
+      "romanized": [
+        "bfs",
+        "breadth first search",
+        "bfs queue",
+        "level order traversal"
+      ]
+    },
+    "symbols": [
+      "O(|V|+|E|)"
+    ],
+    "definition": {
+      "en-IN": "Breadth-first search (BFS) explores a graph level by level from a source vertex using a FIFO queue, finding shortest paths by edge count in unweighted graphs in O(|V| + |E|) time.",
+      "hi-IN": "ब्रेड्थ-फर्स्ट सर्च (BFS) FIFO कतार (queue) के उपयोग से स्रोत शीर्ष से ग्राफ को स्तर-दर-स्तर खोजता है और बिना भार वाले ग्राफ में सबसे कम किनारों वाला पथ O(|V| + |E|) समय में निकालता है।",
+      "mr-IN": "ब्रेड्थ-फर्स्ट सर्च (BFS) FIFO रांगेचा (queue) वापर करून स्रोत शिरोबिंदूपासून ग्राफचा स्तरानुसार शोध घेतो आणि भार नसलेल्या ग्राफमध्ये सर्वात कमी कडांचा मार्ग O(|V| + |E|) वेळेत शोधतो."
+    },
+    "example": {
+      "en-IN": "Starting at s, BFS visits all neighbors at distance 1 before enqueueing vertices at distance 2.",
+      "hi-IN": "s से शुरू करके BFS दूरी 2 वाले शीर्षों से पहले दूरी 1 के सभी पड़ोसियों को देखता है।",
+      "mr-IN": "s पासून सुरू करून BFS अंतर 2 वरील शिरोबिंदूंपूर्वी अंतर 1 वरील सर्व शेजाऱ्यांना तपासतो."
+    },
+    "exclusions": [
+      "DFS",
+      "depth-first",
+      "stack recursion",
+      "negative edge weight",
+      "circuit"
+    ],
+    "units": [],
+    "source_id": "mit-ocw-6006-graph",
+    "source_label": "MIT OCW 6.006 Introduction to Algorithms",
+    "citation": "MIT OpenCourseWare 6.006, Introduction to Algorithms, Breadth-First Search",
+    "source_url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms/",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "graph.dijkstra.v1",
+    "domain": "graph",
+    "concept": "dijkstra",
+    "sense": "nonnegative_shortest_path",
+    "sense_label": {
+      "en-IN": "Dijkstra's shortest path",
+      "hi-IN": "डायक्स्ट्रा सबसे छोटा पथ",
+      "mr-IN": "डायक्स्ट्रा सर्वात लहान मार्ग"
+    },
+    "aliases": {
+      "en-IN": [
+        "Dijkstra's algorithm",
+        "Dijkstra",
+        "single-source shortest path",
+        "edge relaxation"
+      ],
+      "hi-IN": [
+        "डायक्स्ट्रा एल्गोरिदम",
+        "डायक्स्ट्रा",
+        "सबसे छोटा पथ",
+        "शॉर्टेस्ट पाथ"
+      ],
+      "mr-IN": [
+        "डायक्स्ट्रा अल्गोरिदम",
+        "डायक्स्ट्रा",
+        "सर्वात लहान मार्ग",
+        "शॉर्टेस्ट पाथ"
+      ],
+      "romanized": [
+        "dijkstra",
+        "dijkstra algorithm",
+        "shortest path weighted graph",
+        "edge relaxation"
+      ]
+    },
+    "symbols": [
+      "w(u,v) >= 0",
+      "d[v]"
+    ],
+    "definition": {
+      "en-IN": "Dijkstra's algorithm computes single-source shortest paths in a graph with non-negative edge weights by greedily selecting the unvisited vertex with smallest tentative distance via a priority queue and relaxing outgoing edges.",
+      "hi-IN": "डायक्स्ट्रा एल्गोरिदम गैर-ऋणात्मक भार वाले ग्राफ में प्राथमिकता कतार से न्यूनतम अस्थायी दूरी वाला शीर्ष चुनकर और किनारों को शिथिल (relax) करके सबसे छोटा पथ निकालता है।",
+      "mr-IN": "डायक्स्ट्रा अल्गोरिदम ऋण नसलेल्या वजनाच्या ग्राफमध्ये प्राधान्य रांगेतून किमान तात्पुरते अंतर असलेला शिरोबिंदू निवडून आणि कडा रिलॅक्स करून सर्वात लहान मार्ग शोधतो."
+    },
+    "example": {
+      "en-IN": "With binary heap priority queue, relaxation checks whether d[u] + w(u, v) < d[v].",
+      "hi-IN": "रिलैक्सेशन में यह जाँचा जाता है कि क्या d[u] + w(u, v) < d[v] है।",
+      "mr-IN": "रिलॅक्सेशनमध्ये d[u] + w(u, v) < d[v] आहे का ते तपासले जाते."
+    },
+    "exclusions": [
+      "gradient descent",
+      "circuit",
+      "voltage",
+      "machine learning",
+      "neural network",
+      "लॉस फंक्शन",
+      "परिपथ"
+    ],
+    "units": [],
+    "source_id": "mit-ocw-6006-graph",
+    "source_label": "MIT OCW 6.006 Introduction to Algorithms",
+    "citation": "MIT OpenCourseWare 6.006, Introduction to Algorithms, Dijkstra's Algorithm",
+    "source_url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms/",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  }
+]

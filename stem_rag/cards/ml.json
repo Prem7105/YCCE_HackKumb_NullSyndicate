@@ -1,0 +1,361 @@
+[
+  {
+    "card_id": "ml.model_bias.v1",
+    "domain": "ml",
+    "concept": "bias",
+    "sense": "model_bias",
+    "sense_label": {
+      "en-IN": "ML model bias (offset/skew)",
+      "hi-IN": "ML मॉडल बायस",
+      "mr-IN": "ML मॉडेल बायस"
+    },
+    "aliases": {
+      "en-IN": [
+        "model bias",
+        "ML bias",
+        "bias term",
+        "prediction bias"
+      ],
+      "hi-IN": [
+        "मॉडल बायस",
+        "बायस पद",
+        "मशीन लर्निंग बायस",
+        "पूर्वानुमान बायस",
+        "रेखीय मॉडल बायस",
+        "ऑफसेट बायस"
+      ],
+      "mr-IN": [
+        "मॉडेल बायस",
+        "बायस पद",
+        "मशीन लर्निंग बायस",
+        "अंदाज बायस",
+        "मॉडेलचा बायस",
+        "ऑफसेट बायस"
+      ],
+      "romanized": [
+        "ml bias",
+        "model ka bias",
+        "model madhla bias",
+        "machine learning bias",
+        "bias pad",
+        "intercept offset"
+      ]
+    },
+    "symbols": [
+      "b",
+      "y' = w·x + b"
+    ],
+    "definition": {
+      "en-IN": "In machine learning, the bias b is the learnable intercept offset added to weighted features (y' = w·x + b); prediction bias also measures systematic difference between average predictions and labels.",
+      "hi-IN": "मशीन लर्निंग में बायस b वह सीखा जाने वाला ऑफसेट पद है जो भारित फीचर में जुड़ता है (y' = w·x + b); प्रेडिक्शन बायस औसत त्रुटि झुकाव भी बताता है।",
+      "mr-IN": "मशीन लर्निंगमध्ये बायस b हा शिकला जाणारा ऑफसेट घटक असून तो भारित वैशिष्ट्यांत मिळवला जातो (y' = w·x + b); अंदाज बायस सरासरी झुकलेले अंतरही दर्शवतो."
+    },
+    "example": {
+      "en-IN": "In y' = 3x + 5, weight w = 3 scales feature x and bias b = 5 shifts predictions when x = 0.",
+      "hi-IN": "y' = 3x + 5 में वेट w = 3 है और x = 0 होने पर आउटपुट शिफ्ट करने वाला बायस b = 5 है।",
+      "mr-IN": "y' = 3x + 5 मध्ये वेट w = 3 आहे आणि x = 0 असताना उत्तर हलवणारा बायस b = 5 आहे."
+    },
+    "exclusions": [
+      "forward bias",
+      "reverse bias",
+      "diode",
+      "DC voltage",
+      "transistor",
+      "estimator expectation",
+      "डायोड",
+      "परिपथ",
+      "वोल्टेज",
+      "व्होल्टेज",
+      "सांख्यिकी",
+      "सांख्यिकीय",
+      "प्रायिकता",
+      "संभाव्यता"
+    ],
+    "units": [],
+    "source_id": "google-mlcc-params",
+    "source_label": "Google ML Crash Course",
+    "citation": "Google for Developers, Machine Learning Crash Course, Linear Regression: Parameters",
+    "source_url": "https://developers.google.com/machine-learning/crash-course/linear-regression/parameters",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "ml.model_weight.v1",
+    "domain": "ml",
+    "concept": "weight",
+    "sense": "model_weight",
+    "sense_label": {
+      "en-IN": "ML model weight",
+      "hi-IN": "ML मॉडल वेट (पैरामीटर)",
+      "mr-IN": "ML मॉडेल वेट (पॅरामीटर)"
+    },
+    "aliases": {
+      "en-IN": [
+        "model weight",
+        "feature weight",
+        "learnable weight",
+        "neural weight"
+      ],
+      "hi-IN": [
+        "मॉडल वेट",
+        "फीचर भार",
+        "सीखा गया वेट",
+        "न्यूरल वेट"
+      ],
+      "mr-IN": [
+        "मॉडेल वेट",
+        "फीचर वजन",
+        "शिकलेले वेट",
+        "न्यूरल वेट"
+      ],
+      "romanized": [
+        "model weight",
+        "ml weight",
+        "feature weight",
+        "neural weight"
+      ]
+    },
+    "symbols": [
+      "w",
+      "w_i"
+    ],
+    "definition": {
+      "en-IN": "A model weight w_i is a learnable numerical parameter that multiplies input feature x_i during prediction, updated during training to minimize the loss function.",
+      "hi-IN": "मॉडल वेट w_i एक सीखा जाने वाला संख्यात्मक गुणांक है जो इनपुट फीचर x_i से गुणा होता है और प्रशिक्षण के दौरान लॉस घटाने हेतु अपडेट होता है।",
+      "mr-IN": "मॉडेल वेट w_i हा प्रशिक्षणादरम्यान शिकला जाणारा गुणांक असून तो इनपुट वैशिष्ट्य x_i ला गुणतो आणि तोटा कमी करण्यासाठी बदलला जातो."
+    },
+    "example": {
+      "en-IN": "If weight w_1 = 2.5 and feature x_1 = 4, that feature contributes 2.5 × 4 = 10 to the prediction.",
+      "hi-IN": "यदि वेट w_1 = 2.5 और फीचर x_1 = 4 हो, तो अनुमान में इसका योगदान 2.5 × 4 = 10 होगा।",
+      "mr-IN": "जर वेट w_1 = 2.5 आणि वैशिष्ट्य x_1 = 4 असेल, तर अंदाजात याचा वाटा 2.5 × 4 = 10 असतो."
+    },
+    "exclusions": [
+      "graph edge",
+      "edge weight",
+      "weighted graph",
+      "Dijkstra",
+      "shortest path",
+      "adjacency",
+      "kilogram",
+      "newton",
+      "gravity",
+      "ग्राफ",
+      "भारित ग्राफ",
+      "एज",
+      "एज वेट",
+      "किनारे का भार",
+      "कडा",
+      "कडेचे वजन",
+      "डायक्स्ट्रा"
+    ],
+    "units": [],
+    "source_id": "google-mlcc-params",
+    "source_label": "Google ML Crash Course",
+    "citation": "Google for Developers, Machine Learning Crash Course, Linear Regression: Parameters",
+    "source_url": "https://developers.google.com/machine-learning/crash-course/linear-regression/parameters",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "ml.loss_gradient.v1",
+    "domain": "ml",
+    "concept": "gradient",
+    "sense": "loss_gradient",
+    "sense_label": {
+      "en-IN": "Loss gradient (gradient descent)",
+      "hi-IN": "लॉस ग्रेडियंट (ग्रेडियंट डिसेंट)",
+      "mr-IN": "लॉस ग्रेडियंट (ग्रेडियंट डिसेंट)"
+    },
+    "aliases": {
+      "en-IN": [
+        "loss gradient",
+        "gradient descent",
+        "parameter gradient",
+        "optimization gradient"
+      ],
+      "hi-IN": [
+        "ग्रेडियंट डिसेंट",
+        "लॉस ग्रेडियंट",
+        "हानि प्रवणता",
+        "लॉस का ग्रेडियंट"
+      ],
+      "mr-IN": [
+        "ग्रेडियंट डिसेंट",
+        "लॉस ग्रेडियंट",
+        "तोटा उतार",
+        "लॉसचा ग्रेडियंट"
+      ],
+      "romanized": [
+        "loss gradient",
+        "gradient descent",
+        "ml gradient",
+        "backprop gradient"
+      ]
+    },
+    "symbols": [
+      "∇L(θ)",
+      "η"
+    ],
+    "definition": {
+      "en-IN": "In ML optimization, the loss gradient ∇L(θ) holds partial derivatives of training loss with respect to weights and bias; gradient descent steps opposite ∇L(θ) scaled by learning rate η.",
+      "hi-IN": "मशीन लर्निंग में लॉस ग्रेडियंट ∇L(θ) वेट और बायस के सापेक्ष लॉस के आंशिक अवकलज देता है; ग्रेडियंट डिसेंट लर्निंग रेट η से गुणा कर विपरीत दिशा में कदम बढ़ाता है।",
+      "mr-IN": "मशीन लर्निंगमध्ये लॉस ग्रेडियंट ∇L(θ) हा वेट आणि बायसच्या तुलनेतील तोट्याचे आंशिक व्युत्पन्न दर्शवतो; ग्रेडियंट डिसेंट लर्निंग रेट η सह विरुद्ध दिशेने अद्यतन करतो."
+    },
+    "example": {
+      "en-IN": "With slope ∂L/∂w = 4 and learning rate η = 0.1, the update is w ← w − 0.1 × 4 = w − 0.4.",
+      "hi-IN": "यदि ढाल ∂L/∂w = 4 और लर्निंग रेट η = 0.1 है, तो नया मान w ← w − 0.4 होगा।",
+      "mr-IN": "जर उतार ∂L/∂w = 4 आणि लर्निंग रेट η = 0.1 असेल, तर सुधारणा w ← w − 0.4 होते."
+    },
+    "exclusions": [
+      "calculus",
+      "scalar field",
+      "steepest ascent",
+      "vector field",
+      "nabla f",
+      "कैलकुलस",
+      "कॅल्क्युलस",
+      "अदिश क्षेत्र",
+      "ग्रेडियंट सदिश",
+      "सर्वाधिक वाढीची दिशा"
+    ],
+    "units": [],
+    "source_id": "google-mlcc-gd",
+    "source_label": "Google ML Crash Course",
+    "citation": "Google for Developers, Machine Learning Crash Course, Linear Regression: Gradient Descent",
+    "source_url": "https://developers.google.com/machine-learning/crash-course/linear-regression/gradient-descent",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "ml.overfitting_regularization.v1",
+    "domain": "ml",
+    "concept": "regularization",
+    "sense": "overfitting_penalty",
+    "sense_label": {
+      "en-IN": "Overfitting and regularization",
+      "hi-IN": "ओवरफिटिंग और रेगुलराइजेशन",
+      "mr-IN": "ओव्हरफिटिंग आणि रेग्युलरायझेशन"
+    },
+    "aliases": {
+      "en-IN": [
+        "overfitting",
+        "regularization",
+        "generalization error",
+        "L2 regularization"
+      ],
+      "hi-IN": [
+        "ओवरफिटिंग",
+        "रेगुलराइजेशन",
+        "सामान्यीकरण त्रुटि",
+        "एल2 रेगुलराइजेशन"
+      ],
+      "mr-IN": [
+        "ओव्हरफिटिंग",
+        "रेग्युलरायझेशन",
+        "सामान्यीकरण त्रुटी",
+        "एल2 रेग्युलरायझेशन"
+      ],
+      "romanized": [
+        "overfitting",
+        "regularization",
+        "generalization",
+        "l2 penalty"
+      ]
+    },
+    "symbols": [
+      "λ",
+      "L2"
+    ],
+    "definition": {
+      "en-IN": "Overfitting occurs when a model memorizes training noise and fails to generalize to new data; regularization adds a complexity penalty (such as L2 weight squared norm) scaled by λ.",
+      "hi-IN": "ओवरफिटिंग तब होती है जब मॉडल प्रशिक्षण डेटा के शोर को रट ले और नए डेटा पर खराब प्रदर्शन करे; रेगुलराइजेशन λ के साथ जटिलता दंड जोड़कर इसे रोकता है।",
+      "mr-IN": "ओव्हरफिटिंग म्हणजे मॉडेल प्रशिक्षण डेटामधील गोंगाट पाठ करते आणि नवीन डेटावर चुकीचे ठरते; रेग्युलरायझेशन λ सह जटिलतेवर दंड लावून सामान्यीकरण सुधारते."
+    },
+    "example": {
+      "en-IN": "When training loss keeps falling while validation loss rises, increasing L2 regularization reduces overfitting.",
+      "hi-IN": "जब ट्रेनिंग लॉस घटे पर वैलिडेशन लॉस बढ़े, तो L2 रेगुलराइजेशन बढ़ाने से ओवरफिटिंग कम होती है।",
+      "mr-IN": "ट्रेनिंग लॉस कमी होत असताना व्हॅलिडेशन लॉस वाढत असेल, तर L2 रेग्युलरायझेशन वाढवल्यास ओव्हरफिटिंग घटते."
+    },
+    "exclusions": [
+      "aliasing",
+      "polynomial division",
+      "Kirchhoff"
+    ],
+    "units": [],
+    "source_id": "google-mlcc-reg",
+    "source_label": "Google ML Crash Course",
+    "citation": "Google for Developers, Machine Learning Crash Course, Overfitting: Regularization",
+    "source_url": "https://developers.google.com/machine-learning/crash-course/overfitting/regularization",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "ml.classification_metrics.v1",
+    "domain": "ml",
+    "concept": "classification",
+    "sense": "precision_recall_confusion",
+    "sense_label": {
+      "en-IN": "Classification metrics",
+      "hi-IN": "वर्गीकरण (प्रिसिजन/रिकॉल)",
+      "mr-IN": "वर्गीकरण (प्रिसिजन/रिकॉल)"
+    },
+    "aliases": {
+      "en-IN": [
+        "classification",
+        "confusion matrix",
+        "precision and recall",
+        "binary classification"
+      ],
+      "hi-IN": [
+        "वर्गीकरण",
+        "कन्फ्यूजन मैट्रिक्स",
+        "प्रिसिजन और रिकॉल",
+        "बाइनरी वर्गीकरण"
+      ],
+      "mr-IN": [
+        "वर्गीकरण",
+        "कन्फ्यूजन मॅट्रिक्स",
+        "प्रिसिजन आणि रिकॉल",
+        "बायनरी वर्गीकरण"
+      ],
+      "romanized": [
+        "classification",
+        "confusion matrix",
+        "precision recall",
+        "vargikaran"
+      ]
+    },
+    "symbols": [
+      "TP",
+      "FP",
+      "FN"
+    ],
+    "definition": {
+      "en-IN": "Classification predicts discrete category labels; precision TP/(TP+FP) measures how many positive predictions are right, while recall TP/(TP+FN) measures how many true positives are found.",
+      "hi-IN": "वर्गीकरण असतत वर्ग लेबल का अनुमान लगाता है; प्रिसिजन TP/(TP+FP) सकारात्मक अनुमानों की शुद्धता बताता है और रिकॉल TP/(TP+FN) वास्तविक सकारात्मक पहचान दर बताता है।",
+      "mr-IN": "वर्गीकरण स्वतंत्र वर्ग लेबलांचा अंदाज लावते; प्रिसिजन TP/(TP+FP) सकारात्मक अंदाजांची अचूकता मोजतो, तर रिकॉल TP/(TP+FN) खऱ्या सकारात्मक प्रकरणांचा शोध मोजतो."
+    },
+    "example": {
+      "en-IN": "With 8 true positives, 2 false positives, and 2 false negatives, both precision and recall equal 8/10 = 0.8.",
+      "hi-IN": "यदि TP = 8, FP = 2 और FN = 2 हों, तो प्रिसिजन और रिकॉल दोनों 8/10 = 0.8 होते हैं।",
+      "mr-IN": "जर TP = 8, FP = 2 आणि FN = 2 असतील, तर प्रिसिजन आणि रिकॉल दोन्ही 8/10 = 0.8 येतात."
+    },
+    "exclusions": [
+      "continuous regression",
+      "determinant",
+      "adjacency matrix"
+    ],
+    "units": [],
+    "source_id": "google-mlcc-class",
+    "source_label": "Google ML Crash Course",
+    "citation": "Google for Developers, Machine Learning Crash Course, Classification",
+    "source_url": "https://developers.google.com/machine-learning/crash-course/classification",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  }
+]

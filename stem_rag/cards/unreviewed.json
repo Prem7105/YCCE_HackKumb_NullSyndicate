@@ -1,0 +1,107 @@
+[
+  {
+    "card_id": "circuits.mutual_inductance.v1",
+    "domain": "circuits",
+    "concept": "mutual_inductance",
+    "sense": "coupled_inductor_flux",
+    "sense_label": {
+      "en-IN": "Mutual inductance (draft)",
+      "hi-IN": "पारस्परिक प्रेरकत्व (ड्राफ्ट)",
+      "mr-IN": "परस्पर प्रवर्तन (मसुदा)"
+    },
+    "aliases": {
+      "en-IN": [
+        "mutual inductance",
+        "coupled coils"
+      ],
+      "hi-IN": [
+        "पारस्परिक प्रेरकत्व",
+        "म्यूचुअल इंडक्टेंस"
+      ],
+      "mr-IN": [
+        "परस्पर प्रवर्तन",
+        "म्युच्युअल इंडक्टन्स"
+      ],
+      "romanized": [
+        "mutual inductance"
+      ]
+    },
+    "symbols": [
+      "M"
+    ],
+    "definition": {
+      "en-IN": "Draft entry: mutual inductance M links changing current in one coil to induced EMF in a nearby coupled coil.",
+      "hi-IN": "ड्राफ्ट प्रविष्टि: पारस्परिक प्रेरकत्व M एक कुंडली में बदलते करंट से पास की कुंडली में प्रेरित EMF को जोड़ता है।",
+      "mr-IN": "मसुदा नोंद: परस्पर प्रवर्तन M एका कॉइलमधील बदलत्या करंटमुळे शेजारच्या कॉइलमध्ये निर्माण होणारे EMF दर्शवते."
+    },
+    "example": {
+      "en-IN": "Draft example: transformer primary and secondary windings share magnetic flux.",
+      "hi-IN": "ड्राफ्ट उदाहरण: ट्रांसफॉर्मर की प्राथमिक और द्वितीयक कुंडलियाँ चुंबकीय फ्लक्स साझा करती हैं।",
+      "mr-IN": "मसुदा उदाहरण: ट्रान्सफॉर्मरच्या प्राथमिक आणि द्वितीयक गुंडाळ्या चुंबकीय फ्लक्स सामायिक करतात."
+    },
+    "exclusions": [],
+    "units": [
+      "H",
+      "mH"
+    ],
+    "source_id": null,
+    "source_label": null,
+    "citation": null,
+    "source_url": null,
+    "revision": 1,
+    "review_status": "unreviewed",
+    "eligible": false
+  },
+  {
+    "card_id": "signals.laplace_transform.v1",
+    "domain": "signals",
+    "concept": "laplace_transform",
+    "sense": "s_domain_transform",
+    "sense_label": {
+      "en-IN": "Laplace transform (draft)",
+      "hi-IN": "लाप्लास रूपांतरण (ड्राफ्ट)",
+      "mr-IN": "लाप्लास रूपांतरण (मसुदा)"
+    },
+    "aliases": {
+      "en-IN": [
+        "Laplace transform",
+        "s-domain transfer function"
+      ],
+      "hi-IN": [
+        "लाप्लास रूपांतरण",
+        "लाप्लास ट्रांसफॉर्म"
+      ],
+      "mr-IN": [
+        "लाप्लास रूपांतरण",
+        "लाप्लास ट्रान्सफॉर्म"
+      ],
+      "romanized": [
+        "laplace transform"
+      ]
+    },
+    "symbols": [
+      "X(s)"
+    ],
+    "definition": {
+      "en-IN": "Draft entry: the Laplace transform maps a time-domain signal into the complex s-plane with region of convergence.",
+      "hi-IN": "ड्राफ्ट प्रविष्टि: लाप्लास रूपांतरण समय-डोमेन सिग्नल को कन्वर्जेंस क्षेत्र सहित जटिल s-तल में बदलता है।",
+      "mr-IN": "मसुदा नोंद: लाप्लास रूपांतरण काल-डोमेन सिग्नलला कन्व्हर्जन्स प्रदेशासह जटिल s-प्रतलात रूपांतरित करते."
+    },
+    "example": {
+      "en-IN": "Draft example: poles in the left half s-plane characterize stable causal LTI systems.",
+      "hi-IN": "ड्राफ्ट उदाहरण: बाएँ अर्ध s-तल के पोल स्थिर कारणात्मक LTI प्रणाली दर्शाते हैं।",
+      "mr-IN": "मसुदा उदाहरण: डाव्या अर्ध्या s-प्रतलातील पोल स्थिर कारण-परिणामी LTI प्रणाली दर्शवतात."
+    },
+    "exclusions": [],
+    "units": [
+      "rad/s"
+    ],
+    "source_id": null,
+    "source_label": null,
+    "citation": null,
+    "source_url": null,
+    "revision": 1,
+    "review_status": "draft",
+    "eligible": false
+  }
+]
