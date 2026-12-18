@@ -167,6 +167,69 @@ class WebSocketTests(unittest.TestCase):
                         break
                 self.assertTrue(cancelled.is_set())
 
+    def test_native_response_streams_before_generation_finishes_and_cuts_tts(self):
+        chats = []
+        first_speech_closed = threading.Event()
+        first_chat_closed = threading.Event()
+
+        class Chat:
+            name = "sarvam"
+
+            def __init__(self):
+                chats.append(self)
+                self.first = len(chats) == 1
+
+            async def stream_response(self, messages, max_tokens):
+                try:
+                    yield "Flux describes the magnetic field through an area. "
+                    if self.first:
+                        await asyncio.sleep(30)
+                    yield "A stronger field gives more flux."
+                finally:
+                    if self.first:
+                        first_chat_closed.set()
+
+            def get_usage(self):
+                return {"input_tokens": 14}
+
+        speech_connections = []
+
+        class PausedSpeech(Speech):
+            def __init__(self):
+                speech_connections.append(self)
+                self.first = len(speech_connections) == 1
+
+            async def stream_audio(self, text):
+                yield "AQI="
+                if self.first:
+                    await asyncio.sleep(30)
+
+            async def cancel(self):
+                if self.first:
+                    first_speech_closed.set()
+
+        settings = {"SARVAM_API_KEY": "test-only", "CHAT_PROVIDER": "sarvam"}
+        with patch.dict("os.environ", settings), patch.object(app, "recognition_factory", self.factory), \
+             patch.object(app, "speech_factory", lambda headers: PausedSpeech()), \
+             patch.object(app, "chat_factory", lambda *args: Chat()):
+            with self.client.websocket_connect("/voice", headers=self.headers) as socket:
+                ready = until(socket, "ready")
+                utterance(socket, 1)
+                pcm = until(socket, "pcm", turn=1)
+                self.assertFalse(first_chat_closed.is_set())
+                socket.send_json({"event": "playback.start", "session": ready["session"],
+                                  "turn": 1, "clause": pcm["clause"], "frame": 1})
+                utterance(socket, 2)
+                self.assertEqual(until(socket, "playback.cut")["cancelled_turn"], 1)
+                self.assertEqual(until(socket, "pcm")["turn"], 2)
+                self.assertTrue(first_chat_closed.wait(1))
+                self.assertTrue(first_speech_closed.wait(1))
+                socket.send_json({"event": "snapshot"})
+                state = until(socket, "snapshot")["state"]
+                self.assertEqual(state["usage"]["cancelled_calls"], 1)
+                self.assertEqual(len(state["interrupted"]), 1)
+                self.assertEqual(state["completed"], [])
+
     def test_verified_calculation_then_local_edit(self):
         questions = iter(["Calculate voltage for 2 ampere and 10 ohm", "Current half karo"])
         calls = []
