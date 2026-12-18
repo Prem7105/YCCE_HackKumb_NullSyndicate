@@ -327,7 +327,8 @@ def calculate(request: dict) -> dict:
 
 
 LESSON_QUANTITIES = {
-    "voltage": ("V", "volt"), "resistance": ("R", "ohm"), "current": ("I", "ampere"),
+    "voltage": ("V", "volt"), "resistance": ("R", "ohm"), "resistor": ("R", "ohm"),
+    "current": ("I", "ampere"),
     "power": ("P", "watt"), "mass": ("m", "kilogram"),
     "acceleration": ("a", "m/s^2"), "force": ("F", "newton"),
     "distance": ("d", "meter"),
@@ -337,9 +338,23 @@ LESSON_QUANTITIES = {
 }
 LESSON_UNITS = dict(LESSON_QUANTITIES.values())
 _QUANTITY_NAME = "|".join(sorted(LESSON_QUANTITIES, key=len, reverse=True))
+SPOKEN_NUMBERS = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+    "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
+    "nineteen": 19, "twenty": 20,
+}
+_SPOKEN_NUMBER = "|".join(sorted(SPOKEN_NUMBERS, key=len, reverse=True))
+_LESSON_NUMBER = rf"[+-]?(?:\d+(?:\.\d+)?|\.\d+)|{_SPOKEN_NUMBER}"
 QUANTITY_DECLARATION = re.compile(
     rf"(?:the )?(?P<name>{_QUANTITY_NAME})\s*(?:(?:is|equals|to|of)\s+|=\s*)"
-    r"(?P<value>[+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(?P<unit>[\w\u00b5\u03bc\u03a9\u00b0/\u00b2^* ]{1,48})",
+    rf"(?P<value>{_LESSON_NUMBER})\s*"
+    r"(?P<unit>[\w\u00b5\u03bc\u03a9\u00b0/\u00b2^* ]{1,48})",
+    re.IGNORECASE,
+)
+OHM_VALUE_DECLARATION = re.compile(
+    rf"(?P<value>{_LESSON_NUMBER})\s*(?P<unit>volts?|ohms?)",
     re.IGNORECASE,
 )
 CALCULATION_TARGET = re.compile(
@@ -350,23 +365,31 @@ CALCULATION_TARGET = re.compile(
 
 
 def lesson_quantities(text):
-    """Accept complete named declarations only, with explicit, dimension-checked units."""
+    """Accept complete spoken quantities with explicit, dimension-checked units."""
     text = text.strip().rstrip(".!?")
+    text = re.sub(r"\s+current value$", "", text, flags=re.IGNORECASE)
     correction = re.match(r"(?:now )?(?:change|set|make) ", text, re.IGNORECASE)
     if correction:
         text = text[correction.end():]
     parts = re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", text, flags=re.IGNORECASE)
     if len(parts) > 4:
         return {}, False
-    matches = [QUANTITY_DECLARATION.fullmatch(part) for part in parts]
+    matches = [QUANTITY_DECLARATION.fullmatch(part) or OHM_VALUE_DECLARATION.fullmatch(part)
+               for part in parts]
     if not all(matches):
         return {}, False
     givens = {}
     for match in matches:
-        name, expected = LESSON_QUANTITIES[match["name"].lower()]
+        if match.re is OHM_VALUE_DECLARATION:
+            name, expected = (("V", "volt") if match["unit"].lower().startswith("volt")
+                              else ("R", "ohm"))
+        else:
+            name, expected = LESSON_QUANTITIES[match["name"].lower()]
         if name in givens:
             raise MathError("State one value per quantity.")
-        value, unit = float(match["value"]), match["unit"].strip()
+        spoken = match["value"].lower()
+        value = float(SPOKEN_NUMBERS[spoken]) if spoken in SPOKEN_NUMBERS else float(spoken)
+        unit = match["unit"].strip()
         try:
             quantity(value, unit).to(quantity(1, expected).units)
         except pint.PintError as exc:
@@ -382,6 +405,12 @@ def lesson_calculation(question, topic, givens, *, target=None):
     match = CALCULATION_TARGET.fullmatch(question.strip().rstrip(".!?"))
     if target is None and match:
         target = LESSON_QUANTITIES[match["name"].lower()][0]
+    if target is None and {"V", "R"} <= givens.keys() and re.search(
+            r"\bcurrent value\b", question, re.IGNORECASE):
+        target = "I"
+    if (target is None and {"V", "R"} <= givens.keys()
+            and topic and re.search(r"\b(?:ohm|circuit|electrical)\b", topic, re.IGNORECASE)):
+        target = "I"
     if target is None:
         return None
 

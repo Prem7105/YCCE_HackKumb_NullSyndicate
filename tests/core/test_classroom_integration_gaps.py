@@ -44,6 +44,61 @@ class ClassroomIntegrationGapTests(unittest.IsolatedAsyncioTestCase):
         voice.stream_tutor = AsyncMock()
         return voice
 
+    async def test_spoken_ohms_law_values_keep_verified_calculation_for_correction(self):
+        voice = app.VoiceConnection(None, {}, None)
+        state = voice.state
+        thread = state.memory.create(domain="circuits", label="Ohm's law")
+        state.activate_lesson(thread, save=False)
+        voice.speak_calculation = AsyncMock()
+        voice.speak_local = AsyncMock()
+
+        state.start_turn(1)
+        state.question = "Voltage is twelve volts and resistor is three ohm."
+        intent = app.classify(state.question, tuple(state.variables), mode=state.mode)
+        self.assertTrue(await voice.verified_lesson_reply(1, "en-IN", intent))
+        first_result = voice.speak_calculation.await_args.args[2]
+        first_request = voice.speak_calculation.await_args.args[3]
+        self.assertEqual(first_result["value"], 4)
+        state.calculation = {**first_result, "request": first_request}
+        state.known_quantities = dict(first_request["variables"])
+
+        state.start_turn(2)
+        state.question = "Change voltage to 15 volts."
+        intent = app.classify(state.question, tuple(state.variables), mode=state.mode)
+        self.assertTrue(await voice.verified_lesson_reply(2, "en-IN", intent))
+        corrected = voice.speak_calculation.await_args.args[2]
+        self.assertEqual(corrected["value"], 5)
+
+    async def test_spoken_circuit_values_take_verified_route_in_normal_turn(self):
+        voice = app.VoiceConnection(None, {}, None)
+        state = voice.state
+        state.start_turn(1)
+        state.question = "Voltage is twelve volts and resistor is three ohm."
+        voice.speak_calculation = AsyncMock()
+        voice.run_chat_reply = AsyncMock()
+
+        await voice.respond(1, "en-IN")
+
+        voice.speak_calculation.assert_awaited_once()
+        voice.run_chat_reply.assert_not_awaited()
+        result = voice.speak_calculation.await_args.args[2]
+        self.assertEqual(result["value"], 4)
+
+    async def test_stt_unit_first_current_request_uses_verified_engine(self):
+        voice = app.VoiceConnection(None, {}, None)
+        state = voice.state
+        state.start_turn(1)
+        state.question = "12 volts and 6 ohm current value."
+        voice.speak_calculation = AsyncMock()
+        voice.run_chat_reply = AsyncMock()
+
+        await voice.respond(1, "en-IN")
+
+        voice.speak_calculation.assert_awaited_once()
+        voice.run_chat_reply.assert_not_awaited()
+        result = voice.speak_calculation.await_args.args[2]
+        self.assertEqual(result["value"], 2)
+
     async def test_routed_multilingual_variable_updates_use_verified_engine(self):
         cases = (
             ("Voltage ko 15.5 volt kar do.", 15.5 / 6),
