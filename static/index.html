@@ -4,37 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aaroh · STEM tutor</title>
+<meta name="theme-color" content="#ebf5ff">
+<link rel="stylesheet" href="design-tokens.css">
 <link rel="stylesheet" href="styles.css">
+<!-- Member styles follow styles.css when published: visuals, learning, session. -->
 </head>
 <body>
-<header>
-  <strong class="brand"><i class="wave"></i>Aaroh</strong>
+<a class="skip-link" href="#lesson">Skip to lesson</a>
+<header class="app-header">
+  <strong class="brand" aria-label="Aaroh STEM voice tutor"><i class="wave"></i>Aaroh</strong>
   <button class="plain" id="topicButton">STEM <span>/</span> <b id="topic">Open lesson</b> ▾</button>
   <div class="row"><b id="status" role="status">Offline</b><time id="timer">00:00</time>
     <button class="plain" id="settings" aria-label="Session settings" title="Settings">⚙</button>
   </div>
 </header>
-<main>
-    <section id="practice" aria-label="Learning mode"><div class="row">
+<main class="workspace">
+    <section class="learning-panel" id="practice" aria-label="Learning mode"><div class="row">
       <label>Mode <select id="mode" disabled><option value="tutor">Tutor</option><option value="viva">Viva</option><option value="teach-back">Teach-back</option><option value="revision">Revision</option></select></label>
       <button id="hint" disabled>Ask for a hint</button></div>
       <small id="modeStatus" role="status">Start a session to enable available learning modes.</small>
       <p id="question" aria-live="polite" hidden></p><small id="score" aria-live="polite"></small>
       <small id="feedback" aria-live="polite"></small>
     </section>
-  <section id="lesson" aria-label="Lesson">
+  <section id="lesson" class="lesson-panel" aria-label="Lesson" tabindex="-1">
 
     <div class="row"><strong id="step">VOICE LESSON</strong><b id="paused" hidden>Ⅱ Paused</b></div>
+    <p class="lesson-eyebrow">Your space to understand.</p>
     <h1 id="title">What would you like to learn?</h1>
     <div id="card"><p>Ask in Hindi, Marathi or a mix of English and either language. Interrupt anytime to ask about a step.</p></div>
 
   </section>
-  <details id="transcript" open>
+  <details class="transcript-panel" id="transcript" open>
     <summary><i class="wave"></i>Live transcript</summary>
     <button id="latest" hidden>Jump to latest ↓</button><div id="log" role="log" tabindex="0"><p id="empty">Your conversation will appear here.</p></div>
   </details>
 </main>
-<footer>
+<footer class="session-dock">
   <div class="controls">
     <div><strong id="activity">Ready to start</strong>
       <small id="notice">Starting sends speech and questions to Sarvam. Use a headset.</small>
