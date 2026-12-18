@@ -353,6 +353,17 @@ def spoken_text(text):
     return " ".join(re.sub(r"[*#_\x60]+", "", text).split())[:1024]
 
 
+CHAT_CANCEL_TIMEOUT = 1.0
+
+
+async def cancel_chat(provider):
+    try:
+        async with asyncio.timeout(CHAT_CANCEL_TIMEOUT):
+            await provider.cancel()
+    except (TimeoutError, OSError, httpx.HTTPError):
+        pass
+
+
 async def stop_tasks(tasks):
     for task in tasks:
         if not task.done():
@@ -1074,7 +1085,7 @@ class VoiceConnection:
                 await queue.put(None)
         except asyncio.CancelledError:
             usage.cancelled += 1
-            await provider.cancel()
+            await cancel_chat(provider)
             raise
         finally:
             usage.record(provider.name, provider.get_usage())
@@ -1251,7 +1262,7 @@ class VoiceConnection:
             return decoded
         except asyncio.CancelledError:
             usage.cancelled += 1
-            await provider.cancel()
+            await cancel_chat(provider)
             raise
         finally:
             usage.record(provider.name, provider.get_usage())
