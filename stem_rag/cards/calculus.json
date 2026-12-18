@@ -1,0 +1,266 @@
+[
+  {
+    "card_id": "calculus.vector_gradient.v1",
+    "domain": "calculus",
+    "concept": "gradient",
+    "sense": "vector_gradient",
+    "sense_label": {
+      "en-IN": "Calculus gradient vector",
+      "hi-IN": "कैलकुलस ग्रेडियंट सदिश",
+      "mr-IN": "कॅल्क्युलस ग्रेडियंट सदिश"
+    },
+    "aliases": {
+      "en-IN": [
+        "gradient vector",
+        "multivariable gradient",
+        "gradient of a scalar function",
+        "nabla f"
+      ],
+      "hi-IN": [
+        "ग्रेडियंट सदिश",
+        "प्रवणता",
+        "आंशिक अवकलज सदिश",
+        "ग्रेडियंट"
+      ],
+      "mr-IN": [
+        "ग्रेडियंट सदिश",
+        "प्रवणता",
+        "आंशिक व्युत्पन्न सदिश",
+        "ग्रेडियंट"
+      ],
+      "romanized": [
+        "calculus gradient",
+        "vector gradient",
+        "nabla f",
+        "steepest ascent",
+        "pravanta"
+      ]
+    },
+    "symbols": [
+      "∇f",
+      "∂f/∂x"
+    ],
+    "definition": {
+      "en-IN": "In multivariable calculus, the gradient ∇f of a differentiable scalar function f is the vector of its partial derivatives ⟨∂f/∂x, ∂f/∂y, ...⟩, pointing in the direction of greatest increase.",
+      "hi-IN": "बहुचर कैलकुलस में अवकलनीय फलन f का ग्रेडियंट ∇f उसके आंशिक अवकलजों का सदिश ⟨∂f/∂x, ∂f/∂y, ...⟩ होता है, जो सर्वाधिक वृद्धि की दिशा बताता है।",
+      "mr-IN": "बहुचल कॅल्क्युलसमध्ये फलन f चा ग्रेडियंट ∇f म्हणजे त्याच्या आंशिक व्युत्पन्नांचा सदिश ⟨∂f/∂x, ∂f/∂y, ...⟩ असून तो सर्वाधिक वाढीची दिशा दाखवतो."
+    },
+    "example": {
+      "en-IN": "For f(x, y) = x² + 3y, the gradient is ∇f(x, y) = ⟨2x, 3⟩.",
+      "hi-IN": "f(x, y) = x² + 3y के लिए ग्रेडियंट ∇f(x, y) = ⟨2x, 3⟩ होता है।",
+      "mr-IN": "f(x, y) = x² + 3y साठी ग्रेडियंट ∇f(x, y) = ⟨2x, 3⟩ मिळतो."
+    },
+    "exclusions": [
+      "loss function",
+      "learning rate",
+      "backpropagation",
+      "neural network",
+      "epoch",
+      "लॉस फंक्शन",
+      "मशीन लर्निंग"
+    ],
+    "units": [],
+    "source_id": "openstax-calc3-4-6",
+    "source_label": "OpenStax Calculus Vol. 3",
+    "citation": "OpenStax, Calculus Volume 3, Section 4.6: Directional Derivatives and the Gradient",
+    "source_url": "https://openstax.org/books/calculus-volume-3/pages/4-6-directional-derivatives-and-the-gradient",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "calculus.derivative.v1",
+    "domain": "calculus",
+    "concept": "derivative",
+    "sense": "instantaneous_rate",
+    "sense_label": {
+      "en-IN": "Derivative (rate of change)",
+      "hi-IN": "अवकलज (डेरिवेटिव)",
+      "mr-IN": "व्युत्पन्न (डेरिव्हेटिव्ह)"
+    },
+    "aliases": {
+      "en-IN": [
+        "derivative",
+        "differentiation",
+        "instantaneous rate of change",
+        "tangent slope"
+      ],
+      "hi-IN": [
+        "अवकलज",
+        "अवकलन",
+        "डेरिवेटिव",
+        "तात्कालिक परिवर्तन दर"
+      ],
+      "mr-IN": [
+        "व्युत्पन्न",
+        "अवकलन",
+        "डेरिव्हेटिव्ह",
+        "तात्कालिक बदलाचा दर"
+      ],
+      "romanized": [
+        "derivative",
+        "avkalan",
+        "avkalaj",
+        "vyutpanna",
+        "dy by dx"
+      ]
+    },
+    "symbols": [
+      "f'(x)",
+      "dy/dx"
+    ],
+    "definition": {
+      "en-IN": "The derivative f'(x) = lim_{h→0} (f(x + h) − f(x)) / h measures the instantaneous rate of change of f at x and equals the slope of the tangent line.",
+      "hi-IN": "अवकलज f'(x) = lim_{h→0} (f(x + h) − f(x)) / h किसी बिंदु x पर फलन के तात्कालिक परिवर्तन की दर तथा स्पर्श रेखा की ढाल बताता है।",
+      "mr-IN": "व्युत्पन्न f'(x) = lim_{h→0} (f(x + h) − f(x)) / h हे x या बिंदूवरील फलनाच्या तात्कालिक बदलाचा दर आणि स्पर्शिकेचा उतार दर्शवते."
+    },
+    "example": {
+      "en-IN": "The derivative of x² is 2x, so at x = 3 the tangent slope is 6.",
+      "hi-IN": "x² का अवकलज 2x है, इसलिए x = 3 पर स्पर्श रेखा की ढाल 6 होती है।",
+      "mr-IN": "x² चे व्युत्पन्न 2x आहे, म्हणून x = 3 वर स्पर्शिकेचा उतार 6 असतो."
+    },
+    "exclusions": [
+      "definite integral",
+      "antiderivative",
+      "area under curve",
+      "समाकलन",
+      "average secant rate only"
+    ],
+    "units": [],
+    "source_id": "openstax-calc1-3-1",
+    "source_label": "OpenStax Calculus Vol. 1",
+    "citation": "OpenStax, Calculus Volume 1, Section 3.1: Defining the Derivative",
+    "source_url": "https://openstax.org/books/calculus-volume-1/pages/3-1-defining-the-derivative",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "calculus.definite_integral.v1",
+    "domain": "calculus",
+    "concept": "integral",
+    "sense": "definite_integral",
+    "sense_label": {
+      "en-IN": "Definite integral",
+      "hi-IN": "निश्चित समाकल (इंटीग्रल)",
+      "mr-IN": "निश्चित समाकल (इंटीग्रल)"
+    },
+    "aliases": {
+      "en-IN": [
+        "definite integral",
+        "integration",
+        "integral",
+        "signed area under curve"
+      ],
+      "hi-IN": [
+        "निश्चित समाकल",
+        "समाकलन",
+        "इंटीग्रल",
+        "वक्र के नीचे क्षेत्रफल"
+      ],
+      "mr-IN": [
+        "निश्चित समाकल",
+        "समाकलन",
+        "इंटीग्रल",
+        "वक्राखालील क्षेत्रफळ"
+      ],
+      "romanized": [
+        "definite integral",
+        "integral",
+        "samakalan",
+        "integration"
+      ]
+    },
+    "symbols": [
+      "∫_a^b f(x) dx"
+    ],
+    "definition": {
+      "en-IN": "The definite integral ∫_a^b f(x) dx is the limit of Riemann sums over [a, b], giving the net signed area between the curve y = f(x) and the x-axis.",
+      "hi-IN": "निश्चित समाकल ∫_a^b f(x) dx अंतराल [a, b] पर रीमान योग की सीमा है, जो वक्र y = f(x) और x-अक्ष के बीच का चिह्नित क्षेत्रफल देता है।",
+      "mr-IN": "निश्चित समाकल ∫_a^b f(x) dx म्हणजे [a, b] अंतरावरील रिमान बेरजेची सीमा असून ती y = f(x) वक्र आणि x-अक्षातील चिन्हांकित क्षेत्रफळ देते."
+    },
+    "example": {
+      "en-IN": "Integrating f(x) = 2x from 0 to 3 gives ∫_0^3 2x dx = 3² − 0² = 9.",
+      "hi-IN": "0 से 3 तक 2x का समाकलन ∫_0^3 2x dx = 3² − 0² = 9 देता है।",
+      "mr-IN": "0 ते 3 दरम्यान 2x चे समाकलन ∫_0^3 2x dx = 3² − 0² = 9 देते."
+    },
+    "exclusions": [
+      "derivative",
+      "differentiation",
+      "tangent slope",
+      "अवकलन"
+    ],
+    "units": [],
+    "source_id": "openstax-calc1-5-2",
+    "source_label": "OpenStax Calculus Vol. 1",
+    "citation": "OpenStax, Calculus Volume 1, Section 5.2: The Definite Integral",
+    "source_url": "https://openstax.org/books/calculus-volume-1/pages/5-2-the-definite-integral",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "calculus.limit.v1",
+    "domain": "calculus",
+    "concept": "limit",
+    "sense": "function_limit",
+    "sense_label": {
+      "en-IN": "Limit of a function",
+      "hi-IN": "फलन की सीमा (लिमिट)",
+      "mr-IN": "फलनाची सीमा (लिमिट)"
+    },
+    "aliases": {
+      "en-IN": [
+        "limit",
+        "limit of a function",
+        "approaching value",
+        "two-sided limit"
+      ],
+      "hi-IN": [
+        "सीमा",
+        "फलन की सीमा",
+        "लिमिट",
+        "सीमांत मान"
+      ],
+      "mr-IN": [
+        "सीमा",
+        "फलनाची सीमा",
+        "लिमिट",
+        "सीमा मूल्य"
+      ],
+      "romanized": [
+        "limit of function",
+        "seema",
+        "limit kya hai",
+        "lim x tends to a"
+      ]
+    },
+    "symbols": [
+      "lim_{x→a} f(x)"
+    ],
+    "definition": {
+      "en-IN": "The limit lim_{x→a} f(x) = L means f(x) approaches L arbitrarily closely as x approaches a from both sides, independent of f(a) itself.",
+      "hi-IN": "सीमा lim_{x→a} f(x) = L का अर्थ है कि x के दोनों ओर से a के निकट जाने पर f(x) मान L के अत्यंत समीप पहुँचता है, चाहे f(a) कुछ भी हो।",
+      "mr-IN": "सीमा lim_{x→a} f(x) = L म्हणजे x दोन्ही बाजूंनी a जवळ येत असताना f(x) हे L च्या कितीही जवळ जाते, भलेही f(a) वेगळे असो."
+    },
+    "example": {
+      "en-IN": "Even though (x² − 1)/(x − 1) is undefined at x = 1, its limit as x → 1 is 2.",
+      "hi-IN": "यद्यपि x = 1 पर (x² − 1)/(x − 1) अपरिभाषित है, x → 1 पर इसकी सीमा 2 है।",
+      "mr-IN": "x = 1 वर (x² − 1)/(x − 1) अव्याख्यायित असले तरी x → 1 ला त्याची सीमा 2 आहे."
+    },
+    "exclusions": [
+      "Big O upper bound",
+      "bandwidth limit",
+      "memory limit",
+      "sampling rate"
+    ],
+    "units": [],
+    "source_id": "openstax-calc1-2-2",
+    "source_label": "OpenStax Calculus Vol. 1",
+    "citation": "OpenStax, Calculus Volume 1, Section 2.2: The Limit of a Function",
+    "source_url": "https://openstax.org/books/calculus-volume-1/pages/2-2-the-limit-of-a-function",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  }
+]

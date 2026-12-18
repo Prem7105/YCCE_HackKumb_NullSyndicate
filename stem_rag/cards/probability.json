@@ -1,0 +1,335 @@
+[
+  {
+    "card_id": "probability.statistical_sample.v1",
+    "domain": "probability",
+    "concept": "sample",
+    "sense": "statistical_sample",
+    "sense_label": {
+      "en-IN": "Statistical sample (population subset)",
+      "hi-IN": "सांख्यिकीय नमूना (प्रतिदर्श)",
+      "mr-IN": "सांख्यिकीय नमुना (सॅम्पल)"
+    },
+    "aliases": {
+      "en-IN": [
+        "statistical sample",
+        "random sample",
+        "population sample",
+        "sample data"
+      ],
+      "hi-IN": [
+        "सांख्यिकीय नमूना",
+        "यादृच्छिक प्रतिदर्श",
+        "सैंपल",
+        "जनसंख्या का नमूना"
+      ],
+      "mr-IN": [
+        "सांख्यिकीय नमुना",
+        "यादृच्छिक नमुना",
+        "सॅम्पल",
+        "लोकसंख्येचा नमुना"
+      ],
+      "romanized": [
+        "statistical sample",
+        "random sample",
+        "population sample",
+        "pratidarsh",
+        "statistics sample"
+      ]
+    },
+    "symbols": [
+      "n",
+      "x̄"
+    ],
+    "definition": {
+      "en-IN": "In probability and statistics, a sample is a subset of individuals or observations selected from a larger population to estimate unknown population parameters.",
+      "hi-IN": "प्रायिकता और सांख्यिकी में नमूना (प्रतिदर्श) बड़ी जनसंख्या से चुना गया एक उपसमुच्चय है, जिससे पूरी जनसंख्या के प्राचलों का अनुमान लगाया जाता है।",
+      "mr-IN": "संभाव्यता आणि सांख्यिकीमध्ये नमुना म्हणजे मोठ्या लोकसंख्येतून निवडलेला उपसंच, ज्यावरून लोकसंख्येच्या मापदंडांचा अंदाज लावला जातो."
+    },
+    "example": {
+      "en-IN": "Surveying 100 randomly chosen students from a college of 2,000 gives a sample of size n = 100.",
+      "hi-IN": "2,000 छात्रों में से यादृच्छिक रूप से 100 छात्र चुनने पर नमूना आकार n = 100 होता है।",
+      "mr-IN": "2,000 विद्यार्थ्यांमधून यादृच्छिकपणे 100 विद्यार्थी निवडल्यास नमुना आकार n = 100 होतो."
+    },
+    "exclusions": [
+      "Nyquist",
+      "aliasing",
+      "Hz",
+      "continuous-time signal",
+      "sampling rate",
+      "audio waveform",
+      "सिग्नल",
+      "आवृत्ति",
+      "वारंवारता"
+    ],
+    "units": [],
+    "source_id": "openstax-stats-1-2",
+    "source_label": "OpenStax Introductory Statistics",
+    "citation": "OpenStax, Introductory Statistics, Section 1.2: Data, Sampling, and Variation in Data and Sampling",
+    "source_url": "https://openstax.org/books/introductory-statistics/pages/1-2-data-sampling-and-variation-in-data-and-sampling",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "probability.estimator_bias.v1",
+    "domain": "probability",
+    "concept": "bias",
+    "sense": "estimator_bias",
+    "sense_label": {
+      "en-IN": "Statistical / estimator bias",
+      "hi-IN": "सांख्यिकीय / आकलक पक्षपात",
+      "mr-IN": "सांख्यिकीय / अंदाजक पक्षपात"
+    },
+    "aliases": {
+      "en-IN": [
+        "statistical bias",
+        "estimator bias",
+        "sampling bias",
+        "unbiased estimator"
+      ],
+      "hi-IN": [
+        "सांख्यिकीय बायस",
+        "आकलक पक्षपात",
+        "प्रतिदर्श पक्षपात",
+        "अनबायस्ड एस्टिमेटर"
+      ],
+      "mr-IN": [
+        "सांख्यिकीय बायस",
+        "अंदाजक पक्षपात",
+        "नमुना पक्षपात",
+        "निष्पक्ष अंदाजक"
+      ],
+      "romanized": [
+        "estimator bias",
+        "statistical bias",
+        "pakshapat",
+        "sankhyiki bias",
+        "aakalak pakshapat",
+        "andajak pakshapat",
+        "nishpaksh andajak"
+      ]
+    },
+    "symbols": [
+      "E[θ̂] − θ"
+    ],
+    "definition": {
+      "en-IN": "In statistics, estimator bias E[θ̂] − θ is the systematic difference between an estimator's expected value and the true parameter θ; an estimator with zero bias is unbiased.",
+      "hi-IN": "सांख्यिकी में आकलक बायस E[θ̂] − θ किसी आकलक के अपेक्षित मान और वास्तविक प्राचल θ के बीच का व्यवस्थित अंतर है; शून्य बायस वाला आकलक अनबायस्ड कहलाता है।",
+      "mr-IN": "सांख्यिकीमध्ये अंदाजक बायस E[θ̂] − θ म्हणजे अंदाजकाच्या अपेक्षित मूल्यातील आणि खऱ्या मापदंड θ मधील पद्धतशीर फरक; शून्य बायस असलेला अंदाजक निष्पक्ष असतो."
+    },
+    "example": {
+      "en-IN": "Sample mean x̄ is an unbiased estimator of population mean μ because E[x̄] = μ.",
+      "hi-IN": "नमूना माध्य x̄ जनसंख्या माध्य μ का अनबायस्ड आकलक है क्योंकि E[x̄] = μ होता है।",
+      "mr-IN": "नमुना सरासरी x̄ हा लोकसंख्या सरासरी μ चा निष्पक्ष अंदाजक आहे कारण E[x̄] = μ असते."
+    },
+    "exclusions": [
+      "forward bias",
+      "reverse bias",
+      "diode",
+      "DC voltage",
+      "transistor",
+      "machine learning",
+      "model bias",
+      "neural network intercept",
+      "prediction bias",
+      "डायोड",
+      "परिपथ",
+      "व्होल्टेज",
+      "मशीन लर्निंग",
+      "मॉडल",
+      "मॉडेल",
+      "बायस पद"
+    ],
+    "units": [],
+    "source_id": "mit-ocw-18650-bias",
+    "source_label": "MIT OCW 18.650 Statistics",
+    "citation": "MIT OpenCourseWare 18.650, Statistics for Applications (Fall 2016), Chapter 2: Parametric Inference",
+    "source_url": "https://ocw.mit.edu/courses/18-650-statistics-for-applications-fall-2016/",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "probability.sample_space.v1",
+    "domain": "probability",
+    "concept": "sample_space",
+    "sense": "outcome_set",
+    "sense_label": {
+      "en-IN": "Sample space (all outcomes)",
+      "hi-IN": "प्रतिदर्श समष्टि (सैंपल स्पेस)",
+      "mr-IN": "नमुना अवकाश (सॅम्पल स्पेस)"
+    },
+    "aliases": {
+      "en-IN": [
+        "sample space",
+        "set of all outcomes",
+        "event space"
+      ],
+      "hi-IN": [
+        "प्रतिदर्श समष्टि",
+        "सैंपल स्पेस",
+        "सभी परिणामों का समुच्चय"
+      ],
+      "mr-IN": [
+        "नमुना अवकाश",
+        "सॅम्पल स्पेस",
+        "सर्व निष्पत्तींचा संच"
+      ],
+      "romanized": [
+        "sample space",
+        "pratidarsh samashti",
+        "namuna avakash"
+      ]
+    },
+    "symbols": [
+      "S",
+      "Ω"
+    ],
+    "definition": {
+      "en-IN": "The sample space S (or Ω) of a random experiment is the set of all possible distinct outcomes, and an event is any subset of S.",
+      "hi-IN": "किसी यादृच्छिक प्रयोग की प्रतिदर्श समष्टि S (या Ω) सभी संभावित परिणामों का समुच्चय है, और घटना S का कोई उपसमुच्चय होती है।",
+      "mr-IN": "यादृच्छिक प्रयोगाचा नमुना अवकाश S (किंवा Ω) म्हणजे सर्व संभाव्य परिणामांचा संच होय, आणि घटना हा S चा उपसंच असतो."
+    },
+    "example": {
+      "en-IN": "For one fair six-sided die roll, the sample space is S = {1, 2, 3, 4, 5, 6}.",
+      "hi-IN": "एक पासा फेंकने पर प्रतिदर्श समष्टि S = {1, 2, 3, 4, 5, 6} होती है।",
+      "mr-IN": "एक फासा टाकल्यावर नमुना अवकाश S = {1, 2, 3, 4, 5, 6} मिळतो."
+    },
+    "exclusions": [
+      "sampling rate",
+      "space complexity",
+      "Nyquist",
+      "Hz"
+    ],
+    "units": [],
+    "source_id": "openstax-stats-3-1",
+    "source_label": "OpenStax Introductory Statistics",
+    "citation": "OpenStax, Introductory Statistics, Section 3.1: Terminology",
+    "source_url": "https://openstax.org/books/introductory-statistics/pages/3-1-terminology",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "probability.conditional_probability.v1",
+    "domain": "probability",
+    "concept": "conditional_probability",
+    "sense": "conditioned_event_probability",
+    "sense_label": {
+      "en-IN": "Conditional probability",
+      "hi-IN": "सशर्त प्रायिकता",
+      "mr-IN": "सशर्त संभाव्यता"
+    },
+    "aliases": {
+      "en-IN": [
+        "conditional probability",
+        "probability given B",
+        "independent events"
+      ],
+      "hi-IN": [
+        "सशर्त प्रायिकता",
+        "कंडीशनल प्रोबेबिलिटी",
+        "स्वतंत्र घटनाएँ"
+      ],
+      "mr-IN": [
+        "सशर्त संभाव्यता",
+        "कंडिशनल प्रॉबॅबिलिटी",
+        "स्वतंत्र घटना"
+      ],
+      "romanized": [
+        "conditional probability",
+        "sashart prayikta",
+        "sashart sambhavyata"
+      ]
+    },
+    "symbols": [
+      "P(A|B)"
+    ],
+    "definition": {
+      "en-IN": "Conditional probability P(A | B) = P(A ∩ B) / P(B) (for P(B) > 0) gives the probability that event A occurs given that event B has occurred.",
+      "hi-IN": "सशर्त प्रायिकता P(A | B) = P(A ∩ B) / P(B) (जहाँ P(B) > 0) बताती है कि घटना B के घटित होने के बाद घटना A की प्रायिकता क्या है।",
+      "mr-IN": "सशर्त संभाव्यता P(A | B) = P(A ∩ B) / P(B) (जिथे P(B) > 0) म्हणजे घटना B घडली असताना घटना A घडण्याची संभाव्यता होय."
+    },
+    "example": {
+      "en-IN": "If A and B are independent, P(A | B) = P(A) because knowing B does not change the chance of A.",
+      "hi-IN": "यदि A और B स्वतंत्र घटनाएँ हैं, तो P(A | B) = P(A) होता है।",
+      "mr-IN": "जर A आणि B स्वतंत्र घटना असतील, तर P(A | B) = P(A) असते."
+    },
+    "exclusions": [
+      "polynomial",
+      "time complexity",
+      "circuit"
+    ],
+    "units": [],
+    "source_id": "mit-ocw-6041-bayes",
+    "source_label": "MIT OCW 6.041SC Probability",
+    "citation": "MIT OpenCourseWare 6.041SC, Probabilistic Systems Analysis and Applied Probability, Lecture 2: Conditioning and Bayes' Rule",
+    "source_url": "https://ocw.mit.edu/courses/6-041sc-probabilistic-systems-analysis-and-applied-probability-fall-2013/",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "probability.bayes_theorem.v1",
+    "domain": "probability",
+    "concept": "bayes_theorem",
+    "sense": "posterior_update_rule",
+    "sense_label": {
+      "en-IN": "Bayes' theorem",
+      "hi-IN": "बेज़ प्रमेय",
+      "mr-IN": "बेझचे प्रमेय"
+    },
+    "aliases": {
+      "en-IN": [
+        "Bayes' theorem",
+        "Bayes rule",
+        "posterior probability",
+        "prior and likelihood"
+      ],
+      "hi-IN": [
+        "बेज़ प्रमेय",
+        "बेज़ नियम",
+        "पश्च प्रायिकता",
+        "पूर्व प्रायिकता"
+      ],
+      "mr-IN": [
+        "बेझचे प्रमेय",
+        "बेझ नियम",
+        "पश्च संभाव्यता",
+        "पूर्व संभाव्यता"
+      ],
+      "romanized": [
+        "bayes theorem",
+        "bayes rule",
+        "bayes pramey",
+        "posterior probability"
+      ]
+    },
+    "symbols": [
+      "P(A|B) = P(B|A)·P(A) / P(B)"
+    ],
+    "definition": {
+      "en-IN": "Bayes' rule updates prior belief P(A) into posterior probability P(A | B) using likelihood P(B | A) and total evidence P(B): P(A | B) = P(B | A)·P(A) / P(B).",
+      "hi-IN": "बेज़ प्रमेय पूर्व प्रायिकता P(A) को साक्ष्य P(B) और संभाव्यता P(B | A) से अपडेट कर पश्च प्रायिकता P(A | B) = P(B | A)·P(A) / P(B) निकालता है।",
+      "mr-IN": "बेझचे प्रमेय पूर्व संभाव्यता P(A) ला पुरावा P(B) आणि संभाव्यता P(B | A) वापरून पश्च संभाव्यता P(A | B) = P(B | A)·P(A) / P(B) देते."
+    },
+    "example": {
+      "en-IN": "Medical screening combines test sensitivity P(+ | disease) and base rate P(disease) via Bayes' rule.",
+      "hi-IN": "चिकित्सा जांच में बेस रेट और टेस्ट सटीकता को मिलाकर सही संभावना निकालने में बेज़ नियम लगता है।",
+      "mr-IN": "वैद्यकीय चाचणीमध्ये मूळ प्रमाण आणि चाचणी अचूकता एकत्र करण्यासाठी बेझ नियम वापरतात."
+    },
+    "exclusions": [
+      "Fourier transform",
+      "Kirchhoff",
+      "gradient descent"
+    ],
+    "units": [],
+    "source_id": "mit-ocw-6041-bayes",
+    "source_label": "MIT OCW 6.041SC Probability",
+    "citation": "MIT OpenCourseWare 6.041SC, Probabilistic Systems Analysis and Applied Probability, Lecture 2: Conditioning and Bayes' Rule",
+    "source_url": "https://ocw.mit.edu/courses/6-041sc-probabilistic-systems-analysis-and-applied-probability-fall-2013/",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  }
+]

@@ -1,0 +1,344 @@
+[
+  {
+    "card_id": "signals.discrete_sample.v1",
+    "domain": "signals",
+    "concept": "sample",
+    "sense": "discrete_sample",
+    "sense_label": {
+      "en-IN": "Discrete signal sample",
+      "hi-IN": "सिग्नल सैंपल (असतत मान)",
+      "mr-IN": "सिग्नल सॅम्पल (विविक्त मान)"
+    },
+    "aliases": {
+      "en-IN": [
+        "signal sample",
+        "discrete sample",
+        "sampled value",
+        "audio sample"
+      ],
+      "hi-IN": [
+        "सिग्नल सैंपल",
+        "असतत सैंपल",
+        "सैंपल मान",
+        "सिग्नल का सैंपल"
+      ],
+      "mr-IN": [
+        "सिग्नल सॅम्पल",
+        "विविक्त नमुना",
+        "सॅम्पल मूल्य",
+        "सिग्नलमधील सॅम्पल"
+      ],
+      "romanized": [
+        "signal sample",
+        "discrete sample",
+        "audio sample",
+        "sampled value",
+        "signal madhla sample"
+      ]
+    },
+    "symbols": [
+      "x[n]",
+      "T_s"
+    ],
+    "definition": {
+      "en-IN": "In signal processing, a sample x[n] = x(n·T_s) is the amplitude measurement of a continuous-time signal captured at integer multiples of the sampling period T_s.",
+      "hi-IN": "सिग्नल प्रोसेसिंग में सैंपल x[n] = x(n·T_s) सतत सिग्नल का वह मान है जिसे सैंपलिंग अवधि T_s के पूर्णांक गुणजों पर मापा जाता है।",
+      "mr-IN": "सिग्नल प्रोसेसिंगमध्ये सॅम्पल x[n] = x(n·T_s) म्हणजे सॅम्पलिंग कालावधी T_s च्या पूर्णांक पटींत घेतलेले सतत सिग्नलचे मूल्य होय."
+    },
+    "example": {
+      "en-IN": "At 16 kHz (T_s = 62.5 µs), one second of audio consists of 16,000 discrete samples.",
+      "hi-IN": "16 kHz (T_s = 62.5 µs) पर एक सेकंड के ऑडियो में 16,000 असतत सैंपल होते हैं।",
+      "mr-IN": "16 kHz (T_s = 62.5 µs) दराने एक सेकंदाच्या ऑडिओमध्ये 16,000 विविक्त सॅम्पल असतात."
+    },
+    "exclusions": [
+      "population",
+      "survey",
+      "sample space",
+      "random sample",
+      "estimator",
+      "जनसंख्या",
+      "प्रायिकता",
+      "संभाव्यता"
+    ],
+    "units": [
+      "s",
+      "ms",
+      "µs",
+      "Hz"
+    ],
+    "source_id": "mit-res-6007-sampling",
+    "source_label": "MIT OCW RES.6-007 Signals & Systems",
+    "citation": "MIT OpenCourseWare RES.6-007, Signals and Systems (Spring 2011), Sampling",
+    "source_url": "https://ocw.mit.edu/courses/res-6-007-signals-and-systems-spring-2011/",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "signals.signal_power.v1",
+    "domain": "signals",
+    "concept": "power",
+    "sense": "signal_power",
+    "sense_label": {
+      "en-IN": "Average signal power",
+      "hi-IN": "औसत सिग्नल शक्ति (पावर)",
+      "mr-IN": "सरासरी सिग्नल शक्ती (पॉवर)"
+    },
+    "aliases": {
+      "en-IN": [
+        "signal power",
+        "average signal power",
+        "mean-square signal power",
+        "power signal"
+      ],
+      "hi-IN": [
+        "सिग्नल शक्ति",
+        "सिग्नल पावर",
+        "औसत सिग्नल शक्ति",
+        "पावर सिग्नल"
+      ],
+      "mr-IN": [
+        "सिग्नल शक्ती",
+        "सिग्नल पॉवर",
+        "सरासरी सिग्नल शक्ती",
+        "पॉवर सिग्नल"
+      ],
+      "romanized": [
+        "signal power",
+        "average signal power",
+        "signal shakti",
+        "snr power"
+      ]
+    },
+    "symbols": [
+      "P_∞",
+      "|x(t)|²"
+    ],
+    "definition": {
+      "en-IN": "Time-averaged signal power is the long-run average of squared signal magnitude, lim_{T→∞} (1/2T) ∫_{-T}^{T} |x(t)|² dt, used for periodic and stationary signals and SNR.",
+      "hi-IN": "औसत सिग्नल शक्ति किसी सिग्नल के वर्ग परिमाण का समय-औसत है: lim_{T→∞} (1/2T) ∫_{-T}^{T} |x(t)|² dt, जिसका उपयोग आवर्ती सिग्नल और SNR में होता है।",
+      "mr-IN": "सरासरी सिग्नल शक्ती म्हणजे सिग्नलच्या वर्ग परिमाणाची काल-सरासरी: lim_{T→∞} (1/2T) ∫_{-T}^{T} |x(t)|² dt, जी आवर्ती सिग्नल आणि SNR साठी वापरतात."
+    },
+    "example": {
+      "en-IN": "A sinusoid x(t) = A cos(ωt) has average normalized signal power A²/2.",
+      "hi-IN": "साइन तरंग x(t) = A cos(ωt) की औसत सिग्नल शक्ति A²/2 होती है।",
+      "mr-IN": "x(t) = A cos(ωt) या साइन तरंगाची सरासरी सिग्नल शक्ती A²/2 असते."
+    },
+    "exclusions": [
+      "exponent",
+      "base raised to power",
+      "polynomial",
+      "Kirchhoff",
+      "battery",
+      "घातांक"
+    ],
+    "units": [
+      "W",
+      "mW",
+      "dBW",
+      "dBm"
+    ],
+    "source_id": "mit-6003-signals",
+    "source_label": "MIT OCW 6.003 Signals & Systems",
+    "citation": "MIT OpenCourseWare 6.003, Signals and Systems, Continuous-Time and Discrete-Time Signals",
+    "source_url": "https://ocw.mit.edu/courses/6-003-signals-and-systems/",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "signals.nyquist_sampling.v1",
+    "domain": "signals",
+    "concept": "sampling_rate",
+    "sense": "nyquist_rate",
+    "sense_label": {
+      "en-IN": "Nyquist sampling rate",
+      "hi-IN": "नाइक्विस्ट सैंपलिंग दर",
+      "mr-IN": "नायक्विस्ट सॅम्पलिंग दर"
+    },
+    "aliases": {
+      "en-IN": [
+        "sampling rate",
+        "Nyquist rate",
+        "Nyquist sampling theorem",
+        "sampling frequency"
+      ],
+      "hi-IN": [
+        "सैंपलिंग दर",
+        "नाइक्विस्ट दर",
+        "सैंपलिंग आवृत्ति",
+        "नाइक्विस्ट प्रमेय"
+      ],
+      "mr-IN": [
+        "सॅम्पलिंग दर",
+        "नायक्विस्ट दर",
+        "सॅम्पलिंग वारंवारता",
+        "नायक्विस्ट प्रमेय"
+      ],
+      "romanized": [
+        "sampling rate",
+        "nyquist rate",
+        "nyquist theorem",
+        "sampling frequency"
+      ]
+    },
+    "symbols": [
+      "f_s",
+      "f_max"
+    ],
+    "definition": {
+      "en-IN": "By the sampling theorem, a bandlimited signal with highest frequency f_max can be reconstructed without distortion only if the sampling rate satisfies f_s > 2·f_max (above the Nyquist rate 2·f_max).",
+      "hi-IN": "सैंपलिंग प्रमेय के अनुसार, अधिकतम आवृत्ति f_max वाले बैंड-सीमित सिग्नल की सही पुनर्प्राप्ति के लिए सैंपलिंग दर f_s > 2·f_max (नाइक्विस्ट दर से अधिक) होनी चाहिए।",
+      "mr-IN": "सॅम्पलिंग प्रमेयानुसार, कमाल वारंवारता f_max असलेला बँड-मर्यादित सिग्नल अचूक परत मिळवण्यासाठी सॅम्पलिंग दर f_s > 2·f_max (नायक्विस्ट दरापेक्षा जास्त) हवा."
+    },
+    "example": {
+      "en-IN": "A signal bandlimited to 4 kHz requires sampling faster than 8 kHz (e.g., 16 kHz).",
+      "hi-IN": "4 kHz तक सीमित सिग्नल के लिए 8 kHz से अधिक (जैसे 16 kHz) सैंपलिंग दर चाहिए।",
+      "mr-IN": "4 kHz पर्यंत मर्यादित सिग्नलसाठी 8 kHz पेक्षा जास्त (उदा. 16 kHz) सॅम्पलिंग दर लागतो."
+    },
+    "exclusions": [
+      "random sample",
+      "population",
+      "Big O",
+      "estimator bias"
+    ],
+    "units": [
+      "Hz",
+      "kHz",
+      "MHz",
+      "s"
+    ],
+    "source_id": "mit-res-6007-sampling",
+    "source_label": "MIT OCW RES.6-007 Signals & Systems",
+    "citation": "MIT OpenCourseWare RES.6-007, Signals and Systems (Spring 2011), Sampling Theorem",
+    "source_url": "https://ocw.mit.edu/courses/res-6-007-signals-and-systems-spring-2011/",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "signals.aliasing.v1",
+    "domain": "signals",
+    "concept": "aliasing",
+    "sense": "spectral_folding",
+    "sense_label": {
+      "en-IN": "Spectral aliasing",
+      "hi-IN": "एलियासिंग (आवृत्ति भ्रम)",
+      "mr-IN": "अ‍ॅलियसिंग (वारंवारता भ्रम)"
+    },
+    "aliases": {
+      "en-IN": [
+        "aliasing",
+        "undersampling aliasing",
+        "frequency folding"
+      ],
+      "hi-IN": [
+        "एलियासिंग",
+        "कम सैंपलिंग विकृति",
+        "आवृत्ति फोल्डिंग"
+      ],
+      "mr-IN": [
+        "अ‍ॅलियसिंग",
+        "अॅलियसिंग",
+        "कमी सॅम्पलिंग विकृती",
+        "वारंवारता भ्रम"
+      ],
+      "romanized": [
+        "aliasing",
+        "undersampling",
+        "frequency folding"
+      ]
+    },
+    "symbols": [
+      "f_s < 2·f_max"
+    ],
+    "definition": {
+      "en-IN": "Aliasing occurs when a signal is sampled below twice its highest frequency (f_s < 2·f_max), causing high-frequency components to fold into lower frequencies and become indistinguishable.",
+      "hi-IN": "एलियासिंग तब होती है जब सिग्नल को उसकी अधिकतम आवृत्ति के दुगुने से कम दर (f_s < 2·f_max) पर सैंपल किया जाए, जिससे उच्च आवृत्तियाँ कम आवृत्ति जैसी दिखने लगती हैं।",
+      "mr-IN": "सिग्नलचे सॅम्पलिंग त्याच्या कमाल वारंवारतेच्या दुप्पट दरापेक्षा कमी दराने (f_s < 2·f_max) केल्यास अ‍ॅलियसिंग होते आणि उच्च वारंवारता कमी वारंवारतेसारखी भासते."
+    },
+    "example": {
+      "en-IN": "Sampling a 7 kHz tone at 10 kHz aliases it down to an apparent |10 − 7| = 3 kHz tone.",
+      "hi-IN": "7 kHz सिग्नल को 10 kHz पर सैंपल करने से वह |10 − 7| = 3 kHz जैसा सुनाई देता है।",
+      "mr-IN": "7 kHz सिग्नलला 10 kHz वर सॅम्पल केल्यास तो |10 − 7| = 3 kHz सारखा दिसतो."
+    },
+    "exclusions": [
+      "domain alias",
+      "overfitting",
+      "variable alias"
+    ],
+    "units": [
+      "Hz",
+      "kHz"
+    ],
+    "source_id": "mit-res-6007-sampling",
+    "source_label": "MIT OCW RES.6-007 Signals & Systems",
+    "citation": "MIT OpenCourseWare RES.6-007, Signals and Systems (Spring 2011), Sampling and Aliasing",
+    "source_url": "https://ocw.mit.edu/courses/res-6-007-signals-and-systems-spring-2011/",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "signals.fourier_transform.v1",
+    "domain": "signals",
+    "concept": "fourier_transform",
+    "sense": "frequency_domain_transform",
+    "sense_label": {
+      "en-IN": "Fourier transform",
+      "hi-IN": "फूरिये रूपांतरण",
+      "mr-IN": "फूरिये रूपांतरण"
+    },
+    "aliases": {
+      "en-IN": [
+        "Fourier transform",
+        "frequency spectrum",
+        "continuous-time Fourier transform"
+      ],
+      "hi-IN": [
+        "फूरिये रूपांतरण",
+        "फूरियर ट्रांसफॉर्म",
+        "आवृत्ति स्पेक्ट्रम"
+      ],
+      "mr-IN": [
+        "फूरिये रूपांतरण",
+        "फूरियर ट्रान्सफॉर्म",
+        "वारंवारता स्पेक्ट्रम"
+      ],
+      "romanized": [
+        "fourier transform",
+        "fourier spectrum",
+        "frequency domain"
+      ]
+    },
+    "symbols": [
+      "X(jω)"
+    ],
+    "definition": {
+      "en-IN": "The Fourier transform decomposes a time-domain signal x(t) into its frequency spectrum X(jω) = ∫_{-∞}^{∞} x(t) e^{-jωt} dt, showing amplitude and phase across frequencies.",
+      "hi-IN": "फूरिये रूपांतरण समय-डोमेन सिग्नल x(t) को आवृत्ति स्पेक्ट्रम X(jω) = ∫_{-∞}^{∞} x(t) e^{-jωt} dt में बदलकर विभिन्न आवृत्तियों का मान और कला बताता है।",
+      "mr-IN": "फूरिये रूपांतरण काल-डोमेन सिग्नल x(t) ला वारंवारता स्पेक्ट्रम X(jω) = ∫_{-∞}^{∞} x(t) e^{-jωt} dt मध्ये रूपांतरित करून वारंवारतेचे प्रमाण व फेज दाखवते."
+    },
+    "example": {
+      "en-IN": "A narrow time-domain pulse transforms into a wide frequency-domain sinc spectrum.",
+      "hi-IN": "समय में संकरा पल्स आवृत्ति डोमेन में चौड़े sinc स्पेक्ट्रम के रूप में दिखता है।",
+      "mr-IN": "वेळेत अरूंद असलेली पल्स वारंवारता डोमेनमध्ये रुंद sinc स्पेक्ट्रम देते."
+    },
+    "exclusions": [
+      "Bayes theorem",
+      "Taylor series",
+      "graph BFS"
+    ],
+    "units": [
+      "Hz",
+      "rad/s"
+    ],
+    "source_id": "mit-res-6007-fourier",
+    "source_label": "MIT OCW RES.6-007 Signals & Systems",
+    "citation": "MIT OpenCourseWare RES.6-007, Signals and Systems (Spring 2011), Fourier Transform",
+    "source_url": "https://ocw.mit.edu/courses/res-6-007-signals-and-systems-spring-2011/",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  }
+]

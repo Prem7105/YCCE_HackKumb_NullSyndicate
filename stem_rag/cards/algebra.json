@@ -1,0 +1,263 @@
+[
+  {
+    "card_id": "algebra.exponent.v1",
+    "domain": "algebra",
+    "concept": "power",
+    "sense": "exponent",
+    "sense_label": {
+      "en-IN": "Algebraic power (exponent)",
+      "hi-IN": "बीजगणितीय घात (घातांक)",
+      "mr-IN": "बीजगणितीय घात (घातांक)"
+    },
+    "aliases": {
+      "en-IN": [
+        "exponent",
+        "algebraic power",
+        "base raised to power",
+        "exponentiation"
+      ],
+      "hi-IN": [
+        "घातांक",
+        "घात",
+        "आधार और घातांक",
+        "बीजगणित घात"
+      ],
+      "mr-IN": [
+        "घातांक",
+        "घात",
+        "पाया आणि घातांक",
+        "बीजगणित घात"
+      ],
+      "romanized": [
+        "exponent",
+        "algebraic power",
+        "ghatank",
+        "ghat",
+        "a power n"
+      ]
+    },
+    "symbols": [
+      "a^n"
+    ],
+    "definition": {
+      "en-IN": "In algebra, a power a^n raises base a to exponent n; for positive integer n it represents multiplying a by itself n times, obeying product rule a^m · a^n = a^(m+n).",
+      "hi-IN": "बीजगणित में घात a^n आधार a पर घातांक n को दर्शाती है; धनात्मक पूर्णांक n के लिए यह a का स्वयं से n बार गुणा है और नियम a^m · a^n = a^(m+n) मानती है।",
+      "mr-IN": "बीजगणितामध्ये घात a^n म्हणजे पाया a वर घातांक n; धन पूर्णांक n साठी a चा स्वतःशी n वेळा गुणाकार असतो आणि a^m · a^n = a^(m+n) नियम लागू होतो."
+    },
+    "example": {
+      "en-IN": "2 raised to the power 3 is 2³ = 2 × 2 × 2 = 8.",
+      "hi-IN": "2 की घात 3 का मान 2³ = 2 × 2 × 2 = 8 होता है।",
+      "mr-IN": "2 चा तिसरा घात 2³ = 2 × 2 × 2 = 8 होतो."
+    },
+    "exclusions": [
+      "watt",
+      "electric power",
+      "voltage",
+      "current",
+      "signal power",
+      "resistor",
+      "विद्युत शक्ति",
+      "वॉट",
+      "वॅट"
+    ],
+    "units": [],
+    "source_id": "openstax-alg2e-1-2",
+    "source_label": "OpenStax College Algebra 2e",
+    "citation": "OpenStax, College Algebra 2e, Section 1.2: Exponents and Scientific Notation",
+    "source_url": "https://openstax.org/books/college-algebra-2e/pages/1-2-exponents-and-scientific-notation",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "algebra.polynomial.v1",
+    "domain": "algebra",
+    "concept": "polynomial",
+    "sense": "algebraic_polynomial",
+    "sense_label": {
+      "en-IN": "Polynomial and coefficients",
+      "hi-IN": "बहुपद और गुणांक",
+      "mr-IN": "बहुपदी आणि सहगुणक"
+    },
+    "aliases": {
+      "en-IN": [
+        "polynomial",
+        "degree of a polynomial",
+        "coefficient",
+        "monomial"
+      ],
+      "hi-IN": [
+        "बहुपद",
+        "बहुपद की घात",
+        "गुणांक",
+        "एकपदी"
+      ],
+      "mr-IN": [
+        "बहुपदी",
+        "बहुपदीची कोटी",
+        "सहगुणक",
+        "एकपदी"
+      ],
+      "romanized": [
+        "polynomial",
+        "bahupad",
+        "bahupadi",
+        "gunank",
+        "sahagunak"
+      ]
+    },
+    "symbols": [
+      "a_n·x^n + ... + a_0"
+    ],
+    "definition": {
+      "en-IN": "A polynomial is a sum of terms of the form a_k·x^k where coefficients a_k are real constants and exponents k are nonnegative integers; its degree is the highest nonzero exponent.",
+      "hi-IN": "बहुपद a_k·x^k रूप के पदों का योग है जहाँ गुणांक a_k अचर हैं और घातांक k ऋणेतर पूर्णांक हैं; सबसे बड़ा अशून्य घातांक बहुपद की घात कहलाता है।",
+      "mr-IN": "बहुपदी म्हणजे a_k·x^k रूपातील पदांची बेरीज, जिथे सहगुणक a_k स्थिर असतात आणि घातांक k ऋण नसलेले पूर्णांक असतात; सर्वात मोठा शून्येतर घातांक ही कोटी असते."
+    },
+    "example": {
+      "en-IN": "3x² + 5x − 2 is a degree-2 polynomial with leading coefficient 3 and constant term −2.",
+      "hi-IN": "3x² + 5x − 2 घात 2 का बहुपद है, जिसका अग्रणी गुणांक 3 और अचर पद −2 है।",
+      "mr-IN": "3x² + 5x − 2 ही कोटी 2 ची बहुपदी असून मुख्य सहगुणक 3 आणि स्थिर पद −2 आहे."
+    },
+    "exclusions": [
+      "negative exponent",
+      "circuit",
+      "Big O"
+    ],
+    "units": [],
+    "source_id": "openstax-alg2e-1-4",
+    "source_label": "OpenStax College Algebra 2e",
+    "citation": "OpenStax, College Algebra 2e, Section 1.4: Polynomials",
+    "source_url": "https://openstax.org/books/college-algebra-2e/pages/1-4-polynomials",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "algebra.linear_system.v1",
+    "domain": "algebra",
+    "concept": "linear_system",
+    "sense": "system_of_linear_equations",
+    "sense_label": {
+      "en-IN": "System of linear equations",
+      "hi-IN": "रैखिक समीकरण निकाय",
+      "mr-IN": "रेषीय समीकरण प्रणाली"
+    },
+    "aliases": {
+      "en-IN": [
+        "linear system",
+        "system of linear equations",
+        "elimination method",
+        "substitution method"
+      ],
+      "hi-IN": [
+        "रैखिक समीकरण निकाय",
+        "विलोपन विधि",
+        "प्रतिस्थापन विधि",
+        "रैखिक समीकरण"
+      ],
+      "mr-IN": [
+        "रेषीय समीकरण प्रणाली",
+        "लोप पद्धत",
+        "प्रतिस्थापन पद्धत",
+        "रेषीय समीकरणे"
+      ],
+      "romanized": [
+        "linear system",
+        "raikhik samikaran",
+        "reshiya samikaran",
+        "elimination method"
+      ]
+    },
+    "symbols": [
+      "Ax = b"
+    ],
+    "definition": {
+      "en-IN": "A system of linear equations is a collection of linear equations sharing the same variables, solved via substitution, elimination, or matrix methods for common solutions.",
+      "hi-IN": "रैखिक समीकरण निकाय समान चरों वाले रैखिक समीकरणों का समूह है, जिसे प्रतिस्थापन, विलोपन या आव्यूह विधि से उभयनिष्ठ हल के लिए सुलझाया जाता है।",
+      "mr-IN": "रेषीय समीकरण प्रणाली म्हणजे समान चल असलेल्या रेषीय समीकरणांचा संच, जी प्रतिस्थापन, लोप किंवा मॅट्रिक्स पद्धतीने सोडवली जाते."
+    },
+    "example": {
+      "en-IN": "Adding x + y = 5 and x − y = 1 eliminates y to give 2x = 6, so x = 3 and y = 2.",
+      "hi-IN": "x + y = 5 और x − y = 1 को जोड़ने से y हटता है और 2x = 6, यानी x = 3, y = 2 मिलता है।",
+      "mr-IN": "x + y = 5 आणि x − y = 1 यांची बेरीज केल्यास y लोप पावून 2x = 6, म्हणजे x = 3 आणि y = 2 मिळतात."
+    },
+    "exclusions": [
+      "LTI signal system",
+      "quadratic equation",
+      "gradient descent"
+    ],
+    "units": [],
+    "source_id": "openstax-alg2e-7-1",
+    "source_label": "OpenStax College Algebra 2e",
+    "citation": "OpenStax, College Algebra 2e, Section 7.1: Systems of Linear Equations: Two Variables",
+    "source_url": "https://openstax.org/books/college-algebra-2e/pages/7-1-systems-of-linear-equations-two-variables",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  },
+  {
+    "card_id": "algebra.determinant.v1",
+    "domain": "algebra",
+    "concept": "determinant",
+    "sense": "matrix_determinant",
+    "sense_label": {
+      "en-IN": "Matrix determinant",
+      "hi-IN": "आव्यूह सारणिक (डिटरमिनेंट)",
+      "mr-IN": "मॅट्रिक्स निश्चयक (डिटरमिनंट)"
+    },
+    "aliases": {
+      "en-IN": [
+        "determinant",
+        "matrix determinant",
+        "invertible matrix determinant",
+        "det A"
+      ],
+      "hi-IN": [
+        "सारणिक",
+        "डिटरमिनेंट",
+        "आव्यूह सारणिक",
+        "व्युत्क्रमणीय आव्यूह"
+      ],
+      "mr-IN": [
+        "निश्चयक",
+        "डिटरमिनंट",
+        "मॅट्रिक्स निश्चयक",
+        "व्यस्तकरणीय मॅट्रिक्स"
+      ],
+      "romanized": [
+        "determinant",
+        "saranik",
+        "nishchayak",
+        "det a"
+      ]
+    },
+    "symbols": [
+      "det(A)",
+      "|A|"
+    ],
+    "definition": {
+      "en-IN": "The determinant det(A) is a scalar value defined for a square matrix A; A is invertible if and only if det(A) ≠ 0, and |det(A)| measures the volume scaling factor.",
+      "hi-IN": "सारणिक det(A) किसी वर्ग आव्यूह A से जुड़ा एक अदिश मान है; A तभी व्युत्क्रमणीय होता है जब det(A) ≠ 0 हो, और |det(A)| आयतन स्केलिंग बताता है।",
+      "mr-IN": "निश्चयक det(A) हे चौरस मॅट्रिक्स A चे अदिश मूल्य आहे; det(A) ≠ 0 असल्यासच A व्यस्तकरणीय असतो आणि |det(A)| आकारमान प्रमाण दर्शवतो."
+    },
+    "example": {
+      "en-IN": "For 2×2 matrix [[a, b], [c, d]], the determinant is ad − bc.",
+      "hi-IN": "2×2 आव्यूह [[a, b], [c, d]] का सारणिक ad − bc होता है।",
+      "mr-IN": "2×2 मॅट्रिक्स [[a, b], [c, d]] चा निश्चयक ad − bc असतो."
+    },
+    "exclusions": [
+      "quadratic discriminant",
+      "graph degree",
+      "variance"
+    ],
+    "units": [],
+    "source_id": "mit-ocw-1806-det",
+    "source_label": "MIT OCW 18.06 Linear Algebra",
+    "citation": "MIT OpenCourseWare 18.06, Linear Algebra, Unit II: Determinants",
+    "source_url": "https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/",
+    "revision": 1,
+    "review_status": "reviewed",
+    "eligible": true
+  }
+]
