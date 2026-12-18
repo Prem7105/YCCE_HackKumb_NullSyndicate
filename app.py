@@ -1288,7 +1288,10 @@ class VoiceConnection:
         self.mark("llm.started", turn, provider=provider.name)
         instruction = (
             f"Teach STEM in natural {lang}, with English technical terms. "
-            "Start with one direct short sentence, and use at most two sentences. "
+            "Start with one direct short sentence answering the actual question. "
+            "Then explain the reasoning in two to five concise sentences, with an example when useful. "
+            "For a requested step-by-step explanation, give up to six short spoken steps. "
+            "Do not omit essential reasoning just to shorten the answer. "
             "Use Devanagari for Hindi or Marathi. Speak quantities naturally. Avoid greetings, filler, markdown and derivation traces. "
             "Clarify missing assumptions. After the spoken text, optionally append | and a plain-text formula or concept. "
             "In revision mode, prioritize topics the learner struggled with and ask one short check. "
@@ -1320,7 +1323,7 @@ class VoiceConnection:
             async with asyncio.TaskGroup() as tasks:
                 worker = tasks.create_task(self.speech_worker(queue, lang, 0.8 if state.slow else 1.0))
                 state.tts = worker
-                async with aclosing(provider.stream_response(messages, 160)) as stream:
+                async with aclosing(provider.stream_response(messages, 384)) as stream:
                     async for delta in stream:
                         if not state.current(turn):
                             raise asyncio.CancelledError

@@ -1,3 +1,4 @@
+import asyncio
 import unittest
 from unittest.mock import AsyncMock, patch
 
@@ -6,6 +7,39 @@ from session import Session, Usage
 
 
 class TokenTests(unittest.IsolatedAsyncioTestCase):
+    async def test_tutor_preserves_room_for_explanation_and_streams_first_clause(self):
+        voice = app.VoiceConnection(None, {}, None)
+        voice.state.start_turn(1)
+        voice.state.question = 'Explain resistance step by step with an example'
+        spoken = []
+
+        class Chat:
+            name = 'sarvam'
+
+            async def stream_response(self, messages, max_tokens):
+                self_instruction = messages[0]['content']
+                self_test.assertIn('actual question', self_instruction)
+                self_test.assertNotIn('at most two sentences', self_instruction)
+                self_test.assertGreaterEqual(max_tokens, 320)
+                self_test.assertLessEqual(max_tokens, 512)
+                yield 'Resistance limits current. '
+                await asyncio.sleep(.01)
+                self_test.assertEqual(spoken, ['Resistance limits current.'])
+                yield 'For a fixed voltage, doubling resistance halves the current.'
+
+            def get_usage(self):
+                return {}
+
+        self_test = self
+
+        async def speech(queue, lang, pace):
+            while (clause := await queue.get()) is not None:
+                spoken.append(clause.text)
+
+        with patch.object(voice, 'make_chat', return_value=Chat()), patch.object(voice, 'speech_worker', side_effect=speech):
+            await voice.stream_tutor(1, 'en-IN', ('sarvam', 'fixture', '', None))
+        self.assertEqual(len(spoken), 2)
+
     async def test_verified_retry_keeps_structured_route_and_usage(self):
         voice = app.VoiceConnection(None, {}, None)
         state = voice.state

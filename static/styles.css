@@ -118,6 +118,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
 #detectorHud{display:block;color:var(--purple);font-weight:650}
 
 /* Prem's shared shell. Component owners can extend the named panel hooks. */
+.lesson-guide { display:flex; flex-wrap:wrap; gap:8px; margin-top:32px; }
+.lesson-guide span { padding:6px 12px; border-radius:9999px; background:#ebf5ff; color:#284c70; font-size:14px; line-height:1.7; }
+#lesson:has(#card[data-scene]) .lesson-guide { display:none; }
+body:has(#go:not([hidden])) #levels { display:none; }
 :root { --ink: var(--color-ink); --purple: var(--color-iris-blue); --paper: var(--color-bone-white); --rule: 1px solid #ccd9e5; }
 body { background:var(--color-sky-tint); font:400 16px/1.6 var(--font-ui); letter-spacing:-.01em; height:auto; min-height:100dvh; grid-template-rows:auto 1fr auto; }
 button, select, input { font:inherit; border-radius:var(--radius-inputs); min-height:44px; background:var(--paper); }
