@@ -34,6 +34,91 @@ Open http://127.0.0.1:8000 in desktop Chrome. Leave Benchmark empty. Click Start
 - The starter provides an energy gate, a queue flush, turn filtering, STT config changes, spoken clauses, a turn-level card and rolling estimates. The cutoff display is only the browser's buffer delay estimate when queued playback is cut. It does not detect acoustic silence. Check time alignment externally. Implement actual loopback verification, robust noisy-room VAD, reconnect, local fallback and live vendor tests before treating this as a submission.
 - The current card may arrive after speech begins. Conversation history may contain interrupted content. Test short commands, delayed or missing finals, unexpected provider events and decimal numbers. Default auto reply falls back to Hindi for unrecognized languages. Manual language selection affects replies only.
 
+## Run locally
+
+Requirements: Python 3.11, desktop Chrome or Edge, a Sarvam API key with
+realtime STT, Bulbul TTS and chat access. Provider calls may cost money.
+
+```powershell
+.\run.ps1                      # creates .venv, installs requirements, prompts for SARVAM_API_KEY privately
+```
+
+Or manually (any OS):
+
+```bash
+python3.11 -m venv .venv && . .venv/bin/activate   # Windows: .\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+export SARVAM_API_KEY=...                          # never commit or paste it in the browser
+python -m uvicorn app:app --host 127.0.0.1 --port 8000 --ws websockets --ws-max-size 32768
+```
+
+Open http://127.0.0.1:8000 (localhost counts as a secure context, so the
+microphone works without HTTPS). Use a wired headset.
+
+See [env.example](env.example) for every variable name. Only `SARVAM_API_KEY`
+is required. `CHAT_PROVIDER` selects sarvam (default), sarvam-legacy, gemini,
+groq or ollama; `CHAT_FALLBACK_PROVIDER` adds a fallback. A fallback that
+changes the model must be scored separately in token evaluations.
+`AAROH_INDIC_ADAPTERS=1` switches to the Indic adapters in `providers/`,
+which also record per-attempt token usage.
+
+### Voice activity detection
+
+The browser runs Silero VAD v5.1.2 on ONNX Runtime Web 1.20.1 in
+`static/vad-worker.js`. The model and WASM runtime are vendored in
+`static/models/` with SHA-256 hashes in `manifest.json`; the server must serve
+`.wasm` as `application/wasm`. If the worker cannot load, the client reports
+`vad.fallback`/`vad.error` and falls back to the adaptive energy gate.
+
+## Tests
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests/core
+.\.venv\Scripts\python.exe -m unittest discover -s tests/speech
+.\.venv\Scripts\python.exe -m unittest discover -s tests/eval
+.\.venv\Scripts\python.exe -m evaluation.check_core_export
+node test_audio.js
+node tests/audio/vad.js            # also cancellation, clauses, frames, neural, resilience, stress
+node tests/audio/neural-smoke.js "C:\Program Files\Google\Chrome\Application\chrome.exe"
+```
+
+All of these use mocked providers or synthetic audio. They do not prove live
+speech accuracy, audible latency or provider acknowledgements.
+
+## Deploy
+
+The app is a single FastAPI process serving `static/` and the `/voice`
+WebSocket on the same origin, so no CORS setup is needed.
+
+- **HTTPS is required** on any non-localhost host; browsers block the
+  microphone otherwise. Terminate TLS at the platform proxy and make sure it
+  forwards WebSocket upgrades (`wss://<host>/voice`).
+- Set `AAROH_ALLOWED_ORIGINS=https://<your-host>` (exact origin, comma-separated
+  for several). Without it, `/voice` only accepts localhost pages.
+- Store `SARVAM_API_KEY` (and any chat key) in the platform's secret store.
+  Keys stay on the server; the browser never receives them.
+- Run one worker per instance (session state is in process). Keep the
+  WebSocket flags shown above or use the Dockerfile's command.
+- `ollama` only accepts a loopback URL, so it needs a sidecar on the same host.
+
+Container:
+
+```bash
+docker build -t aaroh .
+docker run --rm -p 8000:8000 -e SARVAM_API_KEY -e AAROH_ALLOWED_ORIGINS aaroh
+```
+
+Health checks: `GET /health` is liveness (always 200 when the process is up).
+`GET /ready` returns 503 until credentials are configured **and** STT, TTS
+and chat have each been seen live within five minutes, so use `/health` for
+platform probes and `/ready` as a post-deploy smoke check.
+
+Smoke test after deploy: open the HTTPS URL, Start, grant the microphone,
+wait for Connected, add a term and wait for Applied (or a clear
+"cannot confirm" notice), ask one question, interrupt the reply, then check
+`/ready`. Roll back by redeploying the previous image or commit; sessions are
+in memory, so a restart ends active sessions.
+
 ## Member 05 offline evaluation checks
 
 The evaluation tools do not call an LLM or collect microphone evidence. From the

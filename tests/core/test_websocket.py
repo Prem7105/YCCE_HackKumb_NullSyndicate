@@ -105,6 +105,18 @@ class WebSocketTests(unittest.TestCase):
             with self.client.websocket_connect("/voice", headers=self.headers) as socket:
                 self.assertEqual(socket.receive_json()["code"], "missing_credentials")
 
+    def test_deployed_origin_requires_exact_https_allowlist(self):
+        deployed = {"origin": "https://aaroh.example.org", "host": "internal:8000"}
+        with patch.dict("os.environ", {"SARVAM_API_KEY": ""}):
+            for allowlist in ("", "http://aaroh.example.org", "https://other.example.org"):
+                with patch.dict("os.environ", {"AAROH_ALLOWED_ORIGINS": allowlist}):
+                    with self.assertRaises(Exception):
+                        with self.client.websocket_connect("/voice", headers=deployed) as socket:
+                            socket.receive_json()
+            with patch.dict("os.environ", {"AAROH_ALLOWED_ORIGINS": " https://aaroh.example.org/ "}):
+                with self.client.websocket_connect("/voice", headers=deployed) as socket:
+                    self.assertEqual(socket.receive_json()["code"], "missing_credentials")
+
     def test_config_update_without_keyterms_is_not_acknowledged(self):
         provider = Recognition(applied=["mode=codemix"])
         with patch.dict("os.environ", {"SARVAM_API_KEY": "test-only"}),              patch.object(app, "recognition_factory", lambda headers: provider):
