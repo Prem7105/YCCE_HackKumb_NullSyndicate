@@ -35,6 +35,11 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(classify("double it").intent, "clarify")
         self.assertEqual(classify("reply in French").intent, "clarify")
 
+    def test_console_next_question_prompt_is_viva_specific(self):
+        self.assertEqual(classify("Next question", mode="viva").intent, "next")
+        self.assertEqual(classify("पुढचा प्रश्न", mode="viva").intent, "next")
+        self.assertEqual(classify("Next question").intent, "question")
+
     def test_array(self):
         result = classify("Binary search in [1, 4, 9] for 9")
         self.assertEqual(result.values, {"values": [1, 4, 9], "target": 9})

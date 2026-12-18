@@ -69,13 +69,15 @@ def normalize(text: str) -> str:
     return " ".join(text.split()).strip(" ,।!?;:")
 
 
-def classify(text: str, variables: tuple[str, ...] = ()) -> Intent:
+def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor") -> Intent:
     text = normalize(text)
     known = {name.casefold(): name for name in variables}
     aliases = {alias: known.get(symbol.casefold(), symbol) for alias, symbol in VARIABLES.items()}
     aliases.update(known)
     variable_names = "|".join(re.escape(name) for name in sorted(aliases, key=len, reverse=True))
     direct = text.rstrip(".")
+    if mode == "viva" and direct in {"next question", "another question", "अगला सवाल", "पुढचा प्रश्न"}:
+        return Intent("next")
     action = ACTIONS.get(direct)
     if action:
         if action in MODE_COMMANDS:
@@ -143,10 +145,10 @@ def classify(text: str, variables: tuple[str, ...] = ()) -> Intent:
 
 MESSAGES = {
     "hint_missing": ("Start a viva question first.", "पहले एक viva सवाल शुरू करो।", "आधी एक viva प्रश्न सुरू करा।"),
-    "viva_correct": ("Correct. Say next step for another question.", "सही है। अगले सवाल के लिए next step बोलो।", "बरोबर. पुढच्या प्रश्नासाठी next step म्हणा."),
+    "viva_correct": ("Correct. Say next question to continue.", "सही है। अगले सवाल के लिए next step बोलो।", "बरोबर. पुढच्या प्रश्नासाठी next step म्हणा."),
     "viva_incorrect": ("Try the calculation again and check the units.", "दोबारा हिसाब लगाओ और units देखो।", "पुन्हा हिशोब करा आणि units तपासा."),
     "viva_ungraded": ("Please repeat your answer with the units where needed.", "अपना जवाब फिर से बोलो और ज़रूरी units बताओ।", "उत्तर पुन्हा सांगा आणि आवश्यक units सांगा."),
-    "viva_next": ("Name a topic or say next step for another question.", "विषय बताओ या next step बोलो।", "विषय सांगा किंवा next step म्हणा."),
+    "viva_next": ("Name a topic or say next question to continue.", "विषय बताओ या next step बोलो।", "विषय सांगा किंवा next step म्हणा."),
     "language": ("I’ll use this reply language.", "मैं इसी भाषा में जवाब दूँगा।", "मी याच भाषेत उत्तर देईन।"),
     "tutor": ("Tutor mode is active.", "अब हम ट्यूटर मोड में हैं।", "आता ट्यूटर मोड सुरू आहे।"),
     "viva": ("Viva mode is active. Which topic should we start with?", "Viva शुरू है। किस विषय से शुरू करें?", "Viva सुरू आहे. कोणत्या विषयापासून सुरू करूया?"),

@@ -1359,10 +1359,14 @@ class VoiceConnection:
             return
         try:
             variables = tuple(state.variables)
-            intent = classify(state.question, variables)
+            intent = classify(state.question, variables, mode=state.mode)
             self.mark("intent.classified", turn, intent=intent.intent, confidence=intent.confidence)
             if intent.intent == "next" and state.mode == "viva":
-                await self.learning_reply(turn, lang, configured_chat(), next_question=True)
+                if state.topic:
+                    await self.learning_reply(turn, lang, configured_chat(), next_question=True)
+                else:
+                    state.usage.bypass += 1
+                    await self.speak_local(turn, lang, localized("viva", lang))
                 return
             if intent.intent != "question":
                 state.usage.bypass += 1
