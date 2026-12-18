@@ -236,7 +236,7 @@ function receive(s,d) {
         s.partial = null
         clearHint(s,'Reply interrupted by provider failure')
         logLine(s,'Ⅱ Provider interrupted playback','','interruption')
-        HUD.record('server.playback.cut',{...d,source:'provider_failure'})
+        HUD.record('server.playback.cut',{...d,clause:s.playing?.clause,source:'provider_failure'})
         closeSession(s,'Provider interrupted playback · start a fresh session')
       }
       // A barge-in notification acknowledges the old turn already cut by the worklet.
@@ -313,6 +313,9 @@ function receive(s,d) {
       if (d.metrics && (d.metrics.turn == null || d.metrics.turn === s.turn)) {
         const metrics = Object.fromEntries(Object.entries(d.metrics).filter(([key,value]) => Number.isFinite(value)))
         HUD.detail(metrics)
+        const stage = {'stt.final':'sttFinalServerMs','llm.first_clause':'llmFirstClauseServerMs','pcm.received':'ttsFirstPcmServerMs'}[d.event]
+        if (stage && Number.isFinite(d.metrics.since_speech_end_ms)) HUD.detail({[stage]:d.metrics.since_speech_end_ms,serverTimingSource:'Milliseconds since speech end, server clock'})
+        if (typeof d.event === 'string') HUD.record('server.'+d.event,{...d.metrics,turn:d.metrics.turn ?? s.turn,server_ms:d.ms,source:'server relative'})
       }
       break
     case 'reset':
@@ -532,8 +535,8 @@ function worklet(s,d) {
     if (s.playing?.clause === d.clause) return HUD.record('packet.drop',d)
     s.busy = true
     el('hint').disabled = true
+    forward(s,d,audible)
     Visuals.onPlaybackStart(d,audible)
-    forward(s,d)
     const text = s.texts.get(d.clause) || d.text
     s.texts.delete(d.clause)
     s.playing = {clause:d.clause,text}
@@ -555,12 +558,12 @@ function worklet(s,d) {
     show('activity','Interrupted')
   } else if (d.kind === 'metrics') receive(s,d)
 }
-function forward(s,d) {
+function forward(s,d,audible) {
   const {turn,clause,frame,offset=0} = d
   if (d.kind === 'playback.cut') s.lastCut = turn
   // Start and cut are telemetry. Only completion acknowledges delivered content.
   send(s,d.kind,{session:d.session,turn,clause,frame,offset})
-  HUD.record(d.kind,d)
+  HUD.record(d.kind,{...d,audible})
 }
 async function start(reconnecting=false) {
   if (current || reconnectTimer) return

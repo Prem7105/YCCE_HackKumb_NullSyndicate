@@ -14,6 +14,7 @@ const Visuals = (() => {
   let session, turn, active, last, paint
   function reset(id, t, freeze = false) {
     cancelAnimationFrame(paint)
+    paint = null
     waiting.clear()
     session = id
     turn = t
@@ -39,7 +40,11 @@ const Visuals = (() => {
   }
   function queueScene(d) {
     if (!valid(d) || !el('visual').checked) return drop(d)
-    if (active && key(d) === key(active)) return active.drawn ? drop(d) : draw(d)
+    if (active && key(d) === key(active)) {
+      if (active.drawn) return drop(d)
+      HUD.record('visual.expected',d)
+      return draw(d)
+    }
     if (d.clause <= last) return drop(d)
     const prior = waiting.get(key(d))
     if (prior) {
@@ -51,12 +56,14 @@ const Visuals = (() => {
       return true
     }
     if (waiting.size >= 32) return drop(d)
+    HUD.record('visual.expected',d)
     waiting.set(key(d),d)
     return true
   }
   function onPlaybackStart(d, audible) {
     if (!valid(d) || d.clause <= last) return false
     cancelAnimationFrame(paint)
+    paint = null
     last = d.clause
     active = {...d,audible}
     const pending = waiting.get(key(d))
@@ -72,6 +79,11 @@ const Visuals = (() => {
   function complete(d) {
     if (!active || key(d) !== key(active)) return null
     const caption = active.caption || ''
+    if (paint != null) {
+      cancelAnimationFrame(paint)
+      paint = null
+      HUD.record('scene.paint_skipped',d)
+    }
     active = null
     return caption
   }
@@ -153,6 +165,7 @@ const Visuals = (() => {
     const commit = performance.now(), audible = active.audible
     HUD.record('scene.commit',{...d,commit,audible})
     paint = requestAnimationFrame(() => {
+      paint = null
       if (document.hidden || !valid(d) || last !== d.clause) { HUD.record('scene.paint_skipped',d); return drop(d) }
       const visible = performance.now()
       HUD.record('scene.paint',{...d,commit,audible,visible,skew:audible == null ? null : visible-audible,source:'rAF proxy'})

@@ -43,11 +43,11 @@ const HUD = (() => {
     if (!/^[a-zA-Z. _-]{1,48}$/.test(event)) return
     const row = {event,session,turn:d.turn ?? turn,ms:performance.now()}
     for (const k of ['clause','frame','offset','revision','ttfa_ms','cutoff_ms','cut','commit','visible','audible','skew',
-      'queueDepth','queueSamples','rejectedPackets','underruns','renderedSamples','firstSilentSample','candidateOnsetFrame','acceptedOnsetFrame','detectionDelaySamples','staleSamples','input_tokens','output_tokens','cost','stt_ms','llm_ms','tts_ms','sequence']) {
+      'server_ms','since_speech_end_ms','render_ttfa_ms','input_queue','output_queue','stale_dropped','rejected_receipts','probability','inferenceMs','scoreAgeSamples','pendingWindows','droppedWindows','rejectedScores','referenceMatchBlocks','echoGuard','modelReady','queueDepth','queueSamples','rejectedPackets','underruns','renderedSamples','firstSilentSample','candidateOnsetFrame','acceptedOnsetFrame','detectionDelaySamples','staleSamples','input_tokens','output_tokens','cost','stt_ms','llm_ms','tts_ms','sequence']) {
       if (Number.isFinite(d[k]) || typeof d[k] === 'boolean') row[k] = d[k]
     }
     if (event.startsWith('scene.')) row.scene = [session,row.turn,d.clause].join('/')
-    for (const k of ['lang','detected','source','provider','route','mode']) {
+    for (const k of ['lang','detected','source','provider','route','mode','effectiveMode','requestedMode','fallbackReason']) {
       if (typeof d[k] === 'string' && /^[\w .-]{1,40}$/.test(d[k])) row[k] = d[k]
     }
     if (event === 'scene.paint' && Number.isFinite(d.skew)) {
@@ -145,5 +145,16 @@ const HUD = (() => {
     }
   }
   el('save').onclick = () => download('session.json',JSON.stringify({clock:'performance.now (ms)',log},null,2),'application/json')
+  el('saveVisual').onclick = () => {
+    // Member 05's visual_sync.py consumes a normalized event array on a single browser clock.
+    const kinds = {'vad.speech_start':'vad.speech_start','visual.expected':'visual.expected','playback.start':'playback.start','playback.cut':'playback.cut','server.playback.cut':'playback.cut','playback.complete':'playback.complete','scene.paint':'visual.paint'}
+    const events = log.filter(row=>kinds[row.event] && (row.event==='vad.speech_start' || Number.isSafeInteger(row.clause))).map(row=>({
+      kind:kinds[row.event],session:row.session,turn:row.turn,clause:row.clause,
+      frame:row.frame,offset:row.offset,clock_id:'browser-'+row.session,
+      time_ms:row.event==='playback.start' ? (row.audible ?? null) : row.event==='scene.paint' ? (row.visible ?? null) : row.ms,
+      source:row.event==='scene.paint' ? 'rAF paint proxy' : row.event==='playback.start' ? (row.audible == null ? 'unavailable' : 'output timestamp estimate') : (row.source || 'browser event')
+    }))
+    download('visual-evidence.json',JSON.stringify(events,null,2),'application/json')
+  }
   return {reset,begin,record,level,detail,speechEnd,first,cutoff,stop(){clearTimeout(timer);level(null)}}
 })()
