@@ -729,7 +729,7 @@ class VoiceConnection:
         provider_seen("stt.sarvam")
         if not self.ready:
             self.ready = True
-            self.emit("ready", provider="sarvam")
+            self.emit("ready", provider="sarvam", features={"modes": True, "hints": True})
         self.mark("stt.connected", epoch=epoch)
         while True:
             try:

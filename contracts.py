@@ -197,10 +197,16 @@ class ServerEvent(WireModel):
     clause: Clause | None = None
 
 
+class Features(WireModel):
+    modes: bool = False
+    hints: bool = False
+
+
 class Ready(ServerEvent):
     kind: Literal["ready"]
     sample_rate: Literal[16000] = SAMPLE_RATE
     provider: Title | None = None
+    features: Features | None = None
 
 
 class Transcript(ServerEvent):
