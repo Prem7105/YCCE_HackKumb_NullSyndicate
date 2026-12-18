@@ -348,7 +348,7 @@ body:has(#go:not([hidden])) #levels{display:none}
 
 /* Algorithms: dimensional cells; low / mid / high named in text by the renderer. */
 .blush #lesson .array{gap:14px 10px;padding:6px 0 2px}
-.blush #lesson .cell{color:var(--blush-ink-2);font:600 .85rem/1.4 var(--font-ui)}
+.blush #lesson .cell{flex:1 1 max(3.25rem,calc(12.5% - 10px));color:var(--blush-ink-2);font:600 .85rem/1.4 var(--font-ui)}
 .blush #lesson .cell b{
   margin:6px 0;padding:.5em .25em;border:1.5px solid #DCEBFA;border-radius:16px;
   background:linear-gradient(180deg,#FFFFFF 0%,#F5FAFF 100%);color:var(--blush-ink);
