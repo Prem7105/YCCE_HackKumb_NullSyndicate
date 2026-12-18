@@ -63,7 +63,7 @@
   <span id="ack" role="status"></span><p id="confirmed">No confirmed terms</p>
   <label>VAD threshold <input id="threshold" type="range" min=".004" max=".14" step=".001" value=".025"></label>
   <label><input type="checkbox" id="visual" checked> Show lesson visuals</label>
-  <p id="device"></p><p>Effective VAD detector <output id="detector" aria-live="polite">Off</output></p>
+  <p id="device"></p><p>Effective VAD detector <output id="detector" aria-live="polite">Off</output></p><button id="retryVad" disabled>Retry neural VAD</button>
   <details id="bench"><summary>Benchmark only · WAV replay</summary>
     <p>Choose a 16 kHz mono WAV before starting. End replay to return to live input. Replay sends audio to Sarvam.</p>
     <input id="clip" type="file" accept=".wav"><button id="play" disabled>Run clip</button>

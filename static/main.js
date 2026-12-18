@@ -63,6 +63,7 @@ function closeSession(s,message='Ended',recovering=false) {
   cancelAnimationFrame(s.meterFrame)
   clearTimeout(s.connectTimeout)
   clearTimeout(s.hintTimer)
+  clearTimeout(s.vadRetryTimer)
   s.worker?.terminate()
   s.windows.clear()
   s.stream?.getTracks().forEach(t => t.stop())
@@ -77,6 +78,7 @@ function closeSession(s,message='Ended',recovering=false) {
   show('activity',message)
   show('vad','Off')
   show('detector','Off')
+  el('retryVad').disabled = true
   el('play').onclick = null
   show('notice','Starting sends speech and questions to Sarvam. Use a headset.')
   for (const id of ['go','clip']) el(id).disabled = false
@@ -329,6 +331,8 @@ function detectorMode(s,mode,message='') {
   if (['fixed','adaptive','neural'].includes(mode)) {
     HUD.detail({detectorMode:mode})
     show('detector',mode)
+    if (mode === 'neural') el('retryVad').disabled = true
+    else if (s.strict && s.retryAfterEpoch == null && !s.worker) el('retryVad').disabled = false
   }
   if (message) show('notice',message)
 }
@@ -337,8 +341,29 @@ function clearVadWindows(s,epoch) {
   s.sequence = s.score = -1
   s.windows.clear()
 }
+function requestNeuralRetry(s) {
+  if (s !== current || !s.ready || !s.strict || s.retryAfterEpoch != null || el('retryVad').disabled) return
+  // Only a user action authorizes another worker. The worklet owns epoch allocation.
+  s.retryAfterEpoch = s.epoch ?? -1
+  s.worker?.terminate()
+  s.worker = null
+  s.workerFailed = true
+  clearVadWindows(s,s.epoch)
+  el('retryVad').disabled = true
+  show('notice','Neural VAD retry requested; waiting for a fresh epoch')
+  s.node.port.postMessage({kind:'vad.config',session:s.id,mode:'neural',neuralOn:0.6,neuralOff:0.35})
+  s.vadRetryTimer = setTimeout(() => {
+    if (current !== s || s.retryAfterEpoch == null) return
+    s.retryAfterEpoch = null
+    s.node.port.postMessage({kind:'vad.config',session:s.id,mode:'adaptive'})
+    show('notice','Neural retry timed out; adaptive energy requested')
+    el('retryVad').disabled = false
+  },8000)
+}
 function failVad(s,message,original) {
   if (s !== current) return
+  clearTimeout(s.vadRetryTimer)
+  s.retryAfterEpoch = null
   s.workerFailed = true
   s.worker?.terminate()
   s.worker = null
@@ -347,6 +372,7 @@ function failVad(s,message,original) {
   // Keep the worklet informed before explicitly selecting its energy detector.
   s.node.port.postMessage(error)
   s.node.port.postMessage({kind:'vad.config',session:s.id,mode:'adaptive'})
+  el('retryVad').disabled = false
   show('detector','Adaptive requested')
   show('notice','Neural VAD unavailable · adaptive energy requested')
 }
@@ -376,13 +402,17 @@ function vadWindow(s,d) {
   if (d.session !== s.id || !Number.isSafeInteger(d.epoch) || d.epoch < 0) return
   if (d.kind === 'vad.init' || d.kind === 'vad.reset') {
     if (s.epoch != null && d.epoch < s.epoch) return
-    if (d.epoch !== s.epoch || s.vadStopped) clearVadWindows(s,d.epoch)
+    if (s.workerFailed) {
+      // Ignore unsolicited or duplicate init messages after failure.
+      if (d.kind !== 'vad.init' || s.retryAfterEpoch == null || d.epoch <= s.retryAfterEpoch) return
+      clearTimeout(s.vadRetryTimer)
+      s.retryAfterEpoch = null
+      s.workerFailed = false
+      clearVadWindows(s,d.epoch)
+    } else if (d.epoch !== s.epoch || s.vadStopped) clearVadWindows(s,d.epoch)
     s.vadStopped = false
     createVadWorker(s)
-    if (!s.worker) {
-      s.node.port.postMessage({kind:'vad.error',session:s.id,epoch:d.epoch,message:'Worker unavailable'})
-      return
-    }
+    if (!s.worker) return
   } else if (d.kind === 'vad.stop') {
     if (s.epoch == null || d.epoch < s.epoch) return
     if (d.epoch !== s.epoch) clearVadWindows(s,d.epoch)
@@ -415,6 +445,10 @@ function worklet(s,d) {
   }
   if (['vad.init','vad.reset','vad.stop','vad.window'].includes(d.kind)) return vadWindow(s,d)
   if (d.kind === 'vad.fallback') {
+    if (Number.isSafeInteger(d.epoch) && (d.epoch < (s.epoch ?? 0) || s.retryAfterEpoch != null && d.epoch <= s.retryAfterEpoch)) return
+    clearTimeout(s.vadRetryTimer)
+    s.retryAfterEpoch = null
+    el('retryVad').disabled = false
     detectorMode(s,d.effectiveMode || d.mode || 'adaptive','Neural VAD fallback · energy detection active')
     return
   }
@@ -617,6 +651,7 @@ el('lang').onchange = () => {
     Notes.lang(value)
   }
 }
+el('retryVad').onclick = () => { if (current) requestNeuralRetry(current) }
 el('threshold').oninput = () => current?.node?.port.postMessage({...(current.strict ? {session:current.id} : {}),threshold:+el('threshold').value})
 el('clip').onchange = () => {
   const replay = el('clip').files.length
