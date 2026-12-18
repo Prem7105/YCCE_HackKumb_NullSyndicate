@@ -109,6 +109,7 @@ class Session:
         self.usage = Usage()
         self.latency = deque(maxlen=128)
         self.turn_times = {}
+        self.speech_end_frame = None
         self.health = "connecting"
         self.question = ""
 
@@ -134,6 +135,7 @@ class Session:
         self.clause = 0
         self.clauses.clear()
         self.turn_times.clear()
+        self.speech_end_frame = None
         self.recognition = "speaking"
         self.question = ""
         self.touch()

@@ -117,8 +117,17 @@ class WebSocketTests(unittest.TestCase):
                 pcm = until(socket, "pcm")
                 self.assertEqual(pcm["session"], ready["session"])
                 self.assertEqual(until(socket, "playback.end")["samples"], 1)
+                first_pcm = until(socket, "telemetry", event="pcm.transmitted")
+                self.assertEqual(first_pcm["turn"], 1)
+                self.assertGreaterEqual(first_pcm["metrics"]["backend_first_pcm_ms"], 0)
+                self.assertIsNone(first_pcm["metrics"]["audible_ttfa_ms"])
+                self.assertIsNone(first_pcm["metrics"]["measured_cutoff_ms"])
+                self.assertIsNone(first_pcm["metrics"]["stale_rendered_frames"])
                 mark = {"session": ready["session"], "turn": 1, "clause": pcm["clause"]}
                 socket.send_json({**mark, "event": "playback.start", "frame": 100})
+                playback = until(socket, "telemetry", event="playback.start")
+                self.assertEqual(playback["metrics"]["clock"], "browser_samples")
+                self.assertIsNone(playback["metrics"]["render_ttfa_ms"])
                 for _ in range(2):
                     socket.send_json({**mark, "event": "playback.complete", "frame": 101})
                 socket.send_json({"event": "snapshot"})

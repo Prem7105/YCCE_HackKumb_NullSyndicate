@@ -385,7 +385,11 @@ class VoiceConnection:
         self.replace = asyncio.Event()
         self.ready = False
         self.stale = 0
+        self.stale_recognition = 0
+        self.rejected_receipts = 0
         self.overflows = 0
+        self.audio_in_bytes = 0
+        self.audio_out_samples = 0
         self.input_samples = 0
         self.input_bytes = 0
         self.fatal_sent = asyncio.Event()
@@ -396,7 +400,7 @@ class VoiceConnection:
         self.online_since = None
 
     def emit(self, kind, *, turn=None, **payload):
-        if turn is not None and not self.state.current(turn):
+        if kind != "telemetry" and turn is not None and not self.state.current(turn):
             self.stale += 1
             return
         data = {"kind": kind, "session": self.state.id, **payload}
@@ -426,14 +430,22 @@ class VoiceConnection:
             end = self.state.turn_times.get("speech.end")
             if end is not None:
                 metrics["since_speech_end_ms"] = round((now - end) * 1000, 3)
+            first_pcm = self.state.turn_times.get("pcm.transmitted")
+            if end is not None and first_pcm is not None:
+                metrics["backend_first_pcm_ms"] = round((first_pcm - end) * 1000, 3)
         self.state.latency.append((name, turn, elapsed))
         self.emit(
-            "telemetry", event=name, ms=elapsed,
+            "telemetry", turn=turn, clause=metrics.get("clause"), event=name, ms=elapsed,
             metrics={
                 **metrics, "turn": turn, "input_queue": self.inputs.qsize(),
-                "output_queue": len(self.media), "stale_dropped": self.stale,
-                "queue_overflows": self.overflows, "language": self.state.language,
-                "keyterm_count": len(self.state.terms), "health": self.state.health,
+                "input_queue_bytes": self.input_bytes, "output_queue": len(self.media),
+                "stale_dropped": self.stale, "stale_recognition_dropped": self.stale_recognition,
+                "rejected_playback_receipts": self.rejected_receipts, "queue_overflows": self.overflows,
+                "mic_pcm_bytes_received": self.audio_in_bytes, "tts_pcm_samples_sent": self.audio_out_samples,
+                "language": self.state.language, "detected": self.state.detected,
+                "keyterm_count": len(self.state.terms), "keyterm_revision": self.state.terms_revision,
+                "health": self.state.health, "audible_ttfa_ms": None, "measured_cutoff_ms": None,
+                "stale_rendered_frames": None,
             },
         )
 
@@ -447,21 +459,24 @@ class VoiceConnection:
                 queue = self.control or self.media or self.metrics
                 message = queue.popleft()
                 turn = message.get("turn")
-                if turn is not None and not self.state.current(turn):
+                kind = message["kind"]
+                if kind != "telemetry" and turn is not None and not self.state.current(turn):
                     self.stale += 1
                     continue
-                kind = message["kind"]
                 clause = self.state.clauses.get(message.get("clause"))
-                # Mark transmission before yielding so a receipt cannot race local bookkeeping.
+                # Make receipt bookkeeping available before the transport yields to the reader.
+                samples = 0
                 if clause and kind == "pcm":
-                    first = not clause.sent_samples
-                    clause.sent_samples += pcm_samples(message["audio"])
-                    if first and "pcm.transmitted" not in self.state.turn_times:
-                        self.mark("pcm.transmitted", turn)
+                    samples = pcm_samples(message["audio"])
+                    clause.sent_samples += samples
                 if clause and kind == "playback.end":
                     clause.end_sent = True
                 async with asyncio.timeout(3):
                     await self.ui.send_json(message)
+                if samples:
+                    self.audio_out_samples += samples
+                    if self.state.current(turn) and "pcm.transmitted" not in self.state.turn_times:
+                        self.mark("pcm.transmitted", turn)
                 if kind == "visual":
                     self.mark("visual.dispatched", turn, clause=message["clause"])
                 if kind == "error" and message["fatal"]:
@@ -552,6 +567,7 @@ class VoiceConnection:
                 if message.get("bytes") is not None:
                     payload = message["bytes"]
                     validate_mic(payload)
+                    self.audio_in_bytes += len(payload)
                     if self.state.recognition == "speaking":
                         self.input_samples += len(payload) // 2
                         if self.input_samples > 16_000 * 60:
@@ -564,7 +580,7 @@ class VoiceConnection:
                 self.error("invalid_message", "Invalid voice event or microphone frame.")
                 continue
             if not self.state.accepts(event.session):
-                self.stale += 1
+                self.rejected_receipts += int(isinstance(event, PlaybackReceipt))
                 self.error("invalid_session", "Event belongs to a different session.")
                 continue
             self.control_event(event)
@@ -590,11 +606,13 @@ class VoiceConnection:
                     self.emit("playback.cut", turn=event.turn, cancelled_turn=old_turn, reason="barge_in")
                 self.input_samples = 0
                 self.last_partial = 0
-                self.mark("speech.start", event.turn)
+                self.mark("speech.start", event.turn, vad_start_frame=event.frame, offset=event.offset)
                 self.queue_input("start")
             elif state.current(event.turn) and state.recognition == "speaking":
                 state.recognition = "finalizing"
-                self.mark("speech.end", event.turn)
+                if event.frame is not None:
+                    state.speech_end_frame = event.frame + (event.offset or 0)
+                self.mark("speech.end", event.turn, vad_end_frame=state.speech_end_frame)
                 self.queue_input("end")
                 if state.recognition == "finalizing":
                     self.final_timer = state.register_background(self.final_deadline(event.turn, self.epoch))
@@ -613,10 +631,15 @@ class VoiceConnection:
             self.mark("language.changed", preference=event.value)
         elif isinstance(event, PlaybackReceipt):
             if state.receipt(event):
-                self.mark(event.event, event.turn, clause=event.clause, frame=event.frame, offset=event.offset,
-                          clock="browser_samples")
+                render_ms = None
+                if event.event == "playback.start" and state.speech_end_frame is not None:
+                    delta = event.frame + event.offset - state.speech_end_frame
+                    if delta >= 0:
+                        render_ms = round(delta / 16, 3)
+                self.mark(event.event, event.turn, clause=event.clause, frame=event.frame,
+                          offset=event.offset, clock="browser_samples", render_ttfa_ms=render_ms)
             else:
-                self.stale += 1
+                self.rejected_receipts += 1
         elif isinstance(event, ModeChange):
             self.set_mode(event.value)
         elif isinstance(event, SessionControl):
@@ -699,7 +722,7 @@ class VoiceConnection:
                     self.config_timer = self.state.register_background(self.await_config(done, epoch, revision))
                 continue
             if not self.state.current(turn):
-                self.stale += 1
+                self.stale_recognition += 1
                 continue
             async with asyncio.timeout(2):
                 if command == "start":
@@ -716,7 +739,7 @@ class VoiceConnection:
     async def recognition_output(self, provider, epoch, started, boundary):
         async for event in provider.events():
             if epoch != self.epoch:
-                self.stale += 1
+                self.stale_recognition += 1
                 return
             kind = event.get("event")
             if kind == "session.begin":
@@ -741,13 +764,13 @@ class VoiceConnection:
         state = self.state
         turn = boundary["turn"]
         if not state.current(turn):
-            self.stale += 1
+            self.stale_recognition += 1
             return
         kind = event["event"]
         utterance = event.get("utterance_id")
         if type(utterance) in (str, int):
             if utterance in boundary["completed_ids"]:
-                self.stale += 1
+                self.stale_recognition += 1
                 return
             if boundary["utterance"] is not None and boundary["utterance"] != utterance:
                 self.lose_recognition("ambiguous_transcript", "Recognition boundaries were unclear. Please repeat.")
@@ -837,7 +860,7 @@ class VoiceConnection:
                 attempts += 1
                 self.state.health = "recovering"
                 self.lose_recognition("stt_disconnected", "Recognition disconnected. Please repeat after recovery.")
-                self.mark("stt.recovery", attempt=attempts)
+                self.mark("stt.recovery", attempt=attempts, provider="sarvam", epoch=self.epoch)
                 if attempts > MAX_RETRIES:
                     self.error("stt_unavailable", "Recognition is unavailable. Reopen the voice session.", fatal=True)
                     await self.fatal_sent.wait()
@@ -1273,7 +1296,7 @@ class VoiceConnection:
                     raise
                 self.discard_output()
                 state.usage.retried += 1
-                self.mark("llm.retry", turn, provider=fallback[0])
+                self.mark("llm.retry", turn, provider=fallback[0], previous_provider=config[0])
                 async with asyncio.timeout(25):
                     await self.stream_tutor(turn, lang, fallback)
         except Exception:
