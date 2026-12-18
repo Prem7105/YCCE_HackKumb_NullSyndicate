@@ -514,6 +514,40 @@ assert not ({"app", "session", "providers", "tutor", "stt", "httpx", "onnxruntim
             with self.subTest(unknown=query):
                 self.assertEqual(retrieve(request(query))["status"], "miss")
 
+    def test_generic_words_and_cross_domain_fuzzy_collisions_do_not_misresolve(self):
+        # High-specificity 2-term BM25 recovers rare eponym/typo phrasing
+        bayes = retrieve(request("bayesin posterior theorem"))
+        self.assertEqual((bayes["status"], bayes["hits"][0]["card_id"]),
+                         ("resolved", "probability.bayes_theorem.v1"))
+        # First-letter fuzzy collisions ("function" vs "junction") and generic words
+        # ("point", "value", "change", "rate", "field") must not misresolve to circuits
+        # or override domain evidence.
+        for query in (
+            "How fast a function changes at a point",
+            "change of value at a point",
+            "rate of change of a field",
+            "sound of a moving car at a point",
+            "place in a room with a value",
+        ):
+            with self.subTest(negative_generic=query):
+                res = retrieve(request(query))
+                self.assertNotEqual(res["status"], "resolved", res)
+        # Single-word generic terms remain ambiguous or miss, never forcing circuits.junction.v1
+        for query in ("point", "value", "change", "rate", "field"):
+            with self.subTest(bare_generic=query):
+                self.assertNotEqual(retrieve(request(query))["status"], "resolved")
+        # Generic terms cannot pull an explicit domain query into circuits.junction.v1
+        self.assertEqual(
+            retrieve(request("How fast a function changes at a point",
+                             explicit_domain="circuits"))["status"],
+            "miss",
+        )
+        # Tied multi-term Hindi paraphrase safely abstains instead of guessing
+        self.assertEqual(
+            retrieve(request("धीमी सैंपलिंग से गलत आवृत्ति क्यों बनती है?", "hi-IN"))["status"],
+            "miss",
+        )
+
 
 class DenseTests(unittest.TestCase):
     def setUp(self):
