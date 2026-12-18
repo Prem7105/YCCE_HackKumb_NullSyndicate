@@ -355,6 +355,21 @@ async function browserChecks(opts) {
     }
     if(local){
       phase='offline connection fixture'
+      await check('redacted export preserves failure codes without private messages',async()=>{
+        const r=await evaluate('('+function(){
+          const original=download;let exported
+          try{
+            download=(_name,text)=>{exported=JSON.parse(text)}
+            HUD.record('error',{code:'provider_timeout',stage:'tts',status:429,reason:'provider_failure',
+                                text:'private transcript',api_key:'private credential'})
+            el('save').click()
+          }finally{download=original}
+          const row=exported.log.findLast(x=>x.event==='error' && x.code==='provider_timeout')
+          return !!row && row.stage==='tts' && row.status===429 && row.reason==='provider_failure' &&
+                 !JSON.stringify(exported).includes('private')
+        }.toString()+')()')
+        assert(r,'diagnostic lost or private content exported')
+      })
       await check('speaker updates, mute state and failure announcements',async()=>{
         const r=await evaluate('('+function(){
           const s={terms:[],start:null},track={enabled:true}

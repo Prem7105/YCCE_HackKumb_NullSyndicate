@@ -57,10 +57,12 @@ MATH_TIMEOUT = 2
 
 
 class ProviderFailure(Exception):
-    def __init__(self, code: str, *, fatal: bool = False):
+    def __init__(self, code: str, *, fatal: bool = False, stage=None, status=None):
         super().__init__(code)
         self.code = code
         self.fatal = fatal
+        self.stage = stage
+        self.status = status
 
 
 class ReplacedStream(Exception):
@@ -133,7 +135,7 @@ def failure_code(error: Exception) -> str:
         return failure_code(error.exceptions[0])
     if isinstance(error, ProviderFailure):
         return error.code
-    if isinstance(error, TimeoutError):
+    if isinstance(error, (TimeoutError, httpx.TimeoutException)):
         return "provider_timeout"
     provider_code = getattr(error, "code", None)
     provider_status = getattr(error, "status", None)
@@ -151,7 +153,20 @@ def failure_code(error: Exception) -> str:
         return "provider_credentials"
     if status == 429:
         return "provider_rate_limit"
+    if status in {400, 404, 422}:
+        return 'provider_configuration'
+    if isinstance(error, ConnectionClosed):
+        return 'provider_disconnected'
     return "tutor_failed"
+
+
+def provider_failure(error, stage):
+    """Keep structured diagnostics only; never copy exception text or URLs."""
+    if isinstance(error, ExceptionGroup):
+        return provider_failure(error.exceptions[0], stage)
+    status = getattr(error, 'status', None) or getattr(getattr(error, 'response', None), 'status_code', None)
+    status = status if type(status) is int and 100 <= status <= 599 else None
+    return ProviderFailure(failure_code(error), stage=getattr(error, 'stage', None) or stage, status=status)
 
 
 class ChatProvider(Protocol):
@@ -345,7 +360,12 @@ class SarvamSpeech:
         await self.socket.send(json.dumps({"type": "text", "data": {"text": text}}))
         await self.flush()
         while True:
-            event = json.loads(await self.socket.recv())
+            try:
+                event = json.loads(await self.socket.recv())
+            except (ValueError, TypeError):
+                raise ProviderFailure('tts_malformed_response', stage='tts') from None
+            if not isinstance(event, dict) or not isinstance(event.get('data', {}), dict):
+                raise ProviderFailure('tts_malformed_response', stage='tts')
             kind = event.get("type")
             data = event.get("data") or {}
             if kind == "audio":
@@ -356,7 +376,14 @@ class SarvamSpeech:
             elif kind == "event" and data.get("event_type") == "final":
                 return
             elif kind == "error":
-                raise ProviderFailure("tts_provider_error")
+                status = data.get('status_code', data.get('code'))
+                if isinstance(status, str) and status.isdecimal():
+                    status = int(status)
+                status = status if type(status) is int and 100 <= status <= 599 else None
+                code = ('provider_rate_limit' if status in {402, 429} else
+                        'provider_credentials' if status in {401, 403} else
+                        'tts_config' if status in {400, 404, 422} else 'tts_provider_error')
+                raise ProviderFailure(code, stage='tts', status=status)
 
     async def cancel(self):
         await self.close()
@@ -581,8 +608,8 @@ class VoiceConnection:
         except (AttributeError, TypeError, ValueError):
             return False
 
-    def error(self, code, text, *, fatal=False, turn=None, revision=None):
-        self.emit("error", code=code, text=text, fatal=fatal, turn=turn, revision=revision)
+    def error(self, code, text, *, fatal=False, turn=None, revision=None, stage=None, status=None):
+        self.emit("error", code=code, text=text, fatal=fatal, turn=turn, revision=revision, stage=stage, status=status)
 
     async def writer(self):
         media_burst = 0
@@ -1232,7 +1259,7 @@ class VoiceConnection:
             usage.cancelled += 1
             status = "cancelled"
             raise
-        except TimeoutError:
+        except (TimeoutError, httpx.TimeoutException):
             status = "timeout"
             raise
         except Exception:
@@ -1250,9 +1277,12 @@ class VoiceConnection:
         if clause.formula:
             self.emit("card", turn=clause.turn, clause=clause.clause, text=clause.formula[:180])
         self.mark("tts.started", clause.turn, clause=clause.clause, provider="sarvam")
-        async with asyncio.timeout(10), aclosing(provider.stream_audio(clause.text)) as stream:
-            async for audio in stream:
-                self.send_audio(clause, audio)
+        try:
+            async with asyncio.timeout(10), aclosing(provider.stream_audio(clause.text)) as stream:
+                async for audio in stream:
+                    self.send_audio(clause, audio)
+        except Exception as exc:
+            raise provider_failure(exc, 'tts') from None
         if not clause.samples:
             raise ProviderFailure("empty_speech")
         provider_seen("tts.sarvam")
@@ -1261,8 +1291,11 @@ class VoiceConnection:
     async def speech_worker(self, queue, lang, pace):
         speech = speech_factory(self.headers)
         try:
-            async with asyncio.timeout(5):
-                await speech.connect(lang, pace)
+            try:
+                async with asyncio.timeout(5):
+                    await speech.connect(lang, pace)
+            except Exception as exc:
+                raise provider_failure(exc, 'tts.connect') from None
             while (clause := await queue.get()) is not None:
                 await self.speak_clause(speech, clause)
         except asyncio.CancelledError:
@@ -1367,12 +1400,12 @@ class VoiceConnection:
             status = "cancelled"
             await cancel_chat(provider)
             raise
-        except TimeoutError:
+        except (TimeoutError, httpx.TimeoutException):
             status = "timeout"
             raise
-        except Exception:
+        except Exception as exc:
             status = "error"
-            raise
+            raise provider_failure(exc, 'llm') from None
         finally:
             self.finish_llm_attempt(turn, attempt, provider, status)
             usage.record(provider.name, provider.get_usage())
@@ -1569,12 +1602,12 @@ class VoiceConnection:
             status = "cancelled"
             await cancel_chat(provider)
             raise
-        except TimeoutError:
+        except (TimeoutError, httpx.TimeoutException):
             status = "timeout"
             raise
-        except Exception:
+        except Exception as exc:
             status = "error"
-            raise
+            raise provider_failure(exc, 'llm') from None
         finally:
             self.finish_llm_attempt(turn, attempt, provider, status)
             usage.record(provider.name, provider.get_usage())
@@ -1872,16 +1905,24 @@ class VoiceConnection:
             completion_status = "failed"
             if state.current(turn):
                 self.discard_output()
-                self.emit("playback.cut", turn=turn, reason="provider_failure")
-                code = failure_code(exc)
+                failure = provider_failure(exc, 'generation')
+                code = failure.code
+                self.emit("playback.cut", turn=turn, reason="provider_failure", code=code, stage=failure.stage)
+                self.mark('provider.failed', turn, code=code, stage=failure.stage, status=failure.status,
+                          output_queue=len(self.media), clause=state.clause or None)
                 message = {
                     "provider_credentials": "Check the active tutor and speech credentials.",
                     "provider_rate_limit": "The selected provider reached its rate limit. Please try again.",
                     "provider_timeout": "The tutor response timed out. Please repeat your question.",
+                    "provider_disconnected": "The provider connection closed. You can ask again in this session.",
+                    "provider_configuration": "The provider rejected its model or request configuration. Check server settings.",
+                    "tts_config": "Speech configuration was rejected. Check the selected model, voice and audio format.",
+                    "tts_malformed_response": "The speech provider returned malformed data. Please try again.",
+                    "tts_provider_error": "Speech generation failed. You can ask again in this session.",
                     "output_backpressure": "Playback delivery fell behind. Please repeat your question.",
                     "math_busy": "The calculation engine is busy. Please repeat your question.",
                 }.get(code, "Tutor generation or speech failed. Please try again.")
-                self.error(code, message, turn=turn)
+                self.error(code, message, turn=turn, stage=failure.stage, status=failure.status)
         except asyncio.CancelledError:
             completion_status = "cancelled"
             raise

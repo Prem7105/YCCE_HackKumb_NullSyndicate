@@ -274,6 +274,8 @@ class Playback(ServerEvent):
     text: Content | None = None
     cancelled_turn: Turn | None = None
     reason: Title | None = None
+    code: Title | None = None
+    stage: Title | None = None
 
 
 class Acknowledgement(ServerEvent):
@@ -294,6 +296,8 @@ class Error(ServerEvent):
     text: Content
     code: Title | None = None
     fatal: bool = False
+    stage: Title | None = None
+    status: Annotated[int, Field(ge=100, le=599)] | None = None
     # Present for vocabulary configuration failures so the client can match a
     # diagnostic to the pending update instead of showing it for a newer edit.
     revision: Turn | None = None

@@ -6,6 +6,11 @@ from router import classify
 
 
 class LanguageFollowupTests(unittest.IsolatedAsyncioTestCase):
+    def test_example_followups_and_new_topics_in_three_languages(self):
+        for phrase in ('Give me an example.', 'उदाहरण दो', 'उदाहरण द्या'):
+            self.assertEqual(classify(phrase).intent, 'followup')
+        for phrase in ('Explain binary search.', 'मला binary search समजावून सांगा', 'KCL में current कैसे calculate करें?'):
+            self.assertEqual(classify(phrase).intent, 'question')
     async def test_new_english_question_clears_voice_language_but_not_manual_override(self):
         voice = app.VoiceConnection(None, {}, None)
         state = voice.state

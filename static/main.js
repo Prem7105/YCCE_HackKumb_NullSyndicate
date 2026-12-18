@@ -259,7 +259,8 @@ function receive(s,d) {
         if (!s.final) s.partial?.remove()
         s.partial = null
         clearHint(s,'Reply interrupted by provider failure')
-        logLine(s,'Ⅱ Provider interrupted playback','','interruption')
+        const failureCode = typeof d.code === 'string' && /^[a-z_]{1,48}$/.test(d.code) ? d.code : null
+        logLine(s,'Ⅱ Provider interrupted playback',failureCode ? 'Reason: '+failureCode+' · see Details for diagnostics' : 'See Details for diagnostics','interruption')
         HUD.record('server.playback.cut',{...d,clause,source:'provider_failure'})
         HUD.cancelReply()
         if (!s.outputGate) {

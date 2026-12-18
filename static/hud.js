@@ -42,6 +42,11 @@ const HUD = (() => {
   function record(event,d={}) {
     if (!/^[a-zA-Z. _-]{1,48}$/.test(event)) return
     const row = {event,session,turn:d.turn ?? turn,ms:performance.now()}
+    // Public diagnostics are bounded codes/status, never provider messages.
+    if (Number.isInteger(d.status) && d.status >= 100 && d.status <= 599) row.status = d.status
+    for (const field of ['code','stage','reason']) {
+      if (typeof d[field] === 'string' && /^[a-zA-Z0-9_.-]{1,64}$/.test(d[field])) row[field] = d[field]
+    }
     for (const k of ['clause','frame','offset','revision','ttfa_ms','cutoff_ms','cut','commit','visible','audible','skew',
       'turns','local_bypass','llm_calls','cancelled_calls','retried_calls','total_tokens','unknown_usage','server_ms','since_speech_end_ms','render_ttfa_ms','input_queue','output_queue','stale_dropped','rejected_receipts','probability','inferenceMs','scoreAgeSamples','pendingWindows','droppedWindows','rejectedScores','referenceMatchBlocks','echoGuard','modelReady','queueDepth','queueSamples','rejectedPackets','underruns','renderedSamples','firstSilentSample','lastNonSilentSample','candidateOnsetFrame','acceptedOnsetFrame','detectionDelaySamples','detectionDelayMs','acceptedOnsetToSilenceMs','cutoffEstimateMs','staleSamples','input_tokens','output_tokens','cost','stt_ms','llm_ms','tts_ms','sequence']) {
       if (Number.isFinite(d[k]) || typeof d[k] === 'boolean') row[k] = d[k]

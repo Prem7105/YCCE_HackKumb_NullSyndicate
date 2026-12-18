@@ -88,7 +88,7 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
         'तोच प्रश्न', 'पुन्हा समजावून सांग', 'वही सवाल', 'फिर समझाओ',
     }:
         return Intent('reexplain')
-    if mode == 'tutor' and direct in {'with example', 'with an example', 'give an example', 'example please', 'example 2 numerical', 'another numerical example', 'code dijiye', 'show the code', 'code please'}:
+    if mode == 'tutor' and direct in {'with example', 'with an example', 'give an example', 'give me an example', 'example please', 'example do', 'उदाहरण दो', 'उदाहरण द्या', 'example 2 numerical', 'another numerical example', 'code dijiye', 'show the code', 'code please'}:
         return Intent('followup', values={'request': original})
     short_language = re.fullmatch(r'(?:in|explain in|say it in|answer in)\s+(.+)', direct)
     if short_language and short_language[1] in LANGUAGES:
