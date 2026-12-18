@@ -46,17 +46,17 @@ DOMAIN_ALIASES = {
     "सिग्नल": "signals",
     "सिग्नल्स": "signals",
     "complexity": "complexity",
-    "algorithm": "complexity",
-    "algorithms": "complexity",
     "data structures": "complexity",
     "binary search": "complexity",
     "sliding window": "complexity",
-    "एल्गोरिदम": "complexity",
-    "अल्गोरिदम": "complexity",
     "बाइनरी सर्च": "complexity",
     "बायनरी सर्च": "complexity",
+    "समय जटिलता": "complexity",
+    "काल जटिलता": "complexity",
     "algebra": "algebra",
     "linear algebra": "algebra",
+    "अलजेब्रा": "algebra",
+    "लीनियर अलजेब्रा": "algebra",
     "बीजगणित": "algebra",
     "probability": "probability",
     "statistics": "probability",
@@ -76,12 +76,25 @@ DEVANAGARI_TRANSLITERATIONS: tuple[tuple[str, str], ...] = (
     ("बाइनरी सर्च", "binary search"),
     ("बायनरी सर्च", "binary search"),
     ("स्लाइडिंग विंडो", "sliding window"),
+    ("समय जटिलता", "time complexity"),
+    ("काल जटिलता", "time complexity"),
+    ("ब्रेड्थ फर्स्ट सर्च", "breadth-first search"),
+    ("डेप्थ फर्स्ट सर्च", "depth-first search"),
+    ("टोपोलॉजिकल सॉर्ट", "topological sort"),
+    ("स्पैनिंग ट्री", "spanning tree"),
+    ("डायक्स्ट्रा", "dijkstra"),
+    ("बीएफएस", "bfs"),
+    ("डीएफएस", "dfs"),
     ("एल्गोरिदम", "algorithm"),
     ("अल्गोरिदम", "algorithm"),
     ("पायथन", "python"),
     ("पाइथन", "python"),
+    ("सी++", "c++"),
     ("किरचॉफ", "kirchhoff"),
     ("किर्चॉफ", "kirchhoff"),
+    ("ओम का नियम", "ohms law"),
+    ("ओम के नियम", "ohms law"),
+    ("ओमचा नियम", "ohms law"),
     ("सर्किट", "circuit"),
     ("परिपथ", "circuit"),
     ("ओम", "ohm"),
@@ -95,10 +108,24 @@ DEVANAGARI_TRANSLITERATIONS: tuple[tuple[str, str], ...] = (
     ("विद्युत धारा", "electric current"),
     ("विद्युत प्रवाह", "electric current"),
     ("करंट", "current"),
+    ("पॉवर", "power"),
+    ("पावर", "power"),
+    ("लीनियर अलजेब्रा", "linear algebra"),
+    ("अलजेब्रा", "algebra"),
+    ("मैट्रिक्स रैंक", "matrix rank"),
+    ("मैट्रिक्स", "matrix"),
+    ("मॅट्रिक्स", "matrix"),
+    ("डिटरमिनेंट", "determinant"),
+    ("आइगेनवैल्यू", "eigenvalue"),
     ("डेरिव्हेटिव्ह", "derivative"),
     ("डेरिवेटिव", "derivative"),
     ("इंटिग्रेशन", "integration"),
     ("इंटीग्रेशन", "integration"),
+    ("ग्रेडियंट डिसेंट", "gradient descent"),
+    ("न्यूरल नेटवर्क", "neural network"),
+    ("कन्वॉल्यूशन", "convolution"),
+    ("लाप्लास", "laplace"),
+    ("हर्ट्ज़", "hertz"),
     ("संभाव्यता", "probability"),
     ("प्रायिकता", "probability"),
     ("ग्राफ", "graph"),
@@ -131,12 +158,14 @@ LANGUAGE_CODES = SPOKEN_LANGUAGE_TOKENS
 
 LANGUAGE_FILLER_TOKENS = frozenset({
     "please", "can", "you", "could", "would", "ok", "okay", "that", "this", "it",
-    "same", "answer", "question", "again", "once", "more", "dubara", "dobara",
-    "phir", "se", "punha", "parat", "ek", "bar", "baar", "ekda",
-    "explain", "say", "speak", "reply", "tell", "repeat", "switch", "change",
-    "back", "to", "in", "language", "mein", "me", "madhe", "madhye", "t",
+    "same", "answer", "uttar", "question", "again", "once", "more", "dubara", "dobara",
+    "phir", "phirse", "se", "punha", "parat", "ek", "bar", "baar", "ekda",
+    "aur", "ajun", "ankhi", "aanikhi", "आणखी", "अजून", "और", "फिरसे",
+    "explain", "say", "speak", "reply", "tell", "repeat", "translate", "switch", "change",
+    "back", "to", "in", "into", "language", "mein", "me", "madhe", "madhye", "t",
     "mala", "mujhe", "aap", "tumhi", "bolo", "batao", "bataiye", "samjhao",
     "samjav", "samjavun", "sang", "sanga", "song", "kar", "kara", "karo",
+    "do", "de", "dya", "dijiye", "दो", "दे", "द्या", "दीजिए",
     "एक", "बार", "एकदा", "फिर", "से", "दोबारा", "पुन्हा", "परत",
     "मला", "मुझे", "आप", "तुम्ही", "में", "मध्ये", "त",
     "बोलो", "बताओ", "बताइए", "समझाओ", "समजावून", "समजाव", "सांग", "सांगा",
@@ -144,9 +173,9 @@ LANGUAGE_FILLER_TOKENS = frozenset({
 })
 
 ONE_TURN_LANGUAGE_CUES = frozenset({
-    "again", "once", "dubara", "dobara", "phir", "punha", "parat", "explain",
-    "samjhao", "samjav", "samjavun", "batao", "bataiye", "sang", "sanga",
-    "फिर", "दोबारा", "पुन्हा", "परत", "समझाओ", "समजावून", "समजाव",
+    "again", "once", "repeat", "translate", "dubara", "dobara", "phir", "phirse", "punha", "parat",
+    "explain", "samjhao", "samjav", "samjavun", "batao", "bataiye", "sang", "sanga",
+    "फिर", "फिरसे", "दोहराओ", "दोबारा", "पुन्हा", "परत", "समझाओ", "समजावून", "समजाव",
     "सांग", "सांगा", "बताओ", "बताइए",
 })
 
@@ -173,30 +202,42 @@ RESET_PHRASES = frozenset({
 CORE_ACK_TOKENS = frozenset({
     "ok", "okay", "k", "kk", "yes", "yeah", "yep", "yup", "sure", "right",
     "fine", "cool", "nice", "great", "thanks", "thx", "understood", "alright",
-    "hmm", "hm", "hmmm", "theek", "thik", "haan", "han", "ji", "achha", "accha",
-    "acha", "samajh", "shukriya", "dhanyawad", "धन्यवाद", "ठीक", "हाँ", "हां",
-    "जी", "अच्छा", "हूँ", "हम", "हं", "समझ", "हो", "होय", "ho", "hoy", "बरं", "बरे",
-    "समजलं", "समजले", "कळलं", "कळले", "आभार", "chan", "chhan", "bara",
+    "perfect", "hmm", "hm", "hmmm", "theek", "thik", "haan", "han", "ji",
+    "achha", "accha", "acha", "samajh", "bilkul", "sahi", "mast", "badhiya",
+    "shukriya", "dhanyawad", "धन्यवाद", "ठीक", "हाँ", "हां", "जी", "अच्छा",
+    "बिल्कुल", "सही", "मस्त", "बढ़िया", "परफेक्ट", "हूँ", "हम", "हं", "समझ",
+    "हो", "होय", "ho", "hoy", "बरं", "बरे", "छान", "खूप", "खुप", "वाह", "वा",
+    "समजलं", "समजले", "कळलं", "कळले", "कळाले", "आभार", "chan", "chhan", "bara",
     "barobar", "बरोबर", "samajla", "samajle", "kalala", "kalale",
 })
 
 AUX_ACK_TOKENS = frozenset({
-    "got", "it", "thank", "you", "all", "uh", "huh", "hai", "aaya", "aa",
-    "gaya", "gayi", "ahe", "है", "आया", "आ", "गया", "गई", "आहे",
+    "got", "it", "thank", "you", "all", "very", "much", "that", "makes", "sense",
+    "uh", "huh", "bhai", "yaar", "sir", "madam", "mala", "mujhe", "bahut", "khup", "khub",
+    "hai", "aaya", "aa", "gaya", "gayi", "ahe", "है", "आया", "आ", "गया", "गई", "आहे",
+    "मला", "मुझे", "बहुत",
 })
 
 ACK_TOKENS = CORE_ACK_TOKENS | AUX_ACK_TOKENS
 
 INCOMPLETE_FRAGMENTS = frozenset({
     "and",
+    "ani",
+    "aur",
+    "lekin",
+    "mag",
     "आणि",
     "और",
     "tell",
+    "tell me",
     "till",
     "um",
     "uh",
     "tell me about",
     "what is",
+    "what about",
+    "explain",
+    "explain about",
     "explain me",
     "click",
     "double it",
@@ -208,27 +249,35 @@ INCOMPLETE_FRAGMENTS = frozenset({
 PREVIOUS_CUE_TOKENS = frozenset({
     "previous", "earlier", "prior", "former", "last",
     "pehle", "pehla", "pichla", "pichle", "pichhla", "pichhle", "piche",
-    "magcha", "magchya", "adhicha", "adhichya", "adhiche", "magil", "purvicha", "purviche",
+    "magcha", "magchya", "adhicha", "adhichya", "adhiche", "magil",
+    "purvicha", "purviche", "purvichya",
     "पहले", "पहला", "पिछला", "पिछले", "पीछे",
-    "मागचा", "मागच्या", "आधीचा", "आधीच्या", "आधीचे", "मागील", "पूर्वीचा", "पूर्वीचे", "पूर्वीच्या",
+    "मागचा", "मागच्या", "आधीचा", "आधीच्या", "आधीचे", "मागील",
+    "पूर्वीचा", "पूर्वीचे", "पूर्वीच्या",
 })
 
 RETURN_TOPIC_NOUNS = frozenset({
-    "topic", "question", "problem", "example", "subject", "lesson", "wala", "wali", "wale",
-    "sawal", "vishay", "prashna", "prashnavar", "vishayavar", "udaharana",
-    "टॉपिक", "विषय", "विषयावर", "विषयाकडे", "सवाल", "प्रश्न", "प्रश्नावर", "प्रश्नाकडे", "उदाहरण", "वाला", "वाले",
+    "topic", "question", "problem", "example", "subject", "lesson", "discussion",
+    "thread", "context", "wala", "wali", "wale", "one",
+    "sawal", "sawaal", "vishay", "prashna", "prashnavar", "vishayavar", "udaharana", "udaharan",
+    "टॉपिक", "विषय", "विषयावर", "विषयाकडे", "सवाल", "प्रश्न", "प्रश्नावर", "प्रश्नाकडे",
+    "उदाहरण", "वाला", "वाली", "वाले",
 })
 
 RETURN_ACTION_VERBS = frozenset({
-    "back", "return", "open", "explain", "repeat", "wapas", "parat", "kholo",
-    "samjhao", "sang", "sanga", "ja", "jao", "chalo", "batao",
-    "वापस", "परत", "खोलो", "समझाओ",
-    "सांग", "सांगा", "जा", "जाओ", "चलो", "बोलो", "बताओ",
+    "back", "return", "reopen", "resume", "open", "explain", "repeat",
+    "take", "bring", "wapas", "parat", "kholo", "khol",
+    "samjhao", "sang", "sanga", "ja", "jao", "jau", "jauya", "chalo", "chalte", "chalu", "batao",
+    "वापस", "परत", "लौट", "खोलो", "खोल", "समझाओ",
+    "सांग", "सांगा", "जा", "जाओ", "जाऊया", "चलो", "चला", "चलते", "चलू", "बोलो", "बताओ",
 })
 
 RETURN_FILLER_TOKENS = frozenset({
-    "go", "to", "the", "pe", "par", "var", "में", "पर", "वर", "पुन्हा", "punha",
-    "फिर", "से", "one", "a",
+    "go", "come", "to", "the", "a", "an", "we", "me", "us", "had", "was", "were", "that", "which",
+    "same", "let's", "lets", "pe", "par", "var", "ya", "hain", "hai", "he", "do", "de", "dya",
+    "में", "पर", "वर", "पुन्हा", "punha", "फिर", "से", "one", "jo", "था", "थी", "थे",
+    "होता", "होती", "होते", "चल", "रहा", "रही", "रहे", "वही", "त्यावर", "त्याच्यावर",
+    "जो", "दो", "दे", "द्या", "या", "हैं", "आहे", "ना",
 })
 
 FOLLOWUP_CUES = frozenset({
@@ -384,6 +433,12 @@ DOMAIN_CUES: dict[str, tuple[str, ...]] = {
         "शीर्ष",
         "अॅडजेसन्सी",
         "डायक्स्ट्रा",
+        "बीएफएस",
+        "डीएफएस",
+        "ब्रेड्थ फर्स्ट सर्च",
+        "डेप्थ फर्स्ट सर्च",
+        "टोपोलॉजिकल सॉर्ट",
+        "स्पैनिंग ट्री",
     ),
     "calculus": (
         "calculus",
@@ -492,6 +547,7 @@ DOMAIN_CUES: dict[str, tuple[str, ...]] = {
         "अमॉर्टाइज्ड",
         "रिकरन्स",
         "काल जटिलता",
+        "समय जटिलता",
     ),
     "algebra": (
         "algebra",
@@ -509,6 +565,7 @@ DOMAIN_CUES: dict[str, tuple[str, ...]] = {
         "eigenvalue",
         "eigenvector",
         "matrix rank",
+        "matrix",
         "determinant",
         "exponent",
         "square root",
@@ -520,6 +577,12 @@ DOMAIN_CUES: dict[str, tuple[str, ...]] = {
         "गुणांक",
         "बहुपद",
         "बीजगणित",
+        "अलजेब्रा",
+        "लीनियर अलजेब्रा",
+        "मैट्रिक्स रैंक",
+        "मैट्रिक्स",
+        "डिटरमिनेंट",
+        "आइगेनवैल्यू",
         "घातांक",
         "डिस्क्रिमिनंट",
     ),
@@ -541,7 +604,6 @@ DOMAIN_CUES: dict[str, tuple[str, ...]] = {
         "probability mass",
         "bayes",
         "posterior",
-        "prior",
         "likelihood",
         "sampling bias",
         "estimator bias",
@@ -675,19 +737,25 @@ AMBIGUOUS_ALIASES = {
     "node": "node",
     "nodes": "node",
     "नोड": "node",
+    "नोड्स": "node",
     "power": "power",
     "पॉवर": "power",
+    "पावर": "power",
     "शक्ति": "power",
     "bias": "bias",
     "बायस": "bias",
     "gradient": "gradient",
     "ग्रेडियंट": "gradient",
+    "ग्रेडिअंट": "gradient",
     "frequency": "frequency",
     "फ्रिक्वेन्सी": "frequency",
+    "फ्रीक्वेंसी": "frequency",
     "आवृत्ति": "frequency",
     "sample": "sample",
     "samples": "sample",
     "सॅम्पल": "sample",
+    "सैंपल": "sample",
+    "सैम्पल": "sample",
     "weight": "weight",
     "weights": "weight",
     "वेट": "weight",
@@ -695,6 +763,7 @@ AMBIGUOUS_ALIASES = {
     "root": "root",
     "roots": "root",
     "रूट": "root",
+    "रूट्स": "root",
     "मूल": "root",
     "field": "field",
     "fields": "field",
@@ -703,6 +772,7 @@ AMBIGUOUS_ALIASES = {
     "function": "function",
     "functions": "function",
     "फंक्शन": "function",
+    "फ़ंक्शन": "function",
     "graph": "graph",
     "graphs": "graph",
     "ग्राफ": "graph",
@@ -758,47 +828,118 @@ CODE_LINE_ORDINAL_RE = re.compile(
     rf"|(?:^|(?<=[\s,]))(?:line|लाइन|ओळ)\s+(?:number\s*|क्रमांक\s*)?(?P<card>{ORDINAL_ALT})(?=$|[\s,.)।!?])"
 )
 CODE_LANG_RE = re.compile(
-    r"\b(python|javascript|typescript|java|c\+\+|cpp|c#|rust|golang)\b"
-    r"|(?<=\bin\s)(go)\b|(?<=\bwrite\s)(go)\b|पायथन|पाइथन"
+    r"(?<![a-z0-9_])(?P<lang>python|javascript|typescript|java|c\+\+|cpp|c#|rust|golang|पायथन|पाइथन|जावास्क्रिप्ट|जावा|सी\+\+)(?![a-z0-9_+#])"
+    r"|\b(?:in|write|use|to|into|convert)\s+(?P<go>go)(?![a-z0-9_+#])"
+    r"|(?<![a-z0-9_])(?P<c_pre>c)(?=\s+(?:code|program|implementation|snippet|language)\b)"
+    r"|\bin\s+(?P<c_post>c)(?=(?:[.\s]*(?:$|\bplease|\bcode|\bprogram|त्याचा|त्याचे|में|मध्ये|कर|करा|दो|द्या)))"
 )
 CODE_REQUEST_RE = re.compile(
     r"\b(?:code|program|implementation|implement|snippet|script|write a function|write a program)\b"
-    r"|code\s+(?:dijiye|do|de|batao|दिखाओ|दीजिए|द्या|सांगा)|प्रोग्राम"
+    r"|code\s+(?:dijiye|do|de|batao|दिखाओ|दीजिए|द्या|दाखव|सांगा)|प्रोग्राम"
+)
+_NEW_MODIFIERS = (
+    r"new|another|second|third|different|next|fresh|"
+    r"नया|नये|नए|दूसरा|दूसरे|अगला|अलग|नवीन|नवा|नवे|दुसरा|दुसरे|वेगळा|वेगळी|वेगळे|पुढचा|"
+    r"naya|naye|dusra|doosra|agla|alag|navin|nava|nave|dusre|vegla|vegli|vegle|pudhcha"
+)
+_NEW_NOUNS = (
+    r"problem|example|question|circuit|array|case|equation|sum|"
+    r"सवाल|उदाहरण|प्रश्न|सर्किट|प्रॉब्लेम|केस|समीकरण|"
+    r"sawal|sawaal|prashna|udaharan|udaharana"
 )
 NEW_PROBLEM_RE = re.compile(
-    r"\b(?:new|another|second|third|different|next|fresh)\s+(?:problem|example|question|circuit|array|case|equation)\b"
-    r"|नया\s+(?:सवाल|उदाहरण|सर्किट)|दूसरा\s+(?:सवाल|उदाहरण|सर्किट)|नवीन\s+(?:प्रश्न|उदाहरण|सर्किट)|दुसरे\s+(?:उदाहरण|सर्किट)"
+    rf"(?<![a-z0-9_])(?:{_NEW_MODIFIERS})(?:\s+[^\s]+){{0,2}}\s+(?:{_NEW_NOUNS})(?![a-z0-9_])"
 )
 NEW_TOPIC_INTRO_RE = re.compile(
-    r"^(?:now\s+(?:explain|teach|tell|show|do|solve|let'?s)|अच्छा\s+अब|अब\s+|आता\s+|next\s+topic)\b"
+    r"^(?:now\s+(?:explain|teach|tell|show|do|solve|let'?s)|अच्छा\s+अब|अब\s+|आता\s+|ata\s+|next\s+topic)\b"
 )
 RETURN_PREFIX_RE = re.compile(
-    r"^(?:please\s+)?(?:return|go\s+back|back)\s+to\s+(?:the\s+)?(.+)$"
+    r"^(?:(?:ok|okay|haan|han|ho|अच्छा|तो|now|अब|आता)\s+)?(?:please\s+)?"
+    r"(?:return|go\s+back|back|come\s+back|take\s+(?:me|us)\s+back|bring\s+(?:me|us)\s+back|let'?s\s+(?:go\s+back|return))"
+    r"\s+to\s+(?:the\s+)?(.+)$"
 )
 SWITCH_PREFIX_RE = re.compile(
     r"^(?:please\s+)?(?:switch(?:\s+back)?|move|change\s+topic|jump|open|select)\s+(?:to\s+)?(?:the\s+)?(.+)$"
 )
 HINDI_RETURN_RE = re.compile(
-    r"^(.+?)\s+(?:पर\s+वापस\s+जाओ|पर\s+लौट\s+जाओ|पर\s+जाओ|को\s+(?:फिर\s+से\s+)?खोलो|खोलो"
-    r"|वर\s+परत\s+जा|वर\s+पुन्हा\s+जा|वर\s+जा|कडे\s+परत\s+जा"
-    r"|par\s+wapas\s+jao|pe\s+wapas\s+jao|par\s+jao|pe\s+jao|var\s+parat\s+ja|var\s+ja)$"
+    r"^(?:(?:अब|आता|अच्छा|तो|चलो|ok|okay|haan|ho|कृपया|please)\s+)?"
+    r"(.+?)\s+"
+    r"(?:(?:वाले|वाला|वाली|के|की|का|chya|che|cha|च्या)\s+"
+    r"(?:सवाल|प्रश्न|टॉपिक|विषय|उदाहरण|प्रश्नावर|विषयावर|टॉपिकवर|प्रश्नाकडे|विषयाकडे"
+    r"|sawal|sawaal|prashna|prashnavar|topic|vishay|vishayavar|example)\s*)?"
+    r"(?:(?:पर|पे|में|को|वर|कडे|pe|par|var)\s+)?"
+    r"(?:वापस\s+(?:जाओ|जा|चलो|चलते\s+हैं|खोलो|खोल\s+दो|आओ)"
+    r"|लौट\s+(?:जाओ|आओ|चलो)"
+    r"|फिर\s+से\s+खोल(?:\s+दो|ो)?"
+    r"|परत\s+(?:जाऊया|जा|चलू\s+या|चला|ये)"
+    r"|पुन्हा\s+जा"
+    r"|को\s+(?:फिर\s+से\s+)?खोल(?:\s+दो|ो)?"
+    r"|(?<=पर\s)जाओ|(?<=वर\s)जा"
+    r"|wapas\s+(?:jao|ja|chalo|chalte\s+hain|kholo|khol\s+do|aao)"
+    r"|parat\s+(?:jao|ja|jauya|chalu\s+ya|chala|ye)"
+    r"|(?<=pe\s)jao|(?<=par\s)jao|(?<=var\s)ja)(?:\s+(?:please|कृपया))?$"
 )
 EMBEDDED_LANG_RE = re.compile(
-    r"\bin\s+(hindi|marathi|english)\b"
-    r"|\b(hindi|marathi|english)\s+(?:mein|madhe)\b"
+    r"\b(?:in|to|into)\s+(hindi|marathi|english)\b"
+    r"|\b(hindi|marathi|english)\s+(?:mein|me|madhe|madhye)\b"
+    r"|\b(marathit|hindit|englisht)\b"
     r"|(हिंदी|मराठी|इंग्रजी|अंग्रेजी|अंग्रेज़ी)(?:मध्ये|त|\s*(?:में|मध्ये))?"
 )
 VAR_VALUE_RE = re.compile(
     r"(?:^|(?<=[\s,=(]))(?P<name>voltage|current|resistance|power|v|i|r|p"
     r"|वोल्टेज|व्होल्टेज|विभव|करंट|विद्युत\s+धारा|विद्युत\s+प्रवाह|धारा"
-    r"|रेजिस्टेंस|रेझिस्टन्स|प्रतिरोध(?!कता)|रोध|पॉवर)\s*"
-    r"(?:=|is|to|at|को|ला|कर\s+दो|कर|करा|ठेवा)?\s*"
+    r"|रेजिस्टेंस|रेझिस्टन्स|प्रतिरोध(?!कता)|रोध|पॉवर|पावर)\s*"
+    r"(?:(?:=|is|are|was|were|to|at|as|now|ab|ata|ko|ki|ka|la|var"
+    r"|पर|को|की|का|ला|अब|अभी|आता|कर\s+दो|कर|करा|ठेवा|ठेव|बना\s+दो|set\s+to|equal\s+to)\s*){0,2}"
     r"(?P<value>[+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*"
     r"(?P<unit>volts?|v|mv|ohms?|ω|amps?|amperes?|a|ma|µa|μa|watts?|w|coulombs?|c"
-    r"|ओम|ओहम|वोल्ट|व्होल्ट|एम्पियर|अँपिअर|मिलीएम्पियर)?"
+    r"|ओम|ओहम|वोल्ट|व्होल्ट|एम्पियर|अँपिअर|मिलीएम्पियर|वॉट|वट)?"
     r"(?=$|[\s,.)।!?])",
     re.IGNORECASE,
 )
+VALUE_FIRST_VAR_RE = re.compile(
+    r"(?:^|(?<=[\s,=(]))(?P<value>[+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*"
+    r"(?P<unit>volts?|v|mv|ohms?|ω|amps?|amperes?|a|ma|µa|μa|watts?|w"
+    r"|ओम|ओहम|वोल्ट|व्होल्ट|एम्पियर|अँपिअर|मिलीएम्पियर|वॉट|वट)?\s*"
+    r"(?:(?:as|for|to|of|का|की|के|चा|ची|चे)\s+)?"
+    r"(?P<name>voltage|current|resistance|power"
+    r"|वोल्टेज|व्होल्टेज|विभव|करंट|विद्युत\s+धारा|विद्युत\s+प्रवाह|धारा"
+    r"|रेजिस्टेंस|रेझिस्टन्स|प्रतिरोध(?!कता)|रोध|पॉवर|पावर)"
+    r"(?=$|[\s,.)।!?])",
+    re.IGNORECASE,
+)
+UNIT_FALLBACK_RE = re.compile(
+    r"(?<![A-Za-z0-9_.+-])(?P<value>[+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*"
+    r"(?P<unit>volts?|mv|ohms?|ω|amps?|amperes?|ma|µa|μa|watts?"
+    r"|ओम|ओहम|वोल्ट|व्होल्ट|एम्पियर|अँपिअर|मिलीएम्पियर|वॉट|वट)"
+    r"(?=$|[\s,.)।!?])",
+    re.IGNORECASE,
+)
+UPPER_UNIT_FALLBACK_RE = re.compile(
+    r"(?<![A-Za-z0-9_.+-])(?P<value>[+-]?(?:\d+(?:\.\d+)?|\.\d+))\s+(?P<unit>V|W)(?=$|[\s,.)।!?])"
+)
+_BAYESIAN_PRIOR_CONTEXT_RE = re.compile(
+    r"\b(?:bayes|bayesian|posterior|likelihood|probability|distribution|conjugate|belief|statistic|hypothesis|parameter)\b"
+    r"|प्रायिकता|संभाव्यता"
+)
+_RESET_NEGATION_RE = re.compile(
+    r"(?:\b(?:do\s+not|don't|dont|never|not|mat|no|without)\b|मत|नही|नहीं|नाही|नको)"
+)
+_RESET_COMPOUND_RE = re.compile(
+    r"^(?:please\s+)?(?:(?:reset|clear|wipe|restart)\s+(?:the\s+|this\s+|my\s+)?(?:session|memory|chat|conversation|context|everything|all)"
+    r"|clear\s+(?:everything|all|session|chat|memory)|start\s+over)"
+    r"(?:\s+and\s+(?:start\s+over|restart|reset|clear|begin\s+again))?(?:\s+please)?$"
+    r"|^(?:कृपया\s+)?(?:सत्र|सेशन|चैट|मेमोरी|सब\s+कुछ|सगळं|सर्व)\s+(?:रीसेट|साफ|क्लियर|clear|reset)"
+    r"\s+(?:कर|करो|करा|करके\s+(?:फिर\s+से\s+)?शुरू\s+करो)$"
+)
+_HESITATION_PREFIX_RE = re.compile(
+    r"^(?:hmm+|hm+|um+|uh+|ah+|well|so|ok|okay|acha|achha|accha|haan|han|ho|ठीक\s+है)(?:[,.\s]+)"
+)
+_TRAILING_ELLIPSIS_RE = re.compile(r"(?:\.\.\.|…)\s*$")
+_INCOMPLETE_START_TOKENS = frozenset({
+    "and", "ani", "aur", "lekin", "mag", "to", "then", "or",
+    "आणि", "और", "पण", "मग", "तो", "तर", "tell", "explain", "what", "why", "how",
+})
 VAR_NAME_MAP = {
     "voltage": "V",
     "v": "V",
@@ -820,6 +961,7 @@ VAR_NAME_MAP = {
     "power": "P",
     "p": "P",
     "पॉवर": "P",
+    "पावर": "P",
 }
 UNIT_CANONICAL = {
     "v": "volt",
@@ -847,9 +989,20 @@ UNIT_CANONICAL = {
     "w": "watt",
     "watt": "watt",
     "watts": "watt",
+    "वॉट": "watt",
+    "वट": "watt",
     "c": "coulomb",
     "coulomb": "coulomb",
     "coulombs": "coulomb",
+}
+UNIT_TO_VAR = {
+    "volt": "V",
+    "millivolt": "V",
+    "ohm": "R",
+    "ampere": "I",
+    "milliampere": "I",
+    "microampere": "I",
+    "watt": "P",
 }
 
 _TOKEN_RE = re.compile(r"[^\s.,?!;:/()\[\]{}\"']+")
@@ -880,9 +1033,23 @@ def _compile_cue_regex(cue: str) -> re.Pattern[str]:
     return cached
 
 
+_HIGH_PRIORITY_CUES = frozenset({
+    "binary search", "sliding window", "quicksort", "mergesort",
+    "dijkstra", "bfs", "dfs", "breadth-first search", "depth-first search",
+    "topological sort", "spanning tree", "eulerian", "fourier", "laplace",
+    "ohm's law", "ohms law", "kirchhoff", "kcl", "kvl",
+    "gradient descent", "neural network", "linear algebra", "matrix rank",
+    "समय जटिलता", "काल जटिलता", "बाइनरी सर्च", "बायनरी सर्च",
+    "डायक्स्ट्रा", "बीएफएस", "डीएफएस", "ब्रेड्थ फर्स्ट सर्च", "डेप्थ फर्स्ट सर्च",
+    "लीनियर अलजेब्रा", "मैट्रिक्स रैंक",
+})
+
 _DOMAIN_CUES_COMPILED: dict[str, tuple[tuple[re.Pattern[str], int], ...]] = {
     domain: tuple(
-        (_compile_cue_regex(cue), 2 if (" " in cue or cue in CANONICAL_DOMAINS or cue == "ohm's law") else 1)
+        (
+            _compile_cue_regex(cue),
+            3 if cue in _HIGH_PRIORITY_CUES else (2 if (" " in cue or cue in CANONICAL_DOMAINS) else 1),
+        )
         for cue in cues
     )
     for domain, cues in DOMAIN_CUES.items()
@@ -928,6 +1095,9 @@ def _score_domains(folded: str) -> dict[str, int]:
     if SIGNAL_UNIT_RE.search(folded):
         scores["signals"] = scores.get("signals", 0) + 2
 
+    if _contains_cue(folded, "prior") and _BAYESIAN_PRIOR_CONTEXT_RE.search(folded):
+        scores["probability"] = scores.get("probability", 0) + 2
+
     # Handle "current" and "resistance" vs "resistivity" carefully.
     if _contains_cue(folded, "current") or "करंट" in folded:
         if not TEMPORAL_CURRENT_RE.search(folded):
@@ -968,10 +1138,14 @@ def _extract_language(folded: str) -> str | None:
     return LANGUAGE_CODES.get(name) if name else None
 
 
+_HAS_DIGIT_RE = re.compile(r"\d")
+
+
 def _extract_code_line(folded: str) -> int | None:
-    digit_match = CODE_LINE_DIGIT_RE.search(folded)
-    if digit_match:
-        return int(digit_match.group(1))
+    if _HAS_DIGIT_RE.search(folded):
+        digit_match = CODE_LINE_DIGIT_RE.search(folded)
+        if digit_match:
+            return int(digit_match.group(1))
     ord_match = CODE_LINE_ORDINAL_RE.search(folded)
     if ord_match:
         word = ord_match.group("ord") or ord_match.group("card")
@@ -983,37 +1157,119 @@ def _extract_code_language(folded: str) -> str | None:
     match = CODE_LANG_RE.search(folded)
     if not match:
         return None
-    matched = match.group(0).casefold()
+    raw = (
+        match.group("lang")
+        or match.group("go")
+        or match.group("c_pre")
+        or match.group("c_post")
+        or match.group(0)
+    )
+    matched = raw.casefold()
     if matched in {"पायथन", "पाइथन", "python"}:
         return "python"
-    if matched in {"cpp", "c++"}:
+    if matched in {"cpp", "c++", "सी++"}:
         return "c++"
+    if matched in {"जावा", "java"}:
+        return "java"
+    if matched in {"जावास्क्रिप्ट", "javascript"}:
+        return "javascript"
     if matched == "golang":
         return "go"
+    if matched == "c":
+        if "coulomb" in folded and not CODE_REQUEST_RE.search(folded):
+            return None
+        return "c"
     return matched
 
 
-def _extract_variables(folded: str) -> dict[str, dict[str, Any]]:
+def _record_var(
+    updates: dict[str, dict[str, Any]],
+    symbol: str,
+    raw_value: str,
+    raw_unit: str | None,
+) -> None:
+    val = float(raw_value)
+    unit = UNIT_CANONICAL.get((raw_unit or "").casefold(), "")
+    updates[symbol] = {"value": int(val) if val.is_integer() else val, "unit": unit}
+
+
+def _extract_variables(folded: str, preserved_digits: str = "") -> dict[str, dict[str, Any]]:
+    if not _HAS_DIGIT_RE.search(folded):
+        return {}
     updates: dict[str, dict[str, Any]] = {}
+    used_spans: list[tuple[int, int]] = []
+
+    def overlaps(start: int, end: int) -> bool:
+        return any(not (end <= s or start >= e) for s, e in used_spans)
+
     for match in VAR_VALUE_RE.finditer(folded):
         raw_name = " ".join(match.group("name").casefold().split())
         symbol = VAR_NAME_MAP.get(raw_name)
         if not symbol:
             continue
-        val = float(match.group("value"))
-        raw_unit = (match.group("unit") or "").casefold()
-        unit = UNIT_CANONICAL.get(raw_unit, "")
-        updates[symbol] = {"value": int(val) if val.is_integer() else val, "unit": unit}
+        _record_var(updates, symbol, match.group("value"), match.group("unit"))
+        used_spans.append(match.span())
+
+    for match in VALUE_FIRST_VAR_RE.finditer(folded):
+        if overlaps(*match.span()):
+            continue
+        raw_name = " ".join(match.group("name").casefold().split())
+        symbol = VAR_NAME_MAP.get(raw_name)
+        if not symbol or symbol in updates:
+            continue
+        _record_var(updates, symbol, match.group("value"), match.group("unit"))
+        used_spans.append(match.span())
+
+    for match in UNIT_FALLBACK_RE.finditer(folded):
+        if overlaps(*match.span()):
+            continue
+        unit_canon = UNIT_CANONICAL.get((match.group("unit") or "").casefold(), "")
+        symbol = UNIT_TO_VAR.get(unit_canon)
+        if symbol and symbol not in updates:
+            _record_var(updates, symbol, match.group("value"), match.group("unit"))
+            used_spans.append(match.span())
+
+    if preserved_digits:
+        for match in UPPER_UNIT_FALLBACK_RE.finditer(preserved_digits):
+            if overlaps(*match.span()):
+                continue
+            unit_canon = UNIT_CANONICAL.get(match.group("unit").casefold(), "")
+            symbol = UNIT_TO_VAR.get(unit_canon)
+            if symbol and symbol not in updates:
+                _record_var(updates, symbol, match.group("value"), match.group("unit"))
+                used_spans.append(match.span())
+
     return updates
+
+
+def _is_reset_command(direct: str) -> bool:
+    if _RESET_NEGATION_RE.search(direct):
+        return False
+    if direct in RESET_PHRASES:
+        return True
+    return _RESET_COMPOUND_RE.match(direct) is not None
 
 
 def _is_pure_acknowledgement(direct: str) -> bool:
     tokens = _TOKEN_RE.findall(direct)
-    if not tokens or len(tokens) > 6:
+    if not tokens or len(tokens) > 7:
         return False
     if not all(tok in ACK_TOKENS for tok in tokens):
         return False
     return any(tok in CORE_ACK_TOKENS for tok in tokens)
+
+
+def _is_incomplete_fragment(folded: str, direct: str) -> bool:
+    if direct in INCOMPLETE_FRAGMENTS:
+        return True
+    stripped = _HESITATION_PREFIX_RE.sub("", direct).strip(" ,।!?;:.")
+    if stripped and stripped in INCOMPLETE_FRAGMENTS:
+        return True
+    if _TRAILING_ELLIPSIS_RE.search(folded):
+        tokens = _TOKEN_RE.findall(stripped or direct)
+        if tokens and len(tokens) <= 4 and tokens[0] in _INCOMPLETE_START_TOKENS:
+            return True
+    return False
 
 
 def _detect_language_only_switch(
@@ -1056,6 +1312,13 @@ def _detect_language_only_switch(
     return detected_lang, one_turn
 
 
+_UNNAMED_FOLLOWUP_TRAPS = frozenset({
+    "another", "new", "naya", "naye", "dusra", "doosra", "dusre", "vegla", "vegle",
+    "navin", "nava", "nave", "नया", "नवीन", "दूसरा", "दुसरा", "दुसरे", "वेगळे",
+    "formula", "numerical", "सूत्र", "फॉर्मूला", "calculation",
+})
+
+
 def _is_unnamed_return(
     direct: str,
     domain_scores: dict[str, int] | None = None,
@@ -1069,13 +1332,18 @@ def _is_unnamed_return(
         return True
 
     tokens = _TOKEN_RE.findall(direct)
-    if not tokens or len(tokens) > 9:
+    if not tokens or len(tokens) > 14:
+        return False
+    if any(tok in _UNNAMED_FOLLOWUP_TRAPS for tok in tokens):
         return False
     has_prev = any(tok in PREVIOUS_CUE_TOKENS for tok in tokens)
     if not has_prev:
         return False
-    has_noun_or_verb = any(tok in RETURN_TOPIC_NOUNS or tok in RETURN_ACTION_VERBS for tok in tokens)
-    if not has_noun_or_verb:
+    has_verb = any(tok in RETURN_ACTION_VERBS for tok in tokens)
+    has_noun = any(tok in RETURN_TOPIC_NOUNS for tok in tokens)
+    if not (has_verb or has_noun):
+        return False
+    if "example" in tokens and not has_verb:
         return False
     allowed = PREVIOUS_CUE_TOKENS | RETURN_TOPIC_NOUNS | RETURN_ACTION_VERBS | RETURN_FILLER_TOKENS
     if not all(tok in allowed for tok in tokens):
@@ -1119,11 +1387,13 @@ def _thread_match_score(
     if label and (label in target_folded or label in expanded):
         score += 10
     target_tokens = {
-        tok for tok in _TOKEN_RE.findall(expanded)
-        if len(tok) > 2 and tok not in {"the", "program", "topic", "question", "problem", "code"}
+        tok.removesuffix("'s").removesuffix("’s")
+        for tok in _TOKEN_RE.findall(expanded)
+        if len(tok.removesuffix("'s").removesuffix("’s")) > 2
+        and tok not in {"the", "program", "topic", "question", "problem", "code", "discussion", "lesson", "subject"}
     }
-    label_tokens = set(_TOKEN_RE.findall(_expand_transliterations(label)))
-    last_q_tokens = set(_TOKEN_RE.findall(_expand_transliterations(last_q)))
+    label_tokens = {tok.removesuffix("'s").removesuffix("’s") for tok in _TOKEN_RE.findall(_expand_transliterations(label))}
+    last_q_tokens = {tok.removesuffix("'s").removesuffix("’s") for tok in _TOKEN_RE.findall(_expand_transliterations(last_q))}
     score += 4 * len(target_tokens & label_tokens)
     score += 2 * len(target_tokens & last_q_tokens)
 
@@ -1131,6 +1401,18 @@ def _thread_match_score(
         score += 8
     if ("code" in expanded or "program" in expanded or "प्रोग्राम" in target_folded) and has_code:
         score += 4
+
+    learning_ref = thread.get("learning_ref")
+    if isinstance(learning_ref, dict) and learning_ref:
+        ref_text = " ".join(
+            str(v) for k, v in learning_ref.items() if k in {"kind", "mode", "topic", "status"} and v
+        ).casefold()
+        if any(cue in target_folded for cue in ("viva", "वाइवा", "teach back", "teach-back", "teachback")):
+            if any(cue in ref_text for cue in ("viva", "teach_back", "teach back")):
+                score += 8
+        elif ref_text:
+            ref_tokens = {tok for tok in _TOKEN_RE.findall(ref_text) if len(tok) > 2}
+            score += 3 * len(target_tokens & ref_tokens)
 
     if target_scores is None:
         target_scores = _score_domains(target_folded)
@@ -1312,8 +1594,8 @@ def resolve_context(
     active_domain = active["domain"] if active else None
     threads = _threads_by_recency(memory)
 
-    # 1. Reset
-    if direct in RESET_PHRASES:
+    # 1. Reset (strictly reject negated phrases such as "do not reset")
+    if _is_reset_command(direct):
         return _decision(action="reset", query="", confidence=1.0, reason="reset")
 
     # 2. Pure acknowledgements (never overwrite last_question or switch topics; follow-ups stay actionable)
@@ -1343,8 +1625,8 @@ def resolve_context(
             reason="language_switch",
         )
 
-    # 4. Incomplete fragments
-    if direct in INCOMPLETE_FRAGMENTS:
+    # 4. Incomplete fragments (including hesitation-prefixed or trailing-ellipsis fragments)
+    if _is_incomplete_fragment(folded, direct):
         return _decision(
             action="clarify",
             thread_id=active_id,
@@ -1416,11 +1698,12 @@ def resolve_context(
             reason="no_previous_thread",
         )
 
+    preserved_digits = cleaned.translate(DEVANAGARI_DIGITS)
     embedded_lang = _extract_language(folded)
     code_line = _extract_code_line(folded)
     code_lang = _extract_code_language(folded)
     is_code_req = bool(CODE_REQUEST_RE.search(folded) or code_line is not None or code_lang is not None)
-    var_updates = _extract_variables(folded)
+    var_updates = _extract_variables(folded, preserved_digits)
 
     # 7. Named return or explicit switch phrase
     is_return_cue = False
@@ -1622,6 +1905,8 @@ def resolve_context(
                     query=preserved,
                     confidence=0.86,
                     target_language=embedded_lang,
+                    code_language=code_lang,
+                    variables_update=var_updates or None,
                     reason="new_problem_same_domain",
                 )
 
