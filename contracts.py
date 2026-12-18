@@ -308,7 +308,7 @@ class Snapshot(ServerEvent):
     viva: {active_question: id or null, prompt: string or null, hint_used: bool,
            hint_available: bool, counts: {independent, assisted, unresolved, ungraded},
            history: [{id, turn, topic, prompt, question, status, used_hint, attempts, original}]}
-    attempts: [{turn, text, status, source}]. An unanswered active item can be pending.
+    attempts: [{turn, text, status, source}]. Unanswered items are pending or abandoned and do not affect counts.
     corrected_misconceptions and revision_topics are lists of strings.
     completed contains receipt-confirmed clauses keyed by (turn, clause), with
     text, formula, and optional calculation {value, unit, steps, inputs}.

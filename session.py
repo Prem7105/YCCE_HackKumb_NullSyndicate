@@ -317,7 +317,7 @@ class Session:
         if self.mode == value:
             return
         if self.viva is not None and self.viva["status"] == "pending":
-            self.viva["status"] = "unresolved"
+            self.viva["status"] = "unresolved" if self.viva["attempts"] else "abandoned"
         self.viva = None
         self.mode = value
 
@@ -325,7 +325,7 @@ class Session:
         if self.mode != "viva":
             return
         if self.viva is not None and self.viva["status"] == "pending":
-            self.viva["status"] = "unresolved"
+            self.viva["status"] = "unresolved" if self.viva["attempts"] else "abandoned"
         self.viva = {
             **question, "id": f"{turn}:{clause}", "turn": turn,
             "used_hint": False, "hint_pending": False, "attempts": [], "status": "pending",
@@ -376,7 +376,7 @@ class Session:
     def viva_counts(self) -> dict:
         counts = {"independent": 0, "assisted": 0, "unresolved": 0, "ungraded": 0}
         for record in self.learning:
-            if not record.get("prompt"):
+            if not record.get("prompt") or not record.get("attempts"):
                 continue
             status = record["status"]
             if status in {"independent", "assisted"}:

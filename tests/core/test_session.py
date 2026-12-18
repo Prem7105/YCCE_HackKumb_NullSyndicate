@@ -76,6 +76,24 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(state.confirm_terms(2))
         self.assertEqual(state.terms, [])
 
+    def test_unanswered_skipped_and_abandoned_questions_do_not_score(self):
+        state = Session()
+        state.set_mode("viva")
+        question = {"prompt": "2 + 2", "topic": "Arithmetic"}
+        state.open_question(question, 1, 1)
+        self.assertEqual(sum(state.viva_counts().values()), 0)
+        state.open_question(question, 2, 1)
+        self.assertEqual(state.public_viva()["history"][0]["status"], "abandoned")
+        state.set_mode("tutor")
+        self.assertEqual(state.public_viva()["history"][1]["status"], "abandoned")
+        self.assertEqual(sum(state.viva_counts().values()), 0)
+        state.set_mode("viva")
+        state.open_question(question, 3, 1)
+        state.start_turn(4)
+        state.record_answer("5", "unresolved", "test")
+        state.set_mode("tutor")
+        self.assertEqual(state.viva_counts()["unresolved"], 1)
+
     def test_viva_counts_link_hints_retries_and_single_score(self):
         state = Session()
         state.set_mode("viva")
