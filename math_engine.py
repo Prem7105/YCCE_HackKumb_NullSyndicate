@@ -33,7 +33,13 @@ UNITS = {
     "f": "farad", "farad": "farad", "henry": "henry", "coulomb": "coulomb",
     "m/s": "meter / second", "meter / second": "meter / second",
     "km/h": "kilometer / hour", "kilometer / hour": "kilometer / hour",
-    "m/s^2": "meter / second ** 2", "meter / second ** 2": "meter / second ** 2",
+    "m/s^2": "meter / second ** 2", "m/s\u00b2": "meter / second ** 2",
+    "m/s2": "meter / second ** 2", "meter / second ** 2": "meter / second ** 2",
+    "meters per second squared": "meter / second ** 2",
+    "metres per second squared": "meter / second ** 2",
+    "meters per second": "meter / second", "metres per second": "meter / second",
+    "meters": "meter", "metres": "meter", "kilograms": "kilogram", "watts": "watt",
+    "newtons": "newton", "joules": "joule", "coulombs": "coulomb",
     "k": "kelvin", "kelvin": "kelvin", "°c": "degree_Celsius",
     "celsius": "degree_Celsius", "degree_celsius": "degree_Celsius",
     "°f": "degree_Fahrenheit", "fahrenheit": "degree_Fahrenheit", "degree_fahrenheit": "degree_Fahrenheit",
@@ -150,6 +156,14 @@ def numeric(request):
         result = original.to(destination)
         text = f"{display(original.magnitude)}{show_unit(original.units)} = {display(result.magnitude)}{show_unit(result.units)}"
         return Result(number(result.magnitude), str(result.units), text, [text])
+    if operation == "probability":
+        favorable, outcomes = request.get("favorable"), request.get("outcomes")
+        if (type(favorable) is not int or type(outcomes) is not int
+                or not 0 <= favorable <= outcomes <= MAX_MAGNITUDE or outcomes == 0):
+            raise MathError("Expected favorable counts from a positive number of equally likely outcomes.")
+        probability = favorable / outcomes
+        formula = f"P = {favorable} / {outcomes}"
+        return Result(probability, "", formula, [formula, f"P = {display(probability)}"])
     if operation == "percentage":
         part = number(request.get("percent"))
         base = quantity(request.get("value"), request.get("unit", ""))
@@ -290,7 +304,7 @@ def calculate(request: dict) -> dict:
         raise MathError("Additional constraints must be resolved before calculation.")
     operation = request.get("operation")
     try:
-        if operation in ("calculate", "convert", "percentage"):
+        if operation in ("calculate", "convert", "percentage", "probability"):
             result = numeric(request)
         elif operation in ("solve", "differentiate", "integrate"):
             result = calculus(request)
@@ -310,6 +324,115 @@ def calculate(request: dict) -> dict:
             request.get("target", "result"): {"value": result.value, "unit": result.unit},
         }
     return payload
+
+
+LESSON_QUANTITIES = {
+    "voltage": ("V", "volt"), "resistance": ("R", "ohm"), "current": ("I", "ampere"),
+    "power": ("P", "watt"), "mass": ("m", "kilogram"),
+    "acceleration": ("a", "m/s^2"), "force": ("F", "newton"),
+    "distance": ("d", "meter"),
+    "time": ("t", "second"), "speed": ("v", "m/s"),
+    "initial velocity": ("u", "m/s"), "final velocity": ("v", "m/s"),
+    "work": ("W", "joule"), "energy": ("E", "joule"),
+}
+LESSON_UNITS = dict(LESSON_QUANTITIES.values())
+_QUANTITY_NAME = "|".join(sorted(LESSON_QUANTITIES, key=len, reverse=True))
+QUANTITY_DECLARATION = re.compile(
+    rf"(?:the )?(?P<name>{_QUANTITY_NAME})\s*(?:(?:is|equals|to|of)\s+|=\s*)"
+    r"(?P<value>[+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(?P<unit>[\w\u00b5\u03bc\u03a9\u00b0/\u00b2^* ]{1,48})",
+    re.IGNORECASE,
+)
+CALCULATION_TARGET = re.compile(
+    rf"(?:now )?(?:(?:calculate|compute|find) (?:the )?|what is (?:the )?|how much (?:is (?:the )?)?)"
+    rf"(?P<name>{_QUANTITY_NAME})",
+    re.IGNORECASE,
+)
+
+
+def lesson_quantities(text):
+    """Accept complete named declarations only, with explicit, dimension-checked units."""
+    text = text.strip().rstrip(".!?")
+    correction = re.match(r"(?:now )?(?:change|set|make) ", text, re.IGNORECASE)
+    if correction:
+        text = text[correction.end():]
+    parts = re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", text, flags=re.IGNORECASE)
+    if len(parts) > 4:
+        return {}, False
+    matches = [QUANTITY_DECLARATION.fullmatch(part) for part in parts]
+    if not all(matches):
+        return {}, False
+    givens = {}
+    for match in matches:
+        name, expected = LESSON_QUANTITIES[match["name"].lower()]
+        if name in givens:
+            raise MathError("State one value per quantity.")
+        value, unit = float(match["value"]), match["unit"].strip()
+        try:
+            quantity(value, unit).to(quantity(1, expected).units)
+        except pint.PintError as exc:
+            raise MathError("The quantity has incompatible dimensions.") from exc
+        if name in {"t", "m"} and value <= 0 or name == "R" and value < 0:
+            raise MathError("Value is outside the supported physical range.")
+        givens[name] = {"value": value, "unit": unit}
+    return givens, correction is not None
+
+
+def lesson_calculation(question, topic, givens, *, target=None):
+    """Select a formula only for covered named quantities and complete inputs."""
+    match = CALCULATION_TARGET.fullmatch(question.strip().rstrip(".!?"))
+    if target is None and match:
+        target = LESSON_QUANTITIES[match["name"].lower()][0]
+    if target is None:
+        return None
+
+    formulas = {
+        "I": ("divide", ["V", "R"]), "V": ("multiply", ["I", "R"]),
+        "R": ("divide", ["V", "I"]), "P": ("multiply", ["V", "I"]),
+        "F": ("multiply", ["m", "a"]),
+        "v": ("divide", ["d", "t"]),
+        "a": ("divide", [{"op": "subtract", "args": ["v", "u"]}, "t"]),
+    }
+    if target not in formulas:
+        return None
+    operation, args = formulas[target]
+    required = args if target != "a" else ["v", "u", "t"]
+    if not all(name in givens for name in required):
+        return None
+    if target == "P" and topic and re.search(r"\b(?:mechanical|work|energy)\b", topic, re.IGNORECASE):
+        return None
+    return {
+        "operation": "calculate", "target": target, "relation": {"op": operation, "args": args},
+        "output_unit": LESSON_UNITS[target], "variables": {key: givens[key] for key in required},
+    }
+
+
+def current_from_charge(text):
+    """Recognize a current request with an explicitly stated charge and interval."""
+    if not re.search(r"\b(?:current|amperage)\b", text, re.IGNORECASE):
+        return None
+    charge = re.findall(r"(?<![\w.])([+-]?\d+(?:\.\d+)?)\s*(?:coulombs?|C)\b", text)
+    interval = re.findall(r"(?<![\w.])([+-]?\d+(?:\.\d+)?)\s*(?:seconds?|s)\b", text)
+    if len(charge) != 1 or len(interval) != 1:
+        return None
+    return {
+        "operation": "calculate", "target": "I",
+        "relation": {"op": "divide", "args": ["Q", "t"]},
+        "variables": {"Q": {"value": float(charge[0]), "unit": "coulomb"},
+                      "t": {"value": float(interval[0]), "unit": "second"}},
+        "output_unit": "ampere",
+    }
+
+
+def kirchhoff_example(*, voltage=False):
+    """A single-loop voltage example or a junction with two outgoing branches."""
+    unit = "volt" if voltage else "ampere"
+    given, first, remaining = ("V_source", "V_1", "V_2") if voltage else ("I_in", "I_1", "I_2")
+    return {
+        "operation": "calculate", "target": remaining,
+        "relation": {"op": "subtract", "args": [given, first]},
+        "variables": {given: {"value": 12 if voltage else 5, "unit": unit},
+                      first: {"value": 7 if voltage else 2, "unit": unit}},
+    }
 
 
 def grade_quantity(answer: str, expected: dict) -> str:
@@ -348,6 +471,14 @@ def describe_result(result: dict, language: str) -> str:
         "en-IN": "The result is {value}.",
     }.get(language, "The result is {value}.")
     return reply.format(value=text)
+
+
+def describe_calculation_steps(result, language):
+    steps = ". ".join(result["steps"][:-1])
+    prefix = {"hi-IN": "\u092a\u0939\u0932\u0947 \u0926\u0940 \u0917\u0908 \u0930\u093e\u0936\u093f\u092f\u093e\u0901 \u0938\u0942\u0924\u094d\u0930 \u092e\u0947\u0902 \u0930\u0916\u094b\u0964 ",
+              "mr-IN": "\u0906\u0927\u0940 \u0926\u093f\u0932\u0947\u0932\u0940 \u092a\u0930\u093f\u092e\u093e\u0923\u0947 \u0938\u0942\u0924\u094d\u0930\u093e\u0924 \u0918\u093e\u0932\u093e. "}.get(
+                  language, "Substitute the given values into the formula. ")
+    return f"{prefix}{steps}. {describe_result(result, language)}" if steps else describe_result(result, language)
 
 
 def modify(request: dict, edit: dict) -> tuple[dict, dict]:
