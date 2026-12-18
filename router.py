@@ -78,8 +78,17 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
     aliases.update(known)
     variable_names = "|".join(re.escape(name) for name in sorted(aliases, key=len, reverse=True))
     direct = text.rstrip(".")
-    if direct in {"and", "आणि", "और"}:
+    if direct in {"and", "आणि", "और", "tell me about", "what is", "explain me", "click"}:
         return Intent("clarify", 0.5, {"reason": "incomplete"})
+    if mode == 'tutor' and direct in {
+        'same question', 'the same question', 'answer the same question',
+        'explain again', 'sorry explain', 'please explain', 'explain it',
+        'तोच प्रश्न', 'पुन्हा समजावून सांग', 'वही सवाल', 'फिर समझाओ',
+    }:
+        return Intent('reexplain')
+    short_language = re.fullmatch(r'(?:in|explain in|say it in|answer in)\s+(.+)', direct)
+    if short_language and short_language[1] in LANGUAGES:
+        return Intent('language', values={'value': LANGUAGES[short_language[1]], 'explain': True})
     if re.fullmatch(r"(?:मला\s+)?मराठी(?:मध्ये|त)?\s+(?:explain\s+कर|समजावून\s+सांग(?:ा)?|सांग(?:ा)?)", direct) or re.fullmatch(
         r"(?:mala\s+)?marathi(?:t|madhe|\s+madhe)?\s+(?:sang|sanga|song|explain\s+kar)", direct
     ):

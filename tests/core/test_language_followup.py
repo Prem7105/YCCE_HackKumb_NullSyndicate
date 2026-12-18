@@ -6,6 +6,50 @@ from router import classify
 
 
 class LanguageFollowupTests(unittest.IsolatedAsyncioTestCase):
+    async def test_reported_kcl_followups_keep_original_question(self):
+        voice = app.VoiceConnection(None, {}, None)
+        state = voice.state
+        voice.stream_tutor = AsyncMock()
+        voice.speak_local = AsyncMock()
+        with patch.object(app, 'USE_INDIC_ADAPTERS', False), patch.object(app, 'TOKEN_EVAL_MODE', 'optimized'):
+            for turn, text, language in [(1, 'What is KCL?', 'mr-IN'),
+                                         (2, 'In English.', 'en-IN'),
+                                         (3, 'Same question.', 'en-IN'),
+                                         (4, 'In Hindi.', 'hi-IN'),
+                                         (5, 'Sorry explain.', 'hi-IN')]:
+                state.start_turn(turn)
+                state.question = text
+                await voice.respond(turn, language if turn == 1 else 'mr-IN')
+                self.assertEqual(state.question, 'What is KCL?')
+                self.assertEqual(voice.stream_tutor.await_args.args[:2], (turn, language))
+                self.assertEqual(state.last_question, 'What is KCL?')
+            state.start_turn(6)
+            state.question = 'Tell me about.'
+            calls = voice.stream_tutor.await_count
+            await voice.respond(6, 'hi-IN')
+            self.assertEqual(voice.stream_tutor.await_count, calls)
+            self.assertEqual(state.last_question, 'What is KCL?')
+        self.assertEqual(list(state.completed), [])
+
+    async def test_new_question_replaces_memory_and_empty_session_clarifies(self):
+        voice = app.VoiceConnection(None, {}, None)
+        state = voice.state
+        voice.stream_tutor = AsyncMock()
+        voice.speak_local = AsyncMock()
+        with patch.object(app, 'USE_INDIC_ADAPTERS', False), patch.object(app, 'TOKEN_EVAL_MODE', 'optimized'):
+            state.start_turn(1)
+            state.question = 'Same question'
+            await voice.respond(1, 'en-IN')
+            voice.stream_tutor.assert_not_awaited()
+            voice.speak_local.assert_awaited_once()
+            for turn, text in [(2, 'What is KCL?'), (3, 'What is binary search?'), (4, 'In Hindi')]:
+                state.start_turn(turn)
+                state.question = text
+                await voice.respond(turn, 'en-IN')
+            self.assertEqual(state.question, 'What is binary search?')
+            self.assertEqual(state.last_question, 'What is binary search?')
+            self.assertEqual(voice.stream_tutor.await_args.args[:2], (4, 'hi-IN'))
+
     def test_reported_marathi_commands_and_incomplete_fragment(self):
         for text in ('Mala Marathit song.', 'मराठीमध्ये explain कर.', 'मला मराठीत सांग'):
             intent = classify(text)

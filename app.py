@@ -1406,6 +1406,9 @@ class VoiceConnection:
             if name == "reset":
                 self.control_event(SessionControl(event="reset"))
             return
+        if name == 'reexplain':
+            await self.speak_local(turn, lang, localized('missing_repeat', lang))
+            return
         if name == "language":
             state.preference = options["value"]
             if state.preference != "auto":
@@ -1746,6 +1749,11 @@ class VoiceConnection:
                 state.preference = state.language = lang = intent.values['value']
                 self.mark('language.changed', turn, preference=state.preference)
                 state.question = state.last_question
+                intent = classify(state.question, variables, mode=state.mode)
+            elif intent.intent == 'reexplain' and state.last_question:
+                state.question = state.last_question
+                if state.preference != 'auto':
+                    state.language = lang = state.preference
                 intent = classify(state.question, variables, mode=state.mode)
             elif intent.intent in {'question', 'binary_search'} and state.mode == 'tutor':
                 if normalize(state.question).rstrip('.') not in {'hello', 'hi', 'नमस्ते', 'नमस्कार'}:
