@@ -21,3 +21,12 @@
 
 ## Reproduction
 With dependencies installed, run python bench.py score results.json to recompute the table metrics from recorded trials. [Add exact frozen evidence location and live replay instructions before submission.]
+
+## Pre-integration QA (not live results)
+The independent evaluation utilities were checked against synthetic fixtures:
+strict threshold boundaries, incomplete trials, multiple interruption attempts,
+noise mixing and calibrated visual trace analysis. No real voice recordings,
+provider timing, token savings or physical display/audio measurements have been
+collected in this pre-integration run. Keep the Results table pending until the
+integrated candidate is tested. The starter audio queue regression is a
+synthetic worklet test, not independent audible cutoff evidence.
