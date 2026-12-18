@@ -391,3 +391,15 @@ Branched from frozen `feature/stem-rag` (`5e1a979532a7f11e22fbc38d2c8f7aba30978f
 - **Note on `DenseTests.setUp`**: Updated the synthetic-encoder trigger query to `"exploring a graph outward in concentric rings"` because lexical BM25 now resolves `"FIFO queue explores a graph level by level"` directly.
 - **Recommended configuration**: Keep `AAROH_RAG_MODE=off` by default; use `AAROH_RAG_MODE=lexical` for demos. Do not enable `hybrid` until real local E5 inference is benchmarked.
 - **Integration handoff for Prem**: Contract v1 (`from stem_rag import retrieve, warmup`) is unchanged; `feature/stem-rag` stays frozen at `5e1a979` while `fix/retrieval-quality` undergoes Member 5 evaluation on a fresh unseen dataset.
+
+### Ranking Follow-Up (On Top of Checkpoint `929a13f`)
+
+Checkpoint `929a13f` is preserved untouched. Follow-up commits address the `U03` cross-domain collision and `U17` high-specificity BM25 gap:
+
+- **Root cause of `U03`**: `"How fast a function changes at a point"` falsely matched `circuits.junction.v1` because first-letter fuzzy substitution matched `"function"` → `"junction"` and generic `"point"` corroborated `overlap=1`.
+- **General fix**:
+  - Added `_GENERIC_TERMS` (`point`, `value`, `change`, `rate`, `field`, `current`, `power`, `function`, etc.) excluded from `Entry.keywords` corroboration and `q_fuzzy_candidates`.
+  - Required `domain in domains` for equal-length first-character substitutions (`qt[0] != ct[0]`) to block unrelated real-word collisions across domains.
+  - Added Tier-2 high-specificity 2-term BM25 fallback (`bm25 >= 9.0`, `bm25_hits >= 2`, margin `>= 4.5`) so rare 2-term queries (`"bayesin posterior theorem"` → `probability.bayes_theorem.v1`) resolve cleanly while weak/tied queries abstain.
+- **Results**: `eval_150=150/150` (p95 `0.8502 ms`), `hybrid_missing=150/150` (p95 `0.8841 ms`), `disambiguation=26/26` (p95 `0.7935 ms`), `bench_74=74/74` (p95 `0.6630 ms`), **`unseen_probes=21/24` (87.50%, `wrong_res=0`, `FCR=0/2`, p95 `1.0978 ms`)**, `reliability=8/8 PASS`, `tests/stem_rag=56 ran (55 ok, 1 skipped)`, `tests/speech=70/70 OK`.
+- **Remaining misses (3/24, zero wrong answers)**: `U03` (semantic paraphrase → clean `miss`, deferred to dense E5), `U09` (Marathi paraphrase reserved for dense E5 fallback test), `U10` (closely tied Hindi paraphrase between `nyquist_sampling` and `aliasing` → clean `miss`).

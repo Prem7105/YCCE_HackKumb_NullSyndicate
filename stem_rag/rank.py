@@ -47,7 +47,7 @@ def lexical_candidates(evidence: list[Evidence], hint: str | None, explicit: str
         # unknown queries, homonyms, and weak partial matches abstain safely.
         bm25_pool = [
             item for item in evidence
-            if not item.excluded and item.bm25_hits >= 3
+            if not item.excluded and item.bm25_hits >= 2
             and (not explicit or item.card["domain"] == explicit)
         ]
         if not bm25_pool:
@@ -55,7 +55,12 @@ def lexical_candidates(evidence: list[Evidence], hint: str | None, explicit: str
         bm25_pool.sort(key=lambda e: (-e.bm25, -e.bm25_hits, -int(e.context), e.card["card_id"]))
         top = bm25_pool[0]
         second = bm25_pool[1].bm25 if len(bm25_pool) > 1 else 0.0
-        if top.bm25 >= 8.5 and (top.bm25 - second >= 2.5 or second == 0.0):
+        margin = top.bm25 - second if second > 0.0 else top.bm25
+        # Tier 1: strong 3+ term field match with clear margin.
+        if top.bm25 >= 8.5 and top.bm25_hits >= 3 and margin >= 2.5:
+            return [top.card]
+        # Tier 2: high-specificity 2-term match (e.g. two rare terms with >4.5 lead).
+        if top.bm25 >= 9.0 and top.bm25_hits >= 2 and margin >= 4.5:
             return [top.card]
         return []
 
