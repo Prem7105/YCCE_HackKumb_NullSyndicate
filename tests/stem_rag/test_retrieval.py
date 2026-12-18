@@ -548,6 +548,96 @@ assert not ({"app", "session", "providers", "tutor", "stt", "httpx", "onnxruntim
             "miss",
         )
 
+    def test_cross_domain_safety_all_contrast_pairs_and_context_precedence(self):
+        # 1. Resistance: non-electrical/mechanical/medical/social senses abstain across locales
+        for locale, query in (
+            ("en-IN", "Air resistance in physics"),
+            ("en-IN", "How does air resistance affect a falling ball?"),
+            ("en-IN", "What is wind resistance on a cyclist?"),
+            ("en-IN", "Explain aerodynamic drag and resistance"),
+            ("en-IN", "What is antibiotic resistance in bacteria?"),
+            ("en-IN", "Explain thermal resistance of insulation"),
+            ("en-IN", "corrosion resistance of stainless steel"),
+            ("en-IN", "vascular resistance in cardiology"),
+            ("hi-IN", "भौतिकी में हवा का प्रतिरोध क्या है?"),
+            ("hi-IN", "वायु प्रतिरोध गिरती गेंद पर क्या प्रभाव डालता है?"),
+            ("mr-IN", "भौतिकशास्त्रात हवेचा रोध म्हणजे काय?"),
+            ("hi-IN", "hawa ka pratirodh kya hota hai"),
+            # Mixed-language paraphrase outside existing benchmarks
+            ("mr-IN", "falling ball var air resistance kasa kaam karto"),
+        ):
+            with self.subTest(resistance_negative=query):
+                self.assertEqual(retrieve(request(query, locale))["status"], "miss")
+        # Soft domain_hint must not force an unsupported physics query into circuits
+        self.assertEqual(
+            retrieve(request("Air resistance in physics", domain_hint="circuits"))["status"],
+            "miss",
+        )
+        # Positive electrical resistance still resolves accurately
+        for query in (
+            "What is electrical resistance in ohms?",
+            "resistance of a wire in a circuit",
+            "What is Ohm's law for a 10 ohm resistor?",
+        ):
+            with self.subTest(resistance_positive=query):
+                res = retrieve(request(query))
+                self.assertEqual((res["status"], res["hits"][0]["card_id"]),
+                                 ("resolved", "circuits.ohms_law.v1"))
+
+        # 2. Current, 3. Power, 4. Force, 5. Bias, 6. Node, 7. Function, 8. Frequency, 9. Weight, 10. Root
+        for locale, query in (
+            ("en-IN", "Explain current developments in AI policy"),
+            ("en-IN", "Who is the current prime minister?"),
+            ("en-IN", "What is the current exchange rate?"),
+            ("hi-IN", "समुद्र की धारा कैसे बहती है?"),
+            ("mr-IN", "नदीचा प्रवाह आणि धारा म्हणजे काय?"),
+            ("mr-IN", "वर्तमान समाचार और चालू घडामोडी"),
+            ("en-IN", "Explain muscle power and willpower"),
+            ("en-IN", "What is horsepower of a car engine?"),
+            ("en-IN", "Explain electrical force between two charges"),
+            ("en-IN", "What is Coulomb force between charges?"),
+            ("en-IN", "What is mechanical force in newtons?"),
+            ("en-IN", "Explain implicit bias in hiring decisions"),
+            ("en-IN", "What is selection bias in clinical trials?"),
+            ("mr-IN", "समाजातील पक्षपात म्हणजे काय?"),
+            ("hi-IN", "समाज में पक्षपात क्या होता है?"),
+            ("en-IN", "What is a Kubernetes worker node?"),
+            ("en-IN", "Explain a cluster node in Docker Swarm"),
+            ("en-IN", "What is a continuous function in calculus?"),
+            ("en-IN", "What is a programming function in Python?"),
+            ("en-IN", "What is signal frequency in hertz?"),
+            ("en-IN", "What is cumulative frequency of exam scores?"),
+            ("en-IN", "What is my weight in pounds?"),
+            ("en-IN", "Explain weight of a barbell in grams"),
+            ("hi-IN", "शरीर का वजन कैसे कम करें?"),
+            ("mr-IN", "शरीराचे वजन कमी कसे करावे?"),
+            ("en-IN", "What is the square root of 16?"),
+            ("en-IN", "What is the root of a binary tree?"),
+            ("mr-IN", "झाडाची मुळे आणि पाण्याचे शोषण"),
+            ("hi-IN", "पेड़ की जड़ क्या करती है?"),
+            ("en-IN", "blood sugar level and limit"),
+            ("en-IN", "acid and base reaction in chemistry"),
+            ("en-IN", "court order in law"),
+        ):
+            with self.subTest(cross_domain_negative=query):
+                res = retrieve(request(query, locale))
+                self.assertEqual(res["status"], "miss", res)
+
+        # Phase 2 context precedence (Contract v1):
+        # - soft domain_hint orders choices without suppressing genuine ambiguity
+        soft = retrieve(request("What is power?", domain_hint="circuits"))
+        self.assertEqual(soft["status"], "clarify")
+        self.assertEqual(soft["choices"][0]["domain"], "circuits")
+        # - explicit_domain (or confirmed active lesson mapped by M1) resolves deterministically
+        hard = retrieve(request("What is power?", explicit_domain="circuits"))
+        self.assertEqual((hard["status"], hard["hits"][0]["card_id"]),
+                         ("resolved", "circuits.electric_power.v1"))
+        # - conflicting new subject evidence overrides soft hint and recent concept
+        switched = retrieve(request("What is a node in a graph?", domain_hint="circuits",
+                                    recent_concepts=["junction"]))
+        self.assertEqual((switched["status"], switched["hits"][0]["card_id"]),
+                         ("resolved", "graph.vertex.v1"))
+
 
 class DenseTests(unittest.TestCase):
     def setUp(self):

@@ -56,19 +56,52 @@ _PHRASE_CLUES = {
 
 # Common out-of-taxonomy homonyms that otherwise contain a valid alias.
 _UNSUPPORTED = {
-    "node": ("lymph", "node js", "nodejs", "dom node", "blockchain", "network server", "लसीका"),
+    "node": ("lymph", "node js", "nodejs", "dom node", "html", "xml", "blockchain", "bitcoin",
+             "ethereum", "network server", "kubernetes", "k8s", "docker", "swarm", "cluster",
+             "worker", "लसीका"),
     "sample": ("blood", "urine", "tissue", "perfume", "blood sample", "soil"),
     "weight": ("mass", "gravity", "physical", "body", "kilograms", "newtons", "वस्तुमान",
-               "द्रव्यमान", "किलोग्राम", "human", "person", "object", "weighing"),
-    "power": ("political", "politics", "government", "superpower", "purchasing power"),
-    "bias": ("social", "racial", "gender", "cognitive", "confirmation bias", "media"),
+               "द्रव्यमान", "किलोग्राम", "human", "person", "object", "weighing", "pound",
+               "pounds", "lb", "lbs", "gram", "grams", "ounce", "oz", "barbell", "dumbbell",
+               "diet", "gym", "weight loss", "शरीर", "शरीराचे", "पाउंड", "ग्राम", "गुरुत्वाकर्षण",
+               "sharir", "sharirache", "vajan kami"),
+    "power": ("political", "politics", "government", "superpower", "purchasing power",
+              "muscle power", "willpower", "horsepower", "military power", "firepower",
+              "manpower"),
+    "bias": ("social", "racial", "gender", "cognitive", "confirmation bias", "media",
+             "implicit", "selection bias", "survivorship", "unconscious", "hiring",
+             "clinical trial", "clinical trials", "society", "journalism", "समाज",
+             "समाजातील", "सामाजिक", "राजकीय", "जाती", "लिंग", "samaj", "samajatil", "samajik"),
     "gradient": ("css", "color", "colour", "road gradient", "pressure gradient", "temperature gradient"),
     "current": ("ocean", "river", "current affairs", "current date", "current time", "current events",
                 "current account", "current news", "current location", "current president",
                 "current weather", "current year", "current month", "current price",
                 "current version", "current status", "current situation", "current trend",
-                "current temperature"),
-    "limit": ("speed limit", "credit limit", "age limit", "time limit"),
+                "current temperature", "prime minister", "exchange rate", "market share",
+                "legislation", "economy", "समुद्र", "समुद्री", "नदी", "नदीचा", "समाचार",
+                "घडामोडी", "samudra", "nadi"),
+    "ohms_law": ("air", "wind", "aerodynamic", "drag", "fluid", "water", "thermal",
+                 "insulation", "rolling", "tire", "tyre", "friction", "antibiotic",
+                 "bacteria", "bacterial", "immune", "insulin", "drug", "disease",
+                 "antimicrobial", "political", "civil", "peaceful", "social", "military",
+                 "gym", "training", "exercise", "muscle", "falling", "ball", "parachute",
+                 "projectile", "हवा", "वायु", "हवेचा", "हवेतील", "घर्षण", "प्रतिजैविक",
+                 "औषध", "राजकीय", "शारीरिक", "चेंडू", "hawa", "vayu", "havecha", "gharshan"),
+    "limit": ("speed limit", "credit limit", "age limit", "time limit", "blood sugar",
+              "glucose", "cholesterol", "alcohol", "calorie", "highway", "memory limit",
+              "rate limit", "budget", "spending", "storage", "data limit"),
+}
+
+# Polysemous single-word aliases (keyed by card["concept"]) that must have
+# independent domain/unit evidence when used inside a multi-word query (while
+# still resolving on bare 1-word alias lookups or explicit domain overrides).
+_POLYSEMOUS_SINGLES = {
+    "ohms_law": frozenset({"resistance", "प्रतिरोध", "रोध", "pratirodh", "rodh"}),
+    "current": frozenset({"current", "धारा", "प्रवाह", "करंट"}),
+    "limit": frozenset({"limit", "सीमा"}),
+}
+_SELF_CLUES = {
+    "circuits": frozenset({"current", "धारा", "प्रवाह", "करंट"}),
 }
 _NEGATE = frozenset("not except excluding without nahi nahin नको नहीं नाही".split())
 _LANGUAGE = frozenset("""english hindi marathi हिंदी हिन्दी मराठी मराठीत मराठीमध्ये
@@ -126,6 +159,13 @@ _GENERIC_TERMS = frozenset("""point points value values change changes changing 
     field fields current power function functions number numbers total where equals equal
     using gives given small large first second single between higher lower based means
     called known""".split())
+
+_GENERIC_STEMS = frozenset({
+    "point", "value", "chang", "change", "rate", "field", "current", "power",
+    "function", "number", "total", "where", "equal", "using", "give", "given",
+    "small", "large", "first", "second", "single", "between", "higher", "lower",
+    "base", "mean", "call", "known",
+})
 
 
 def _normalize_spelling(token: str) -> str:
@@ -237,10 +277,12 @@ def _content_stems(text: str) -> list[str]:
     toks = words(text).split()
     out = []
     for t in toks:
-        if t in _STOPWORDS or t in _NEGATE:
+        if t in _STOPWORDS or t in _NEGATE or t in _GENERIC_TERMS:
             continue
         if len(t) >= 2:
-            out.append(_stem_token(t))
+            stem = _stem_token(t)
+            if stem not in _GENERIC_STEMS:
+                out.append(stem)
     return out
 
 
@@ -491,6 +533,26 @@ def analyze(query: str, entries: tuple[Entry, ...], explicit: str | None = None)
         # Recognize one observed truncation in an explicitly calculus query.
         if concept == "derivative" and "calculus" in domains and "derivativ" in unique:
             strength = max(strength, 3)
+        # Positive domain gating for highly polysemous single-word aliases in
+        # multi-word queries: bare "resistance", "current", or "limit" must carry
+        # independent domain/unit evidence (or an explicit domain override) instead
+        # of forcing an unrelated STEM card on everyday or physics questions.
+        poly = _POLYSEMOUS_SINGLES.get(concept)
+        if poly and strength == 3 and len(tokens) > 1:
+            non_poly_hit = any(
+                a not in poly and contains(text, a) for a in entry.aliases
+            ) or any(p.search(raw) for p in entry.symbols)
+            if not non_poly_hit:
+                self_clues = _SELF_CLUES.get(domain, frozenset())
+                other_ctx = bool(
+                    (context_tokens & (_DOMAIN_TERMS[domain] - self_clues))
+                    or any(contains(text, p) for p in _PHRASE_CLUES.get(domain, ()))
+                )
+                unit_hit = bool(entry.units & units) or (
+                    domain == "circuits" and bool(units & {"Ω", "kΩ", "V", "mV", "A", "mA", "μA", "C", "s"})
+                )
+                if not (other_ctx or unit_hit or explicit == domain):
+                    continue
         if focus and concept != focus[1] and strength <= 3:
             continue
         # Explicit selection supersedes implicit context on a shared term.
@@ -503,10 +565,12 @@ def analyze(query: str, entries: tuple[Entry, ...], explicit: str | None = None)
         bm25_score = 0.0
         bm25_hits = 0
         dl_norm = k1 * (1.0 - b + b * (entry.doc_len / avgdl))
+        matched_stems = set()
         for stem in q_stems:
             tf = entry.term_counts.get(stem, 0)
             if tf:
                 bm25_hits += 1
+                matched_stems.add(stem)
                 bm25_score += idf.get(stem, 0.0) * (tf * (k1 + 1.0)) / (tf + dl_norm)
         if q_dev_trigrams and entry.dev_trigrams:
             shared_tri = len(q_dev_trigrams & entry.dev_trigrams)
@@ -522,28 +586,35 @@ def analyze(query: str, entries: tuple[Entry, ...], explicit: str | None = None)
                     or quantity_units and not unit and not quantity_units <= parameters):
                 continue
         # Bounded Damerau-Levenshtein distance-1 typo recovery on long non-ambiguous
-        # alias/concept words, requiring independent corroborating evidence so isolated
-        # unknown contexts (e.g. "financial derivativ") continue to abstain cleanly.
+        # alias/concept words. Skip plain inflections/plurals (same stem) and require
+        # independent corroboration from *other* tokens so a single word can never
+        # self-corroborate (e.g. "charges" -> "charge").
         if strength == 0 and q_fuzzy_candidates and entry.fuzzy_terms:
             fuzzy_hits = 0
             first_char_same = False
+            fuzzy_stems = set()
             for qt in q_fuzzy_candidates:
                 if qt in entry.fuzzy_terms:
                     continue
+                q_stem = _stem_token(qt)
                 for ct in entry.fuzzy_terms:
+                    # Never treat plain plural/inflection suffix differences as typos.
+                    if qt in (ct + "s", ct + "es", ct + "d", ct + "ed") or ct in (qt + "s", qt + "es"):
+                        break
                     if _is_osa_distance_one(qt, ct):
-                        # First-letter substitution frequently collides unrelated real
-                        # words across domains (e.g. "function" vs "junction", "bound"
-                        # vs "sound"). Require domain context or multiple fuzzy hits.
                         if len(qt) == len(ct) and qt[0] != ct[0] and qt[1:] == ct[1:]:
                             if domain in domains:
                                 fuzzy_hits += 1
+                                fuzzy_stems.add(q_stem)
                         else:
                             fuzzy_hits += 1
                             first_char_same = True
+                            fuzzy_stems.add(q_stem)
                         break
+            other_bm25 = len(matched_stems - fuzzy_stems)
+            other_kw = len({w for w in (unique & entry.keywords) if _stem_token(w) not in fuzzy_stems})
             if fuzzy_hits and (fuzzy_hits >= 2 or domain in domains
-                               or (first_char_same and (overlap >= 1 or bm25_hits >= 1))):
+                               or (first_char_same and (other_kw >= 1 or other_bm25 >= 1))):
                 strength = 3
         excluded = any(contains(text, phrase) for phrase in entry.exclusions)
         # In a comparison the other named domain is a proposed alternative.
