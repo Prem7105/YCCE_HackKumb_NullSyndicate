@@ -54,11 +54,12 @@ async function initialize() {
  // retaining every superseded epoch until the model finishes loading.
  if (loading) return
  loading = true
+ const start = performance.now()
  try {
   if (!model) await load()
   if (stream.failed) return
   stream.ready = true
-  reply(stream, 'vad.ready')
+  reply(stream, 'vad.ready', {workerInitMs:performance.now()-start})
  } catch (error) { fail(stream, 'initialization', error) }
  finally { loading = false }
 }
@@ -75,7 +76,8 @@ async function drain() {
     s.state = result.state
     s.context.set(window.samples.subarray(448))
     reply(s, 'vad.score', {sequence:window.sequence, startFrame:window.startFrame,
-          endFrame:window.endFrame, probability:result.probability, inferenceMs:performance.now()-start})
+          endFrame:window.endFrame, probability:result.probability, inferenceMs:performance.now()-start,
+          workerQueueMs:start-window.queuedAt})
    } catch (error) { fail(s, 'inference', error) }
   }
  } finally { busy = false }
@@ -102,6 +104,7 @@ self.onmessage = ({data:d}) => {
  if (stream.queue.length >= 4) { fail(stream, 'backlog', 'Inference queue full'); return }
  stream.sequence++
  stream.end = d.endFrame
+ d.queuedAt = performance.now()
  stream.queue.push(d)
  drain()
 }

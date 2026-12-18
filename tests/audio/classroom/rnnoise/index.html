@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aaroh · RNNoise lab</title>
+<link rel="stylesheet" href="lab.css">
+<main>
+  <header><strong>AAROH &nbsp; / &nbsp; AUDIO LAB</strong><span>LOCAL ONLY</span></header>
+  <h1>Speech in noise</h1>
+  <p>Compare the original microphone signal with RNNoise. Audio stays in memory.
+     Speaker monitoring is off.</p>
+  <section>
+    <div class="row">
+      <button id="mic">Start microphone</button>
+      <label><input type="checkbox" id="enhance" disabled> Enable RNNoise</label>
+      <span role="status" id="status">Microphone off</span>
+    </div>
+    <div class="meter"><b>Original</b><meter min="-96" max="0" value="-96"></meter><output>—</output></div>
+    <div class="meter"><b>Enhanced</b><meter min="-96" max="0" value="-96"></meter><output>—</output></div>
+    <p>RMS in dBFS. Floor estimates use the quietest 10th percentile of recent blocks.</p>
+    <dl>
+      <div><dt>Floor · original / enhanced</dt><dd id="floor">—</dd></div>
+      <div><dt>Worker &amp; model</dt><dd id="model">Disabled</dd></div>
+      <div><dt>Compute / round trip</dt><dd id="speed">—</dd></div>
+      <div><dt>Signal lag estimate</dt><dd>13 ms on clean replay</dd></div>
+      <div><dt>Queue / peak / dropped</dt><dd id="queue">—</dd></div>
+      <div><dt>Track → context → model</dt><dd id="rates">—</dd></div>
+    </dl>
+  </section>
+  <section>
+    <h2>Paired Silero replay</h2>
+    <p>Run the same public speech and simulated noise through two independent detectors.
+       Allow about 75 seconds with this tab in the foreground. No microphone needed.</p>
+    <div class="row"><button id="replay">Run comparison</button><span role="status" id="progress"></span></div>
+    <div id="results"></div>
+  </section>
+  <footer>Phase 6 · Experimental · Software timing only</footer>
+</main>
+<script type="module" src="app.mjs"></script>
+</html>
