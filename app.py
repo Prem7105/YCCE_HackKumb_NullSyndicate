@@ -771,7 +771,10 @@ class VoiceConnection:
             state.preference = event.value
             self.mark("language.changed", preference=event.value)
         elif isinstance(event, PlaybackReceipt):
+            previous_mode = state.mode
             if state.receipt(event):
+                if state.mode != previous_mode:
+                    self.emit("mode", value=state.mode)
                 render_ms = None
                 if (event.event == "playback.start" and event.clause == state.first_playback_clause
                         and state.speech_end_frame is not None):
@@ -1164,6 +1167,22 @@ class VoiceConnection:
                 reported_counts = vars(reported)
             if reported is not None and "_started" in attempt:
                 self.state.finish_attempt(turn, attempt, "ok", reported_counts)
+            # Core owns the learning state. Member 3's legacy TutorTurn may
+            # propose a rubric-backed question, but it is activated only by
+            # the browser's playback receipt. We deliberately do not pass a
+            # second Viva/transfer state into tutor(), so answers have one
+            # authoritative grader: Core's grade_viva_record call below.
+            candidate_viva = getattr(result, "viva", None)
+            candidate_question = getattr(candidate_viva, "current", None)
+            if output.clause is not None and candidate_question is not None:
+                from providers.core import viva_question_payload
+                payload = viva_question_payload(candidate_question)
+                if (isinstance(payload, dict) and isinstance(payload.get("prompt"), str)
+                        and payload.get("speech_question") is candidate_question):
+                    output.clause.viva_question = payload
+                    output.clause.topic = payload.get("topic")
+            elif output.clause is not None and getattr(result, "teach_back_requested", False):
+                output.clause.learning_mode = "teach_back"
             output.finish(history)
             if output.clause and output.clause.samples:
                 provider_seen("chat.sarvam-legacy")
@@ -1562,6 +1581,23 @@ class VoiceConnection:
 
         if state.mode == "viva" and active["status"] != "pending":
             await self.speak_local(turn, lang, localized("viva_next", lang))
+            return
+        if active and active.get("speech_question") is not None:
+            if any(item.get("turn") == turn for item in active["attempts"]):
+                return
+            from providers.core import grade_viva_record
+            grade = grade_viva_record(active, state.question, clear=bool(state.question.strip()))
+            active["speech_question"] = grade.question
+            active["used_hint"] = active["used_hint"] or grade.attempt.hint_used
+            outcome = grade.attempt.outcome
+            result = "correct" if outcome in {"independent", "assisted"} else outcome
+            status = state.record_answer(state.question, result, "indic_learning")
+            if grade.question.finished and status == "unresolved":
+                active["status"] = "unresolved"
+            await self.speak_local(
+                turn, lang, grade.feedback,
+                correction=grade.resolved_concept,
+            )
             return
         if active and "expected" in active and TOKEN_EVAL_MODE != "baseline":
             result = grade_quantity(state.question, active["expected"])

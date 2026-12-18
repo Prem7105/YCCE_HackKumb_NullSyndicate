@@ -20,6 +20,7 @@ class ClauseState:
     topic: str | None = None
     viva_question: dict | None = None
     viva_hint_id: str | None = None
+    learning_mode: str | None = None
     correction: str | None = None
     question: str = ""
     samples: int = 0
@@ -393,6 +394,8 @@ class Session:
             self.topic = clause.topic
             if clause.topic not in self.topics:
                 self.topics.append(clause.topic)
+        if clause.learning_mode == "teach_back" and self.mode == "tutor":
+            self.mode = "teach_back"
         if clause.viva_question:
             self.open_question(clause.viva_question, clause.turn, clause.clause)
         if clause.correction:
@@ -476,6 +479,11 @@ class Session:
         self.mode = value
 
     def open_question(self, question: dict, turn: int, clause: int):
+        # Member 3 may propose a private, rubric-backed question through TutorTurn.
+        # Core activates it only at the playback receipt, then owns its public ID
+        # and subsequent scoring lifecycle.
+        if question.get("speech_question") is not None and self.mode == "tutor":
+            self.mode = "viva"
         if self.mode != "viva":
             return
         if self.viva is not None and self.viva["status"] == "pending":
