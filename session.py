@@ -18,6 +18,9 @@ class ClauseState:
     calculation: dict | None = None
     cursor: object | None = None
     topic: str | None = None
+    viva_question: dict | None = None
+    viva_hint_id: str | None = None
+    correction: str | None = None
     question: str = ""
     samples: int = 0
     sent_samples: int = 0
@@ -78,6 +81,7 @@ class Session:
         self.preference = "auto"
         self.mode = "tutor"
         self.topic = None
+        self.topics = deque(maxlen=24)
         self.terms = []
         self.terms_revision = 0
         self.pending_terms = None
@@ -203,7 +207,9 @@ class Session:
         if clause.text:
             self.completed.append({
                 "turn": clause.turn, "clause": clause.clause, "question": clause.question,
-                "text": clause.text, "formula": clause.formula,
+                "text": clause.text, "formula": clause.formula, "topic": clause.topic,
+                "calculation": {key: clause.calculation[key] for key in ("value", "unit", "steps")}
+                if clause.calculation else None,
             })
         if clause.scene is not None:
             self.completed_scene = clause.scene
@@ -211,6 +217,14 @@ class Session:
             self.completed_visual_clause = (clause.turn, clause.clause)
         if clause.topic:
             self.topic = clause.topic
+            if clause.topic not in self.topics:
+                self.topics.append(clause.topic)
+        if clause.viva_question:
+            self.open_question(clause.viva_question, clause.turn, clause.clause)
+        if clause.viva_hint_id is not None and self.viva and self.viva["id"] == clause.viva_hint_id:
+            self.viva["used_hint"] = True
+        if clause.correction:
+            self.remember_misconception(clause.correction, corrected=True)
         if clause.formula:
             self.formula = clause.formula
         if clause.calculation:
@@ -258,6 +272,59 @@ class Session:
             messages.append({"role": "assistant", "content": " ".join(clauses)[:1024]})
         return messages
 
+    def set_mode(self, value: str):
+        if self.mode == value:
+            return
+        if self.viva is not None and self.viva["status"] == "pending":
+            self.viva["status"] = "unresolved"
+        self.viva = None
+        self.mode = value
+
+    def open_question(self, question: dict, turn: int, clause: int):
+        if self.mode != "viva":
+            return
+        if self.viva is not None and self.viva["status"] == "pending":
+            self.viva["status"] = "unresolved"
+        self.viva = {
+            **question, "id": f"{turn}:{clause}", "turn": turn,
+            "used_hint": False, "attempts": [], "status": "pending",
+        }
+        self.learning.append(self.viva)
+
+    def record_answer(self, text: str, result: str, source: str):
+        question = self.viva
+        if question is None or question["status"] != "pending":
+            return None
+        if any(item["turn"] == self.turn for item in question["attempts"]):
+            return None
+        status = result
+        if result == "correct":
+            status = "assisted" if question["used_hint"] else "independent"
+            question["status"] = status
+        question["attempts"] = [
+            *question["attempts"][-7:],
+            {"turn": self.turn, "text": text[:512], "status": status, "source": source},
+        ]
+        return status
+
+    def learning_snapshot(self) -> list[dict]:
+        public = ("id", "turn", "topic", "prompt", "status", "used_hint", "attempts", "kind", "text", "feedback")
+        return [{key: record[key] for key in public if key in record} for record in self.learning]
+
+    def viva_counts(self) -> dict:
+        counts = {"independent": 0, "assisted": 0, "unresolved": 0, "ungraded": 0}
+        for record in self.learning:
+            if not record.get("prompt"):
+                continue
+            status = record["status"]
+            if status in {"independent", "assisted"}:
+                counts[status] += 1
+            elif record.get("attempts") and all(item["status"] == "ungraded" for item in record["attempts"]):
+                counts["ungraded"] += 1
+            else:
+                counts["unresolved"] += 1
+        return counts
+
     def remember_misconception(self, concept: str, corrected: bool = False) -> None:
         key = " ".join(concept.casefold().split())[:160]
         if key:
@@ -273,8 +340,11 @@ class Session:
             "last_visible_step": self.last_visible_step, "completed_scene": self.completed_scene,
             "completed": list(self.completed), "interrupted": list(self.interrupted),
             "bookmarks": list(self.bookmarks), "pending_doubts": list(self.doubts),
-            "learning": list(self.learning), "misconceptions": self.misconceptions.copy(),
-            "viva": self.viva, "usage": self.usage.snapshot(), "health": self.health,
+            "learning": self.learning_snapshot(), "misconceptions": self.misconceptions.copy(),
+            "topics": list(self.topics), "revision_topics": list(self.topics),
+            "viva": {"counts": self.viva_counts(),
+                     "active_question": self.viva["id"] if self.viva else None},
+            "usage": self.usage.snapshot(), "health": self.health,
         }
 
     def reset(self):

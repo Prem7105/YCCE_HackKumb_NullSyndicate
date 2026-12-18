@@ -12,6 +12,7 @@ class Intent:
 
 
 COMMANDS = {
+    "hint": {"hint", "give me a hint", "hint do", "hint दे", "संकेत दो", "इशारा दे"},
     "stop": {"stop", "pause", "ruko", "ruk jao", "bas", "thamb", "थांब", "थांबा", "रुको", "बस", "रुक जाओ"},
     "repeat": {"repeat", "say that again", "repeat that", "dobara bolo", "punha sang", "दोबारा बोलो", "फिर से बोलो", "पुन्हा सांग", "पुन्हा सांगा"},
     "slow": {"slowly explain", "explain slowly", "slow down", "dheere bolo", "halu sang", "धीरे समझाओ", "धीरे बोलो", "हळू सांग", "हळू सांगा"},
@@ -127,6 +128,11 @@ def classify(text: str) -> Intent:
 
 
 MESSAGES = {
+    "hint_missing": ("Start a viva question first.", "पहले एक viva सवाल शुरू करो।", "आधी एक viva प्रश्न सुरू करा।"),
+    "viva_correct": ("Correct. Say next step for another question.", "सही है। अगले सवाल के लिए next step बोलो।", "बरोबर. पुढच्या प्रश्नासाठी next step म्हणा."),
+    "viva_incorrect": ("Try the calculation again and check the units.", "दोबारा हिसाब लगाओ और units देखो।", "पुन्हा हिशोब करा आणि units तपासा."),
+    "viva_ungraded": ("Please repeat your answer with the units where needed.", "अपना जवाब फिर से बोलो और ज़रूरी units बताओ।", "उत्तर पुन्हा सांगा आणि आवश्यक units सांगा."),
+    "viva_next": ("Name a topic or say next step for another question.", "विषय बताओ या next step बोलो।", "विषय सांगा किंवा next step म्हणा."),
     "language": ("I’ll use this reply language.", "मैं इसी भाषा में जवाब दूँगा।", "मी याच भाषेत उत्तर देईन।"),
     "tutor": ("Tutor mode is active.", "अब हम ट्यूटर मोड में हैं।", "आता ट्यूटर मोड सुरू आहे।"),
     "viva": ("Viva mode is active. Which topic should we start with?", "Viva शुरू है। किस विषय से शुरू करें?", "Viva सुरू आहे. कोणत्या विषयापासून सुरू करूया?"),

@@ -22,7 +22,7 @@ from contracts import (
     SERVER, LanguageChange, ModeChange, Ping, PlaybackReceipt, SessionControl,
     SpeechBoundary, Terms, parse_client, validate_mic,
 )
-from math_engine import MathError, calculate, describe_result, modify
+from math_engine import MathError, calculate, describe_result, grade_quantity, modify
 from router import classify, localized, numeric_candidate, normalize
 from session import Session
 from visual_state import SceneError, SearchCursor, build_scene, describe_scene, validate_scene
@@ -621,7 +621,7 @@ class VoiceConnection:
             self.emit("pong", nonce=event.nonce)
 
     def set_mode(self, value):
-        self.state.mode = value
+        self.state.set_mode(value)
         self.emit("mode", value=value)
 
     async def wait_config(self, provider, revision, terms):
@@ -863,6 +863,7 @@ class VoiceConnection:
             "Start with one direct short sentence, and use at most two sentences. "
             "Use Devanagari for Hindi or Marathi. Speak quantities naturally. Avoid greetings, filler, markdown and derivation traces. "
             "Clarify missing assumptions. After the spoken text, optionally append | and a plain-text formula or concept. "
+            "In revision mode, prioritize topics the learner struggled with and ask one short check. "
             f"Confirmed lesson state: {json.dumps(state.context(), ensure_ascii=False, separators=(',', ':'))[:1400]}"
         )
         messages = [{"role": "system", "content": instruction}, *state.history(),
@@ -963,6 +964,13 @@ class VoiceConnection:
             self.set_mode(options["value"])
             await self.speak_local(turn, lang, localized(state.mode, lang))
             return
+        if name == "hint":
+            active = state.viva
+            if active and active["status"] == "pending":
+                await self.speak_local(turn, lang, active["hint"], viva_hint_id=active["id"])
+            else:
+                await self.speak_local(turn, lang, localized("hint_missing", lang))
+            return
         if name == "notes":
             self.emit("snapshot", state=state.snapshot())
             return
@@ -1034,10 +1042,6 @@ class VoiceConnection:
 
     async def extract_request(self, turn, lang, config):
         state = self.state
-        provider = chat_factory(self.http, self.headers, config)
-        usage = state.usage
-        usage.calls += 1
-        self.mark("llm.started", turn, provider=provider.name, route="structured")
         instruction = (
             "Return a single JSON object. Use only the actual values, units and constraints the learner supplied. "
             "To compute a problem use {\"kind\":\"math\",\"request\":{...}}. "
@@ -1054,7 +1058,15 @@ class VoiceConnection:
             f"Use language {lang} and keep English STEM vocabulary. Confirmed state for resolving references: "
             f"{json.dumps(state.context(), ensure_ascii=False, separators=(',', ':'))[:1000]}"
         )
-        messages = [{"role": "system", "content": instruction}, {"role": "user", "content": state.question}]
+        return await self.request_json(turn, config, instruction, state.question, "structured")
+
+    async def request_json(self, turn, config, instruction, content, route):
+        state = self.state
+        provider = chat_factory(self.http, self.headers, config)
+        usage = state.usage
+        usage.calls += 1
+        self.mark("llm.started", turn, provider=provider.name, route=route)
+        messages = [{"role": "system", "content": instruction}, {"role": "user", "content": content}]
         buffer = ""
         try:
             async with asyncio.timeout(12), aclosing(provider.stream_response(messages, 600)) as stream:
@@ -1106,6 +1118,82 @@ class VoiceConnection:
             pass
         await self.speak_local(turn, lang, localized("clarify_calculation", lang))
 
+    async def learning_reply(self, turn, lang, config, *, next_question=False):
+        state = self.state
+        active = state.viva if state.mode == "viva" else None
+        if state.mode == "viva" and (next_question or active is None):
+            topic = state.topic if next_question else state.question
+            topic = (topic or state.question)[:160]
+            instruction = (
+                f"Write one short viva question about this learner-selected topic in {lang}. "
+                "Return only JSON with short string fields topic, prompt, rubric, hint. "
+                "The hint should guide without revealing the answer. "
+                "If it is a numeric problem, include a fully specified numeric_request with operation calculate, "
+                "variables as named {value,unit} entries, explicit relation {op,args}, target, and output_unit. "
+                "Use add, subtract, multiply, divide or power. State the desired answer unit aloud."
+            )
+            question = await self.request_json(turn, config, instruction, topic, "viva.question")
+            fields = ("topic", "prompt", "rubric", "hint")
+            if any(not isinstance(question.get(key), str) or not question[key].strip() for key in fields):
+                raise ProviderFailure("invalid_viva_question")
+            bounded = {key: question[key].strip()[:360] for key in fields}
+            if question.get("numeric_request") is not None:
+                try:
+                    verified = await self.math_work(calculate, question["numeric_request"])
+                except MathError:
+                    verified = None
+                if verified and isinstance(verified["value"], (int, float)):
+                    bounded["expected"] = {"value": verified["value"], "unit": verified["unit"]}
+            await self.speak_local(turn, lang, bounded["prompt"], viva_question=bounded, topic=bounded["topic"])
+            return
+
+        if state.mode == "viva" and active["status"] != "pending":
+            await self.speak_local(turn, lang, localized("viva_next", lang))
+            return
+        if active and "expected" in active:
+            result = grade_quantity(state.question, active["expected"])
+            status = state.record_answer(state.question, result, "verified_math")
+            response = {"independent": "viva_correct", "assisted": "viva_correct",
+                        "unresolved": "viva_incorrect", "ungraded": "viva_ungraded"}
+            await self.speak_local(turn, lang, localized(response.get(status, "viva_ungraded"), lang))
+            return
+
+        instruction = (
+            f"Assess the following student's explanation in {lang}. "
+            "Return only JSON with result equal to correct, unresolved, or ungraded, "
+            "feedback as one short sentence, and misconception as a short technical concept or empty string. "
+            "Use ungraded if speech is ambiguous or insufficient. Grade against the rubric when supplied. "
+            "When wrong, give a hint that preserves the chance to try again."
+        )
+        content = {"topic": state.topic, "answer": state.question}
+        if active:
+            content.update({"prompt": active["prompt"], "rubric": active["rubric"]})
+        output = await self.request_json(
+            turn, config, instruction, json.dumps(content, ensure_ascii=False), "learning.grade",
+        )
+        result = output.get("result")
+        if result not in ("correct", "unresolved", "ungraded"):
+            result = "ungraded"
+        feedback = output.get("feedback")
+        if not isinstance(feedback, str) or not feedback.strip() or result == "ungraded":
+            feedback = localized("viva_ungraded", lang)
+        misconception = output.get("misconception")
+        if result == "unresolved" and isinstance(misconception, str) and misconception.strip():
+            state.remember_misconception(misconception)
+            if active:
+                active["misconception"] = misconception
+        if active:
+            state.record_answer(state.question, result, config[0])
+        else:
+            state.learning.append({
+                "kind": "teach_back", "turn": turn, "topic": state.topic,
+                "text": state.question[:512], "status": result,
+            })
+        await self.speak_local(
+            turn, lang, feedback, viva_hint_id=active["id"] if active and result == "unresolved" else None,
+            correction=active.get("misconception") if active and result == "correct" else None,
+        )
+
     async def respond(self, turn, lang):
         state = self.state
         if not state.current(turn):
@@ -1113,6 +1201,9 @@ class VoiceConnection:
         try:
             intent = classify(state.question)
             self.mark("intent.classified", turn, intent=intent.intent, confidence=intent.confidence)
+            if intent.intent == "next" and state.mode == "viva":
+                await self.learning_reply(turn, lang, configured_chat(), next_question=True)
+                return
             if intent.intent != "question":
                 state.usage.bypass += 1
                 try:
@@ -1121,6 +1212,11 @@ class VoiceConnection:
                     await self.speak_local(turn, lang, localized("unsorted_array", lang))
                 return
             config = configured_chat()
+            if state.mode in {"viva", "teach_back"}:
+                if state.mode == "viva" and state.viva and "expected" in state.viva:
+                    state.usage.bypass += 1
+                await self.learning_reply(turn, lang, config)
+                return
             if config[0] == "sarvam-legacy":
                 async with asyncio.timeout(25):
                     await self.legacy_reply(turn, lang)

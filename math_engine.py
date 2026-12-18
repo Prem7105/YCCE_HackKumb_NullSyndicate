@@ -284,6 +284,29 @@ def calculate(request: dict) -> dict:
     return payload
 
 
+def grade_quantity(answer: str, expected: dict) -> str:
+    """Compare a recognized numerical answer against an already verified result."""
+    if type(expected.get("value")) not in (int, float):
+        return "ungraded"
+    clean = answer.strip().rstrip(".।!?").casefold().replace("−", "-")
+    match = re.fullmatch(
+        r"(?:(?:the answer is|answer is|उत्तर|जवाब|मूल्य)\s+)?"
+        r"(?P<value>[+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(?P<unit>[^\d]{0,48}?)"
+        r"(?:\s+(?:है|आहे))?", clean,
+    )
+    if not match:
+        return "ungraded"
+    unit = match["unit"].strip()
+    if not unit and expected["unit"] not in {"", "dimensionless"}:
+        return "ungraded"
+    try:
+        actual = quantity(float(match["value"]), unit).to(quantity(1, expected["unit"]).units)
+    except (MathError, pint.PintError):
+        return "ungraded"
+    error = abs(actual.magnitude - expected["value"])
+    return "correct" if error <= max(1e-9, abs(expected["value"]) * 1e-6) else "unresolved"
+
+
 def describe_result(result: dict, language: str) -> str:
     value = result["value"]
     if type(value) in (int, float):

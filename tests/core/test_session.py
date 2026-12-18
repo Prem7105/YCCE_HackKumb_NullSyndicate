@@ -65,6 +65,36 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(state.confirm_terms(2))
         self.assertEqual(state.terms, [])
 
+    def test_viva_counts_link_hints_retries_and_single_score(self):
+        state = Session()
+        state.set_mode("viva")
+        state.start_turn(1)
+        question = {"prompt": "What is the current?", "topic": "circuits",
+                    "expected": {"value": 1, "unit": "ampere"}}
+        guide = state.new_clause(1, "What is the current?", viva_question=question)
+        guide.sent_samples = 1
+        guide.end_sent = True
+        mark = {"session": state.id, "turn": 1, "clause": 1}
+        self.assertIsNone(state.viva)
+        state.receipt(PlaybackReceipt(**mark, event="playback.start", frame=1))
+        state.receipt(PlaybackReceipt(**mark, event="playback.complete", frame=2))
+        question_id = state.viva["id"]
+        state.start_turn(2)
+        self.assertEqual(state.record_answer("unknown", "ungraded", "test"), "ungraded")
+        self.assertEqual(state.viva_counts()["ungraded"], 1)
+        state.start_turn(3)
+        hint = state.new_clause(3, "Use Ohm's law", viva_hint_id=question_id)
+        hint.sent_samples = 1
+        hint.end_sent = True
+        mark["turn"] = 3
+        state.receipt(PlaybackReceipt(**mark, event="playback.start", frame=10))
+        state.receipt(PlaybackReceipt(**mark, event="playback.complete", frame=11))
+        state.start_turn(4)
+        self.assertEqual(state.record_answer("1 A", "correct", "test"), "assisted")
+        self.assertIsNone(state.record_answer("1 A", "correct", "test"))
+        self.assertEqual(state.viva_counts()["assisted"], 1)
+        self.assertNotIn("expected", state.snapshot()["learning"][0])
+
     def test_usage_and_misconceptions(self):
         state = Session()
         state.usage.record("sarvam", {"total_tokens": 10})

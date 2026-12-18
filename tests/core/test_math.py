@@ -2,7 +2,7 @@ import unittest
 
 import sympy as sp
 
-from math_engine import MathError, calculate, modify
+from math_engine import MathError, calculate, grade_quantity, modify
 
 
 OHM_LAW = {
@@ -58,6 +58,13 @@ class MathTests(unittest.TestCase):
         ):
             with self.subTest(request=request), self.assertRaises(MathError):
                 calculate(request)
+
+    def test_numerical_grading_distinguishes_unclear_answers(self):
+        expected = {"value": 0.5, "unit": "ampere"}
+        self.assertEqual(grade_quantity("उत्तर ५०० milliampere आहे", expected), "correct")
+        self.assertEqual(grade_quantity("0.4 ampere", expected), "unresolved")
+        self.assertEqual(grade_quantity("500", expected), "ungraded")
+        self.assertEqual(grade_quantity("unclear", expected), "ungraded")
 
     def test_rejects_complexity(self):
         node = 1
