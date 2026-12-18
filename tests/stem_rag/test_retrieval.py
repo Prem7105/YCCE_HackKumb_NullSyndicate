@@ -471,6 +471,49 @@ assert not ({"app", "session", "providers", "tutor", "stt", "httpx", "onnxruntim
         with patch.object(lexical, "analyze", side_effect=slow_call):
             asyncio.run(exercise_timeout())
 
+    def test_bounded_typo_and_bm25_generalization(self):
+        # OSA distance-1 typo recovery with corroborating evidence
+        for query, expected in (
+            ("dijksta shortest path algorithm", "graph.dijkstra.v1"),
+            ("nyqist samplng theorem", "signals.nyquist_sampling.v1"),
+            ("fourire transform spectrum", "signals.fourier_transform.v1"),
+            ("amortisd runtime cost", "complexity.amortized_cost.v1"),
+            ("polynmial degree and coefficients", "algebra.polynomial.v1"),
+        ):
+            with self.subTest(typo=query):
+                res = retrieve(request(query))
+                self.assertEqual(res["status"], "resolved")
+                self.assertEqual(res["hits"][0]["card_id"], expected)
+        # British/American spelling normalization helper
+        self.assertEqual(lexical._normalize_spelling("amortised"), "amortized")
+        self.assertEqual(lexical._normalize_spelling("regularisation"), "regularization")
+        self.assertTrue(lexical._is_osa_distance_one("fourire", "fourier"))
+        self.assertFalse(lexical._is_osa_distance_one("derivatix", "derivative"))
+        # BM25 paraphrase fallback with zero-FCR unknown abstention
+        for query, expected in (
+            ("FIFO queue explores a graph level by level", "graph.breadth_first_search.v1"),
+            ("false high frequencies caused by sampling too slowly", "signals.aliasing.v1"),
+            ("updating belief about an event after seeing evidence", "probability.bayes_theorem.v1"),
+            ("average cost per operation over a sequence of insertions", "complexity.amortized_cost.v1"),
+            ("number telling whether a square matrix is invertible", "algebra.determinant.v1"),
+            ("voltage equals current times resistance", "circuits.ohms_law.v1"),
+        ):
+            with self.subTest(paraphrase=query):
+                res = retrieve(request(query))
+                self.assertEqual(res["status"], "resolved")
+                self.assertEqual(res["hits"][0]["card_id"], expected)
+        # Hindi paraphrase via stemmed field-weighted BM25
+        hi_res = retrieve(request("मॉडल ट्रेनिंग डेटा रट ले तो क्या करें?", "hi-IN"))
+        self.assertEqual((hi_res["status"], hi_res["hits"][0]["card_id"]),
+                         ("resolved", "ml.overfitting_regularization.v1"))
+        # Unknown queries still abstain cleanly
+        for query in (
+            "Explain photosynthesis in green plants",
+            "How do tectonic plates cause earthquakes?",
+        ):
+            with self.subTest(unknown=query):
+                self.assertEqual(retrieve(request(query))["status"], "miss")
+
 
 class DenseTests(unittest.TestCase):
     def setUp(self):
@@ -481,7 +524,7 @@ class DenseTests(unittest.TestCase):
         self.enterContext(patch.object(dense, "_index", None))
         self.version = schema.corpus_version()
         self.index = dense.index_path(self.path, self.version)
-        self.paraphrase = request("FIFO queue explores a graph level by level")
+        self.paraphrase = request("exploring a graph outward in concentric rings")
 
     def test_missing_or_corrupt_assets_keep_deterministic_lexical_results(self):
         for content in (None, b"not a vector archive"):
