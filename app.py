@@ -2556,12 +2556,42 @@ class VoiceConnection:
                 and decision.get("reason") == "context_disambiguated"
                 and not decision.get("explicit_domain") and thread.get("domain")
                 and any(choice.get("domain") == thread["domain"] for choice in retrieval["choices"])):
-            # The active, confirmed lesson resolves a cross-domain homonym. The
-            # ambiguous retrieval contributes no snippet or source reference.
-            retrieval = None
-            retrieval_status = "context_preferred"
-            retrieval_method = "none"
-            self.mark("retrieval.context_preferred", turn, domain=thread["domain"])
+            # A confirmed lesson can resolve a homonym only after lexical retrieval
+            # has shown that the active domain is one of the supported senses.
+            contextual_request = {**request, "explicit_domain": thread["domain"]}
+            try:
+                contextual_result = await bounded_work(
+                    RAG_POOL, RAG_SLOTS, RAG_TIMEOUT, retrieve_optional, contextual_request,
+                )
+                if contextual_result is not None:
+                    retrieval = RetrievalResult.model_validate(contextual_result).model_dump()
+            except (TimeoutError, ProviderFailure):
+                retrieval = None
+            except Exception as exc:
+                LOG.warning("Contextual STEM retrieval failed (%s)", type(exc).__name__)
+            if not state.current(turn) or state.active_context_id != thread.get("id"):
+                raise asyncio.CancelledError
+            if retrieval and retrieval["status"] == "resolved":
+                retrieval_status = retrieval["status"]
+                retrieval_method = retrieval["method"]
+                self.mark("retrieval.context_preferred", turn, domain=thread["domain"])
+            else:
+                retrieval = None
+                retrieval_status = "miss"
+                retrieval_method = "none"
+        # A grounded current-turn result can override a soft active-topic hint.
+        # Preserve the old lesson and place the result in its own bounded thread.
+        if (retrieval and retrieval["status"] == "resolved"
+                and retrieval["domain"] != thread.get("domain")
+                and not decision.get("explicit_domain")
+                and decision.get("reason") == "context_disambiguated"):
+            if not state.create_lesson(domain=retrieval["domain"], label=state.question[:80]):
+                raise ProviderFailure("context_capacity", stage="context")
+            thread = memory.active() or {}
+            decision = {**decision, "action": "new", "thread_id": thread.get("id"),
+                        "domain": retrieval["domain"], "query": state.question,
+                        "reason": "retrieval_disambiguated"}
+            self.mark("context.retrieval_disambiguated", turn, domain=retrieval["domain"])
         if retrieval and retrieval["status"] == "resolved":
             state.turn_sources = [ReviewedSource.model_validate(hit).model_dump() for hit in retrieval["hits"]]
             for hit in retrieval["hits"]:
@@ -2634,6 +2664,25 @@ class VoiceConnection:
             return False
         query = normalize(state.question, preserve_case=True)
         try:
+            exponent = re.search(
+                r"\b(?:power of )?(?P<base>[+-]?(?:\d+(?:\.\d+)?|\.\d+)) "
+                r"(?:raised to|to the power of) (?:the )?(?P<exponent>\d+)\b",
+                query, re.IGNORECASE,
+            )
+            if exponent:
+                base = float(exponent["base"])
+                base = int(base) if base.is_integer() else base
+                request = {
+                    "operation": "calculate", "target": "y",
+                    "relation": {"op": "power", "args": [base, int(exponent["exponent"])]},
+                    "variables": {}, "output_unit": "dimensionless",
+                }
+                result = await self.math_work(calculate, request)
+                state.ledger_route(turn, "math.exponent", local_bypass=True)
+                state.usage.bypass += 1
+                await self.speak_calculation(turn, lang, result, request,
+                                             topic=state.topic, lesson=True)
+                return True
             thread = state.memory.active() or {}
             request = ((state.calculation or {}).get("request")
                        or thread.get("math_request"))

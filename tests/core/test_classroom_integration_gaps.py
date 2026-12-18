@@ -188,7 +188,7 @@ class ClassroomIntegrationGapTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(state.turn_sources, [])
             self.assertEqual(json.loads(state.turn_context_json)["retrieval"]["hits"], [])
 
-    async def test_active_context_precedes_ambiguous_retrieval_without_fake_sources(self):
+    async def test_active_context_resolves_ambiguous_retrieval_with_reviewed_source(self):
         with patch.dict(os.environ, {"AAROH_RAG_MODE": "lexical"}):
             voice = app.VoiceConnection(None, {}, None)
             state = voice.state
@@ -203,11 +203,146 @@ class ClassroomIntegrationGapTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotEqual(status, "clarify")
             self.assertIsNone(state.pending_clarification)
             self.assertEqual(state.active_context_id, circuit["id"])
-            self.assertEqual(state.turn_sources, [])
+            self.assertEqual(state.turn_sources[0]["source_id"], "openstax-up2-9-5")
             retrieval = json.loads(state.turn_context_json)["retrieval"]
-            self.assertEqual(retrieval["status"], "unavailable")
-            self.assertEqual(retrieval["hits"], [])
+            self.assertEqual(retrieval["status"], "resolved")
+            self.assertEqual(retrieval["hits"][0]["sense"], "electric_power")
             self.assertEqual(retrieval["choices"], [])
+
+    async def test_retrieval_evidence_precedence_preserves_or_switches_topics_safely(self):
+        async def route(query, domain="circuits", *, allow_retrieval=True):
+            voice = app.VoiceConnection(None, {}, None)
+            state = voice.state
+            thread = state.memory.create(domain=domain, label=domain or "General STEM")
+            state.activate_lesson(thread, save=False)
+            state.start_turn(1)
+            state.question = query
+            intent = app.classify(query, tuple(state.variables), mode=state.mode)
+            decision, intent = voice.resolve_lesson("en-IN", intent)
+            if decision is None:
+                return voice, None
+            status = await voice.prepare_context(1, "en-IN", decision,
+                                                 allow_retrieval=allow_retrieval)
+            context = json.loads(state.turn_context_json) if state.turn_context_json else {}
+            return voice, (status, intent, context)
+
+        with patch.dict(os.environ, {"AAROH_RAG_MODE": "lexical", "AAROH_CONTEXT_V1": "1"}):
+            # A soft active-topic hint resolves only when current-turn evidence
+            # leaves the active domain among the actual reviewed candidates.
+            voice = app.VoiceConnection(None, {}, None)
+            state = voice.state
+            circuit = state.memory.create(domain="circuits", label="Electrical power")
+            state.activate_lesson(circuit, save=False)
+            state.start_turn(1)
+            state.question = "Explain electrical power."
+            decision, intent = voice.resolve_lesson(
+                "en-IN", app.classify(state.question, tuple(state.variables), mode=state.mode),
+            )
+            self.assertEqual(await voice.prepare_context(1, "en-IN", decision, allow_retrieval=True),
+                             "resolved")
+            self.assertEqual(json.loads(state.turn_context_json)["retrieval"]["hits"][0]["sense"],
+                             "electric_power")
+
+            state.start_turn(2)
+            state.question = "What is power?"
+            decision, intent = voice.resolve_lesson(
+                "en-IN", app.classify(state.question, tuple(state.variables), mode=state.mode),
+            )
+            self.assertEqual(decision.get("explicit_domain"), None)
+            self.assertEqual(await voice.prepare_context(2, "en-IN", decision, allow_retrieval=True),
+                             "resolved")
+            self.assertEqual(state.memory.active()["domain"], "circuits")
+            self.assertEqual(json.loads(state.turn_context_json)["retrieval"]["hits"][0]["sense"],
+                             "electric_power")
+            self.assertEqual(json.loads(state.turn_context_json)["retrieval"]["domain"], "circuits")
+
+            # Strong mathematical evidence beats a circuits hint and becomes a
+            # separate topic, while the original circuit remains returnable.
+            exponent, routed = await route("What is the power of 2 raised to 3?")
+            self.assertEqual(routed[0], "resolved")
+            self.assertEqual(exponent.state.memory.active()["domain"], "algebra")
+            self.assertEqual(exponent.state.turn_context_json is not None, True)
+            self.assertEqual(json.loads(exponent.state.turn_context_json)["retrieval"]["hits"][0]["sense"],
+                             "exponent")
+            self.assertEqual(len(exponent.state.memory.public_snapshot()["threads"]), 2)
+            self.assertEqual(routed[2]["retrieval"]["hits"][0]["sense"], "exponent")
+
+            # Out-of-taxonomy meanings and explicit current-turn evidence must
+            # never inherit an unrelated electrical card.
+            for query in (
+                "How does air resistance affect a falling ball?",
+                "What is the current in a river?",
+                "What is antibiotic resistance?",
+            ):
+                with self.subTest(query=query):
+                    rejected, routed = await route(query, allow_retrieval=False
+                                                   if "air resistance" in query else True)
+                    self.assertEqual(rejected.state.turn_sources, [])
+                    retrieval = routed[2].get("retrieval", {}) if routed else {}
+                    self.assertNotIn("linear_resistance_law", [
+                        hit.get("sense") for hit in retrieval.get("hits", [])
+                    ])
+                    self.assertNotIn("openstax-up2-9-4", [
+                        hit.get("source_id") for hit in retrieval.get("hits", [])
+                    ])
+
+            expected = (
+                ("What is a node in a graph?", "graph", "vertex", "mit-ocw-6006-graph"),
+                ("Explain bias in machine learning.", "ml", "model_bias", "google-mlcc-params"),
+                ("What is a sample in statistics?", "probability", "statistical_sample",
+                 "openstax-stats-1-2"),
+            )
+            for query, domain, sense, source in expected:
+                with self.subTest(query=query):
+                    voice, routed = await route(query)
+                    self.assertEqual(routed[0], "resolved")
+                    self.assertEqual(voice.state.memory.active()["domain"], domain)
+                    self.assertEqual(routed[2]["retrieval"]["hits"][0]["sense"], sense)
+                    self.assertEqual(voice.state.turn_sources[0]["source_id"], source)
+
+            # Current multilingual meanings are checked against the real corpus
+            # in native Devanagari and mixed Romanized speech.
+            from stem_rag import retrieve
+
+            multilingual = (
+                ("विद्युत शक्ति क्या है?", "hi-IN", "circuits", "electric_power"),
+                ("आता गणितातील घातांक काय?", "mr-IN", "algebra", "exponent"),
+                ("Machine learning madhla bias explain kara.", "en-IN", "ml", "model_bias"),
+                ("ML ka bias samjhao.", "hi-IN", "ml", "model_bias"),
+                ("Graph madhla node samjhao.", "hi-IN", "graph", "vertex"),
+                ("Graph madhla node samja.", "mr-IN", "graph", "vertex"),
+                ("Statistics madhla sample kay aahe?", "mr-IN", "probability",
+                 "statistical_sample"),
+            )
+            for query, language, hint, sense in multilingual:
+                with self.subTest(query=query):
+                    result = retrieve({"v": 1, "query": query, "language": language,
+                                       "domain_hint": hint, "explicit_domain": None,
+                                       "recent_concepts": [], "limit": 2})
+                    self.assertEqual(result["status"], "resolved")
+                    self.assertEqual(result["sense"], sense)
+
+    async def test_exponent_followup_uses_verified_result_after_topic_switch(self):
+        with patch.dict(os.environ, {"AAROH_RAG_MODE": "lexical"}):
+            voice = app.VoiceConnection(None, {}, None)
+            state = voice.state
+            circuit = state.memory.create(domain="circuits", label="Electrical power")
+            state.activate_lesson(circuit, save=False)
+            state.start_turn(1)
+            state.question = "What is the power of 2 raised to 3?"
+            intent = app.classify(state.question, tuple(state.variables), mode=state.mode)
+            decision, intent = voice.resolve_lesson("en-IN", intent)
+            self.assertEqual(await voice.prepare_context(1, "en-IN", decision, allow_retrieval=True),
+                             "resolved")
+            self.assertEqual(state.memory.active()["domain"], "algebra")
+            voice.speak_calculation = AsyncMock()
+
+            self.assertTrue(await voice.verified_lesson_reply(1, "en-IN", intent, decision))
+            _, _, result, request = voice.speak_calculation.await_args.args
+            self.assertEqual(result["value"], 8)
+            self.assertEqual(result["unit"], "dimensionless")
+            self.assertEqual(request["relation"]["op"], "power")
+            self.assertEqual(state.memory.get(circuit["id"])["domain"], "circuits")
 
     async def test_explicit_domain_and_unsupported_meanings_override_stale_context(self):
         cases = (
