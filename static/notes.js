@@ -5,14 +5,14 @@ const Notes = (() => {
     mr:'विषय|संकल्पना|आकृत्या आणि सूत्रे|उदाहरणे|शंका|चुका आणि दुरुस्त्या|तोंडी परीक्षा|खुणा|उजळणी|अपूर्ण|स्वतंत्र|मदतीने|न सुटलेले|गुणांकन नाही'
   }
   const grades = ['independent','assisted','unresolved','ungraded']
-  let rows, snapshot, job, language, topic, duration, archives = []
+  let rows, snapshot, job, language, topic, duration, sessionDate, archives = []
   function reset(preserveArchives=false) {
     if (!preserveArchives) archives = []
     clearTimeout(job)
     el('preview').close()
     show('markdown','')
     rows = []
-    topic = 'Open lesson'; duration = '00:00'
+    topic = 'Open lesson'; duration = '00:00'; sessionDate = new Date().toLocaleString()
     snapshot = {}
     language = 'en'
     el('practice').hidden = false
@@ -46,12 +46,18 @@ const Notes = (() => {
         existing.text ||= row.text
         if (typeof row.formula === 'string') existing.caption ||= row.formula
         if (row.calculation && Number.isFinite(row.calculation.value) && typeof row.calculation.unit === 'string') {
-          existing.verified = [row.calculation.value+' '+row.calculation.unit,...(Array.isArray(row.calculation.steps) ? row.calculation.steps.filter(x=>typeof x==='string') : [])].join(' · ')
+          const inputs = row.calculation.inputs && typeof row.calculation.inputs === 'object' ? Object.entries(row.calculation.inputs).filter(([name,q])=>Number.isFinite(q?.value) && typeof q.unit === 'string').map(([name,q])=>name+' = '+q.value+' '+q.unit) : []
+          existing.verified = [...inputs,row.calculation.value+' '+row.calculation.unit,...(Array.isArray(row.calculation.steps) ? row.calculation.steps.filter(x=>typeof x==='string') : [])].join(' · ')
         }
       }
     }
     for (const [target,source] of [['bookmarks','bookmarks'],['doubts','pending_doubts'],['mistakes','learning']]) {
       if (Array.isArray(state[source])) snapshot[target] = state[source].filter(item => Number.isInteger(item?.turn))
+    }
+    if (state.notes && typeof state.notes === 'object') {
+      for (const name of ['formulas','examples','mistakes','doubts','bookmarks']) {
+        if (Array.isArray(state.notes[name])) snapshot[name] = state.notes[name].filter(row=>Number.isInteger(row?.turn))
+      }
     }
     if (state.viva && typeof state.viva === 'object') snapshot.viva = Array.isArray(state.viva) ? state.viva : state.viva.history
     snapshot.counts = state.viva?.counts
@@ -100,7 +106,7 @@ const Notes = (() => {
     sections[5].push(...confirmedState)
     if (Array.isArray(snapshot.revisionTopics)) sections[8].push(...snapshot.revisionTopics.filter(t=>typeof t==='string').map(t=>'- '+t.replace(/[<>]/g,'')))
     if (snapshot.counts && grades.every(g=>Number.isSafeInteger(snapshot.counts[g]) && snapshot.counts[g]>=0)) sections[6].unshift('- '+grades.map((g,i)=>titles[10+i]+': '+snapshot.counts[g]).join(' · '))
-    return '# Aaroh — '+topic+'\n\n'+duration+'\n\n'+sections.map((list,i) => list.length ?
+    return '# Aaroh — '+topic+'\n\n'+sessionDate+' · '+duration+' · '+language+(snapshot.mode ? ' · '+snapshot.mode : '')+'\n\n'+sections.map((list,i) => list.length ?
       '## '+titles[i]+'\n'+[...new Set(list)].join('\n') : '').filter(Boolean).join('\n\n')+'\n'
   }
   function render() {
