@@ -1,162 +1,182 @@
 [
   {
     "id": "01",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "02",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "03",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "04",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "05",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "06",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "07",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "08",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "09",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "10",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "11",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "12",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "13",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "14",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "15",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "16",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "17",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "18",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "19",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   },
   {
     "id": "20",
-    "off": "",
-    "on": "",
+    "off": null,
+    "on": null,
     "ttfa_ms": null,
     "cut_ms": null,
-    "stale_frames": null
+    "stale_frames": null,
+    "status": "pending"
   }
 ]
