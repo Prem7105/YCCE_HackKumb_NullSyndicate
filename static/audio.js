@@ -11,6 +11,7 @@ class EnergyDetector {
  reset() {
   this.noiseFloor = .008
   this.rms = 0
+  this.impulses = 0
   this.clearEvidence()
  }
 
@@ -26,9 +27,10 @@ class EnergyDetector {
       onsetMs < 32 || onsetMs > 96 || !Number.isFinite(silenceMs) ||
       silenceMs < 180 || silenceMs > 320) return
   if (this.mode === mode && this.threshold === threshold &&
-      this.onsetMs === onsetMs && this.silenceMs === silenceMs) return
+      this.onsetMs === onsetMs && this.silenceMs === silenceMs) return true
   Object.assign(this, {mode, threshold, onsetMs, silenceMs})
   this.clearEvidence()
+  return true
  }
 
  get onsetThreshold() {
@@ -37,14 +39,17 @@ class EnergyDetector {
   return Math.min(1, this.threshold * gain)
  }
 
- decide(rms, count, talking, playback) {
+ decide(rms, count, talking, playback, matched, peakPower) {
   this.rms = rms
   const onset = this.onsetThreshold, release = onset * .7
   if (talking) {
    this.low = rms < release ? this.low + count : 0
    return this.low >= Math.ceil(sampleRate * this.silenceMs / 1000) ? 'end' : null
   }
-  if (rms > onset) {
+  // An isolated peak can exceed the RMS threshold for an entire long quantum.
+  const impulse = count >= 32 && rms > onset && peakPower > rms*rms*count*.8
+  if (impulse) this.impulses++
+  if (rms > onset && !matched && !impulse) {
    if (!this.high) this.candidateFrame = currentFrame
    this.high += count
    this.idle = 0
@@ -52,11 +57,13 @@ class EnergyDetector {
   }
   this.high = 0
   this.candidateFrame = null
-  if (playback || rms >= release) this.idle = 0
+  if (playback || rms >= onset || (this.mode === 'fixed' && rms >= release)) this.idle = 0
   else {
    this.idle = Math.min(sampleRate, this.idle + count)
    if (this.mode === 'adaptive' && this.idle >= sampleRate * .12) {
-    const weight = -Math.expm1(-count / sampleRate) // one-second time constant
+    // Follow a gradual rise before the room level crosses the onset gate.
+    const seconds = rms > this.noiseFloor ? .35 : 1
+    const weight = -Math.expm1(-count / (sampleRate*seconds))
     this.noiseFloor += weight * (Math.min(rms, .048) - this.noiseFloor)
    }
   }
@@ -73,11 +80,265 @@ function writePCM(input, dest, offset) {
  return offset
 }
 
+// Browser AEC remains primary. Look only for a strongly attenuated copy of
+// previously rendered PCM, with very little independent microphone energy.
+class PlaybackReference {
+ constructor() {
+  this.maxDelay = Math.round(sampleRate * .15)
+  this.samples = new Float32Array(2 ** Math.ceil(Math.log2(this.maxDelay + 1)))
+  this.mask = this.samples.length - 1
+  this.enabled = true
+  this.reset()
+ }
+
+ reset() {
+  this.samples.fill(0)
+  this.lastAudible = this.delay = null
+  this.rms = this.matches = 0
+  this.audible = false
+ }
+
+ record(output) {
+  let sum = 0, last = -1
+  for (let i=0; i<output.length; i++) {
+   const value = output[i]
+   this.samples[(currentFrame+i) & this.mask] = value
+   sum += value*value
+   if (Math.abs(value) > .003) last = i
+  }
+  this.rms = Math.sqrt(sum / output.length)
+  this.audible = last >= 0
+  if (this.audible) this.lastAudible = currentFrame + last
+ }
+
+ recent() {
+  return this.lastAudible !== null && currentFrame - this.lastAudible <= this.maxDelay
+ }
+
+ // Probe 16 points per lag on a coarse grid, then refine within one grid step.
+ bestLag(x, first, last, step) {
+  const stride = Math.floor(x.length/16)
+  let best = 0, lag = null
+  for (let delay=first; delay<=last; delay+=step) {
+   let dot = 0, power = 0
+   for (let i=0; i<16*stride; i+=stride) {
+    const ref = this.samples[(currentFrame-delay+i) & this.mask]
+    dot += x[i]*ref
+    power += ref*ref
+   }
+   if (power > .001 && dot*dot > best*power) {
+    best = dot*dot/power
+    lag = delay
+   }
+  }
+  return lag
+ }
+
+ matchesLag(x, energy, delay) {
+  let dot = 0, power = 0, sum = 0
+  for (let i=0; i<x.length; i++) {
+   const ref = this.samples[(currentFrame-delay+i) & this.mask]
+   dot += ref*x[i]
+   power += ref*ref
+   sum += ref
+  }
+  // Require variation, plausible attenuation and a small residual. Even a
+  // highly correlated mixture can contain a quiet independent speaker.
+  if (power === 0 || sum*sum > .8*power*x.length || Math.abs(dot) > .65*power) return false
+  const residual = energy - dot*dot/power
+  return residual < .1*energy && residual < .008**2*x.length
+ }
+
+ likelyLeakage(x, energy) {
+  const min = Math.max(x.length, Math.round(sampleRate*.008))
+  if (!this.enabled || !this.recent() || x.length < 32 || min > this.maxDelay) return false
+  if (this.delay === null || this.delay < min || !this.matchesLag(x, energy, this.delay)) {
+   // A quiet syllable can still match an established path. Require more
+   // signal only when searching for a new delay.
+   if (energy < .003**2*x.length) return false
+   const step = Math.ceil(sampleRate/4000)
+   const coarse = this.bestLag(x, min, this.maxDelay, step)
+   if (coarse === null) return false
+   const lag = this.bestLag(x, Math.max(min,coarse-step), Math.min(this.maxDelay,coarse+step), 1)
+   if (lag === null || !this.matchesLag(x, energy, lag)) return false
+   this.delay = lag
+  }
+  this.matches++
+  return true
+ }
+}
+
+// Three 32 ms windows of evidence plus at most 96 ms of worker lag fit the pre-roll.
+const WINDOW_SAMPLES = 512
+const MAX_SCORE_AGE = 3 * WINDOW_SAMPLES
+const MAX_PENDING = 4
+
+// The render thread only assembles windows and consumes validated worker results.
+class NeuralDetector {
+ constructor(emit) {
+  this.emit = emit
+  this.requested = 'adaptive'
+  this.epoch = 0
+  this.on = .60
+  this.off = .35
+ }
+
+ restart(kind) {
+  this.epoch++
+  this.phase = 'off'
+  this.reason = null
+  this.pending = []
+  this.partial = new Float32Array(WINDOW_SAMPLES)
+  this.used = this.sequence = 0
+  this.matchedSamples = 0
+  this.slowScores = 0
+  this.probability = this.inferenceMs = this.scoreEnd = null
+  this.dropped = this.rejected = 0
+  this.after = 0
+  this.clearEvidence()
+  if (this.requested !== 'neural') return
+  this.phase = 'loading'
+  this.initFrame = currentFrame
+  if (sampleRate !== 16000) this.fail('unsupported-rate')
+  else this.emit(kind, {epoch:this.epoch})
+ }
+
+ clearEvidence() {
+  this.candidate = this.evidenceEnd = null
+  this.high = this.low = 0
+ }
+
+ fail(reason) {
+  if (this.phase === 'failed') return
+  this.phase = 'failed'
+  this.reason = reason
+  this.dropped += this.pending.length
+  this.pending.length = 0
+  this.used = 0
+  this.clearEvidence()
+  this.emit('vad.stop', {epoch:this.epoch})
+  this.emit('vad.fallback', {epoch:this.epoch, reason})
+ }
+
+ configure(mode, on, off) {
+  if (on !== this.on || off !== this.off) this.clearEvidence()
+  this.on = on
+  this.off = off
+  if (mode === this.requested) return
+  if (this.requested === 'neural') this.emit('vad.stop', {epoch:this.epoch})
+  this.requested = mode
+  this.restart('vad.init')
+ }
+
+ receive(d) {
+  if (d.epoch !== this.epoch || this.requested !== 'neural') {
+   if (d.kind === 'vad.score') this.rejected++
+   return
+  }
+  if (d.kind === 'vad.ready' && this.phase === 'loading') {
+   this.phase = 'ready'
+   return
+  }
+  if (d.kind === 'vad.error' && (this.phase === 'loading' || this.phase === 'ready')) {
+   if (typeof d.code === 'string' && d.code.length) this.fail(d.code.slice(0,64))
+   return
+  }
+  if (d.kind !== 'vad.score') return
+  const w = this.pending.find(item => !item.score)
+  if (this.phase !== 'ready' || !w || d.sequence !== w.sequence ||
+      d.startFrame !== w.endFrame-WINDOW_SAMPLES || d.endFrame !== w.endFrame ||
+      !Number.isFinite(d.probability) || d.probability < 0 || d.probability > 1 ||
+      !Number.isFinite(d.inferenceMs) || d.inferenceMs < 0) {
+   this.rejected++
+   return
+  }
+  if (currentFrame - d.endFrame > MAX_SCORE_AGE) {
+   this.rejected++
+   this.fail('late-score')
+   return
+  }
+  w.score = {probability:d.probability, inferenceMs:d.inferenceMs}
+ }
+
+ tick(input, talking, energy, matched) {
+  if (this.phase === 'loading' && currentFrame-this.initFrame >= sampleRate*5) this.fail('init-timeout')
+  if (this.phase !== 'ready') return null
+  let decision = null
+  while (this.pending.length) {
+   const w = this.pending[0]
+   const age = currentFrame - w.endFrame
+   if (age > MAX_SCORE_AGE) {
+    if (w.score) this.rejected++
+    this.fail('score-timeout')
+    return null
+   }
+   if (!w.score) break
+   this.slowScores = age > 2 * WINDOW_SAMPLES ? this.slowScores + 1 : 0
+   if (this.slowScores >= 3) {
+    this.fail('persistent-lag')
+    return null
+   }
+   this.pending.shift()
+   this.probability = w.score.probability
+   this.inferenceMs = w.score.inferenceMs
+   this.scoreEnd = w.endFrame
+   if (w.endFrame-WINDOW_SAMPLES < this.after) continue
+   if (talking) {
+    this.low = this.probability <= this.off ? this.low+WINDOW_SAMPLES : 0
+    if (this.low >= sampleRate*energy.silenceMs/1000) decision = 'end'
+   } else if (this.probability >= this.on && !w.matched) {
+    if (!this.high) this.candidate = w.endFrame-WINDOW_SAMPLES
+    this.high += WINDOW_SAMPLES
+    if (this.high >= sampleRate*energy.onsetMs/1000) decision = 'start'
+   } else {
+    this.high = 0
+    this.candidate = null
+   }
+   if (decision) { this.evidenceEnd = w.endFrame; break }
+  }
+
+  for (let i=0; i<input.length;) {
+   const count = Math.min(WINDOW_SAMPLES-this.used, input.length-i)
+   this.partial.set(count === input.length ? input : input.subarray(i,i+count), this.used)
+   this.used += count
+   if (matched) this.matchedSamples += count
+   i += count
+   if (this.used !== WINDOW_SAMPLES) continue
+   if (this.pending.length >= MAX_PENDING) {
+    this.dropped++
+    this.fail('backlog')
+    return null
+   }
+   const endFrame = currentFrame+i, sequence = this.sequence++
+   // Bind evidence to the input window, independent of when its score arrives.
+   this.pending.push({endFrame,sequence,score:null,matched:this.matchedSamples === WINDOW_SAMPLES})
+   this.matchedSamples = 0
+   this.emit('vad.window', {epoch:this.epoch, sequence, startFrame:endFrame-WINDOW_SAMPLES, endFrame,
+                            samples:this.partial})
+   this.partial = new Float32Array(WINDOW_SAMPLES)
+   this.used = 0
+  }
+  return decision
+ }
+
+ stats() {
+  return {requestedMode:this.requested, effectiveMode:this.phase === 'ready' ? 'neural' :
+          this.requested === 'fixed' ? 'fixed' : 'adaptive', modelReady:this.phase === 'ready',
+          probability:this.probability, inferenceMs:this.inferenceMs,
+          scoreAgeSamples:this.scoreEnd === null ? null : currentFrame-this.scoreEnd,
+          pendingWindows:this.pending.length, droppedWindows:this.dropped, rejectedScores:this.rejected,
+          fallbackReason:this.reason, neuralOn:this.on, neuralOff:this.off}
+ }
+}
+
 class Duplex extends AudioWorkletProcessor {
  constructor() {
   super()
   this.session = null
   this.detector = new EnergyDetector()
+  this.reference = new PlaybackReference()
+  this.neural = new NeuralDetector((kind, extra) =>
+   this.emit(kind, extra, kind === 'vad.window' ? [extra.samples.buffer] : undefined))
   this.pre = new Int16Array(Math.max(1, Math.round(sampleRate * .2)))
   this.resetSession()
   this.port.onmessage = ({data}) => this.receive(data)
@@ -87,6 +348,8 @@ class Duplex extends AudioWorkletProcessor {
   this.turn = 0
   this.talking = false
   this.detector.reset()
+  this.reference.reset()
+  this.neural.restart('vad.reset')
   this.lastOnset = null
   this.inputEnd = null
   this.levelSamples = 0
@@ -118,6 +381,11 @@ class Duplex extends AudioWorkletProcessor {
   }
   const packet = d.kind === 'pcm' || (!d.kind && d.audio !== undefined)
   const matches = this.session === null ? d.session === undefined : d.session === this.session
+  if (['vad.ready','vad.error','vad.score'].includes(d.kind)) {
+   if (d.session === this.session) this.neural.receive(d)
+   else if (d.kind === 'vad.score') this.neural.rejected++
+   return
+  }
   if (!matches) {
    if (packet) this.rejectedPackets++
    return
@@ -130,12 +398,29 @@ class Duplex extends AudioWorkletProcessor {
    this.enqueue(d)
   } else if (d.kind === 'playback.stats') {
    const v = this.detector
+   const ref = this.reference
    this.emit('playback.stats', {...this.stats(), mode:v.mode, rms:v.rms, noiseFloor:v.noiseFloor,
+             outputRms:ref.rms, playbackActive:ref.audible, playbackTail:!ref.audible && ref.recent(),
+             playbackStarved:this.active && this.starved, echoGuard:ref.enabled,
+             referenceMatchBlocks:ref.matches, rejectedImpulses:v.impulses,
+             candidateSamples:this.neural.phase === 'ready' ? this.neural.high : v.high,
              onsetThreshold:v.onsetThreshold, releaseThreshold:v.onsetThreshold * .7,
              onsetMs:v.onsetMs, silenceMs:v.silenceMs, preRollSamples:this.preCount,
-             candidateOnsetFrame:v.candidateFrame, lastOnset:this.lastOnset})
+             candidateOnsetFrame:this.neural.phase === 'ready' ? this.neural.candidate : v.candidateFrame,
+             lastOnset:this.lastOnset, ...this.neural.stats()})
   } else if (d.kind === 'vad.config') {
-   this.detector.configure(d)
+   const {mode=this.neural.requested, neuralOn=this.neural.on, neuralOff=this.neural.off,
+          echoGuard=this.reference.enabled} = d
+   if (typeof echoGuard !== 'boolean') return
+   if (!['neural','fixed','adaptive'].includes(mode) || !Number.isFinite(neuralOn) ||
+       !Number.isFinite(neuralOff) || neuralOff < 0 || neuralOn > 1 || neuralOff >= neuralOn) return
+   if (!this.detector.configure({...d,mode:mode === 'fixed' ? 'fixed' : 'adaptive'})) return
+   this.reference.enabled = echoGuard
+   if (mode !== this.neural.requested) this.detector.clearEvidence()
+   this.neural.configure(mode, neuralOn, neuralOff)
+   if (d.mode === 'neural' && this.neural.phase === 'failed' && sampleRate === 16000) {
+    this.neural.restart('vad.init')
+   }
   } else if (!d.kind && d.threshold !== undefined) {
    this.detector.configure({threshold:d.threshold})
   }
@@ -206,19 +491,25 @@ class Duplex extends AudioWorkletProcessor {
           rejectedPackets:this.rejectedPackets, underruns:this.underruns, sampleRate}
  }
 
- emit(kind, extra) {
+ emit(kind, extra, transfer) {
   this.port.postMessage({kind, session:this.session, turn:this.turn, frame:currentFrame,
-                         offset:0, ...extra})
+                         offset:0, ...extra}, transfer)
  }
 
  capture(x, outputLength) {
   if (this.inputEnd !== null && this.inputEnd !== currentFrame) {
    this.detector.clearEvidence()
+   this.reference.reset()
+   if (this.neural.requested === 'neural' && this.neural.phase !== 'failed') this.neural.restart('vad.reset')
    this.preCount = 0
   }
   this.inputEnd = currentFrame + x.length
-  let sum = 0
-  for (let i = 0; i < x.length; i++) sum += x[i] * x[i]
+  let sum = 0, peakPower = 0
+  for (let i = 0; i < x.length; i++) {
+   const power = x[i] * x[i]
+   sum += power
+   if (power > peakPower) peakPower = power
+  }
   const rms = Math.sqrt(sum / x.length)
   this.levelSamples += x.length
   const levelPeriod = Math.max(1, Math.round(sampleRate * .128))
@@ -226,9 +517,13 @@ class Duplex extends AudioWorkletProcessor {
    this.levelSamples %= levelPeriod
    this.emit('level', {rms})
   }
-  const playback = this.queueSamples > 0 || (this.lastNonSilentSample !== null &&
-                   currentFrame - this.lastNonSilentSample < sampleRate * .15)
-  const decision = this.detector.decide(rms, x.length, this.talking, playback)
+  const matched = !this.talking && this.reference.likelyLeakage(x, sum)
+  const energyDecision = this.detector.decide(rms, x.length, this.talking,
+                                              this.reference.recent(), matched, peakPower)
+  const neuralDecision = this.neural.tick(x, this.talking, this.detector, matched)
+  const neural = this.neural.phase === 'ready'
+  const decision = neural ? neuralDecision : energyDecision
+  const candidate = neural ? this.neural.candidate : this.detector.candidateFrame
   if (this.talking) {
    const pcm = new Int16Array(x.length)
    writePCM(x, pcm, 0)
@@ -237,7 +532,12 @@ class Duplex extends AudioWorkletProcessor {
    this.preWrite = writePCM(x, this.pre, this.preWrite)
    this.preCount = Math.min(this.preCount + x.length, this.pre.length)
   }
-  return this.applyDecision(decision, this.detector.candidateFrame, x, outputLength)
+  const cut = this.applyDecision(decision, candidate, x, outputLength)
+  if (decision) {
+   this.neural.after = this.inputEnd
+   this.neural.clearEvidence()
+  }
+  return cut
  }
 
  applyDecision(decision, candidateFrame, input, outputLength) {
@@ -246,7 +546,8 @@ class Duplex extends AudioWorkletProcessor {
    return true
   }
   if (decision === 'end' && this.talking) {
-   this.emit('speech_end', {decisionFrame:this.inputEnd})
+   this.emit('speech_end', {decisionFrame:this.neural.phase === 'ready' ? currentFrame : this.inputEnd,
+                           neuralEvidenceEnd:this.neural.evidenceEnd})
    this.talking = false
    this.detector.clearEvidence()
   }
@@ -267,8 +568,10 @@ class Duplex extends AudioWorkletProcessor {
   const preceding = Math.min(this.preCount, Math.max(this.pre.length - input.length,
                                                       currentFrame - candidateOnsetFrame))
   const total = preceding + input.length
-  this.lastOnset = {candidateOnsetFrame, acceptedOnsetFrame:this.inputEnd,
-                    detectionDelaySamples:this.inputEnd - candidateOnsetFrame,
+  const acceptedOnsetFrame = this.neural.phase === 'ready' ? currentFrame : this.inputEnd
+  this.lastOnset = {candidateOnsetFrame, acceptedOnsetFrame, neuralEvidenceEnd:this.neural.evidenceEnd,
+                    detectionDelaySamples:acceptedOnsetFrame - candidateOnsetFrame,
+                    missingCandidateSamples:Math.max(0,currentFrame - candidateOnsetFrame - preceding),
                     preRollSamples:Math.min(this.pre.length, total)}
   this.detector.clearEvidence()
   this.emit('speech_start', {cut, interrupted, ...this.lastOnset})
@@ -335,8 +638,11 @@ class Duplex extends AudioWorkletProcessor {
 
  process(inputs, outputs) {
   const x = inputs[0]?.[0], y = outputs[0]?.[0]
-  if (x?.length && this.capture(x, y?.length)) return true
-  if (y) this.render(y)
+  const cut = x?.length && this.capture(x, y?.length)
+  if (y?.length) {
+   if (!cut) this.render(y)
+   this.reference.record(y)
+  }
   return true
  }
 }
