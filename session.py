@@ -329,6 +329,7 @@ class Session:
         self.viva = {
             **question, "id": f"{turn}:{clause}", "turn": turn,
             "used_hint": False, "hint_pending": False, "attempts": [], "status": "pending",
+            "original": None, "latest_answer": None, "has_unresolved_attempt": False,
         }
         self.learning.append(self.viva)
 
@@ -342,29 +343,32 @@ class Session:
         if result == "correct":
             status = "assisted" if question["used_hint"] else "independent"
             question["status"] = status
+        answer = text[:512]
+        if question["original"] is None:
+            question["original"] = answer
+        question["latest_answer"] = answer
+        question["has_unresolved_attempt"] |= result == "unresolved"
         question["attempts"] = [
             *question["attempts"][-7:],
-            {"turn": self.turn, "text": text[:512], "status": status, "source": source},
+            {"turn": self.turn, "text": answer, "status": status, "source": source},
         ]
         return status
 
     def learning_snapshot(self) -> list[dict]:
-        public = ("id", "turn", "topic", "prompt", "status", "used_hint", "attempts", "kind", "text", "feedback")
+        public = ("id", "turn", "topic", "prompt", "status", "used_hint", "attempts", "kind", "text", "feedback", "original", "latest_answer")
         return [{key: record[key] for key in public if key in record} for record in self.learning]
 
     def public_viva(self) -> dict:
         active = self.viva if self.mode == "viva" and self.viva and self.viva["status"] == "pending" else None
         history = []
-        for record in self.learning_snapshot():
+        for source, record in zip(self.learning, self.learning_snapshot()):
             if "id" not in record:
                 continue
-            attempts = record["attempts"]
             status = record["status"]
-            if status in {"pending", "unresolved"} and attempts:
-                status = "ungraded" if all(row["status"] == "ungraded" for row in attempts) else "unresolved"
+            if status in {"pending", "unresolved"} and record["attempts"]:
+                status = "unresolved" if source["has_unresolved_attempt"] else "ungraded"
             history.append({
                 **record, "status": status, "question": record["prompt"],
-                "original": attempts[-1]["text"] if attempts else None,
             })
         return {
             "counts": self.viva_counts(), "active_question": active["id"] if active else None,
@@ -381,7 +385,7 @@ class Session:
             status = record["status"]
             if status in {"independent", "assisted"}:
                 counts[status] += 1
-            elif record.get("attempts") and all(item["status"] == "ungraded" for item in record["attempts"]):
+            elif not record["has_unresolved_attempt"]:
                 counts["ungraded"] += 1
             else:
                 counts["unresolved"] += 1

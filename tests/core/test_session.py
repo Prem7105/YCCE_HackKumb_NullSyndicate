@@ -94,6 +94,22 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         state.set_mode("tutor")
         self.assertEqual(state.viva_counts()["unresolved"], 1)
 
+    def test_original_wrong_answer_survives_attempt_eviction(self):
+        state = Session()
+        state.set_mode("viva")
+        state.open_question({"prompt": "2 + 2", "topic": "Arithmetic", "rubric": "private"}, 1, 1)
+        for turn in range(2, 12):
+            state.start_turn(turn)
+            state.record_answer("5" if turn == 2 else "unclear", "unresolved" if turn == 2 else "ungraded", "test")
+        self.assertEqual(state.viva_counts()["unresolved"], 1)
+        state.viva["used_hint"] = True
+        state.start_turn(12)
+        self.assertEqual(state.record_answer("4", "correct", "test"), "assisted")
+        row = state.snapshot()["notes"]["viva"][0]
+        self.assertEqual((row["original"], row["latest_answer"], row["status"]), ("5", "4", "assisted"))
+        self.assertEqual(len(row["attempts"]), 8)
+        self.assertNotIn("rubric", row)
+
     def test_viva_counts_link_hints_retries_and_single_score(self):
         state = Session()
         state.set_mode("viva")

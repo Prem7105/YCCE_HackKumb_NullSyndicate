@@ -307,8 +307,10 @@ class Snapshot(ServerEvent):
     mode: tutor | viva | revision | teach_back
     viva: {active_question: id or null, prompt: string or null, hint_used: bool,
            hint_available: bool, counts: {independent, assisted, unresolved, ungraded},
-           history: [{id, turn, topic, prompt, question, status, used_hint, attempts, original}]}
+           history: [{id, turn, topic, prompt, question, status, used_hint, attempts, original, latest_answer}]}
     attempts: [{turn, text, status, source}]. Unanswered items are pending or abandoned and do not affect counts.
+    original is the first submitted answer; latest_answer is the most recent.
+    Both are independent of the bounded attempts list.
     corrected_misconceptions and revision_topics are lists of strings.
     completed contains receipt-confirmed clauses keyed by (turn, clause), with
     text, formula, and optional calculation {value, unit, steps, inputs}.
