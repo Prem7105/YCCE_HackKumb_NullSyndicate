@@ -33,6 +33,13 @@ from visual_state import SceneError, SearchCursor, build_scene, describe_scene, 
 from tutor import tutor
 
 app = FastAPI()
+REPLY_LANGUAGES = {'en-IN': 'English', 'hi-IN': 'Hindi in Devanagari (not Marathi)',
+                   'mr-IN': 'Marathi in Devanagari (not Hindi)'}
+
+
+def needs_structured_reply(text):
+    return bool(numeric_candidate(text) or re.search(r'\b(?:code|python|javascript|implementation)\b', normalize(text))
+                or re.search(r'\bbinary search\b.*\d', normalize(text)))
 LIVE_CHECKS = {}
 STT = (
     "wss://api.sarvam.ai/speech-to-text-realtime/ws?model=saaras:v4"
@@ -1287,12 +1294,15 @@ class VoiceConnection:
                 attempt["model"] = config[1]
         self.mark("llm.started", turn, provider=provider.name)
         instruction = (
-            f"Teach STEM in natural {lang}, with English technical terms. "
+            f"Teach STEM in {REPLY_LANGUAGES.get(lang, lang)}, with English technical terms. "
+            "Use this requested reply language even if earlier answers used another language. "
             "Start with one direct short sentence answering the actual question. "
             "Then explain the reasoning in two to five concise sentences, with an example when useful. "
             "For a requested step-by-step explanation, give up to six short spoken steps. "
             "Do not omit essential reasoning just to shorten the answer. "
             "Answer the latest learner question. Older topics or variables in session state must not replace it. "
+            "Follow-up examples must stay on the learner's current subject; never switch to an unrelated law. "
+            f"Recent learner requests (not delivered answers): {json.dumps(list(state.user_requests), ensure_ascii=False)}. "
             "Use Devanagari for Hindi or Marathi. Speak quantities naturally. Avoid greetings, filler, markdown and derivation traces. "
             "Clarify missing assumptions. After the spoken text, optionally append | and a plain-text formula or concept. "
             "In revision mode, prioritize topics the learner struggled with and ask one short check. "
@@ -1406,7 +1416,7 @@ class VoiceConnection:
             if name == "reset":
                 self.control_event(SessionControl(event="reset"))
             return
-        if name == 'reexplain':
+        if name in {'reexplain', 'followup'}:
             await self.speak_local(turn, lang, localized('missing_repeat', lang))
             return
         if name == "language":
@@ -1508,9 +1518,13 @@ class VoiceConnection:
             "Ops are add, subtract, multiply, divide, power, sin, cos, exp. Equation expressions equal zero. "
             "For an explicitly supplied binary search array and target use {\"kind\":\"visual\","
             "\"intent\":{\"type\":\"binary_search\",\"values\":[...],\"target\":number}}. "
-            "For code lines use visual intent type code with lines and one-based line. "
+            'For code requests return {"kind":"visual","text":"short spoken introduction",'
+            '"intent":{"type":"code","title":"requested language and topic","lines":["code line"],"line":1}}. '
+            "Keep code within 24 lines of at most 180 characters. Preserve indentation. Do not read code aloud. "
             "Otherwise use {\"kind\":\"explanation\",\"text\":\"one short localized answer or clarification\"}. "
-            f"Use language {lang} and keep English STEM vocabulary. Confirmed state for resolving references: "
+            f"Reply only in {REPLY_LANGUAGES.get(lang, lang)} and keep English STEM vocabulary. "
+            f"Recent learner requests: {json.dumps(list(state.user_requests), ensure_ascii=False)}. "
+            "Confirmed state for resolving references: "
             f"{json.dumps(state.context(), ensure_ascii=False, separators=(',', ':'))[:1000]}"
         )
         return await self.request_json(turn, config, instruction, state.question, "structured")
@@ -1580,6 +1594,8 @@ class VoiceConnection:
                                            scene=scene, cursor=cursor, topic="Binary search")
                     return
                 text = output.get("text")
+                if scene.get('type') == 'code' and (not isinstance(text, str) or not text.strip()):
+                    text = localized('code_ready', lang)
                 if isinstance(text, str) and text.strip():
                     await self.speak_local(turn, lang, text, scene=scene)
                     return
@@ -1732,6 +1748,8 @@ class VoiceConnection:
 
     async def respond(self, turn, lang):
         state = self.state
+        if state.preference != 'auto':
+            state.language = lang = state.preference
         usage = state.usage
         if not state.current(turn):
             return
@@ -1745,7 +1763,7 @@ class VoiceConnection:
             intent = Intent(visual[0], 0.98, visual[1]) if visual else classify(
                 state.question, variables, mode=state.mode,
             )
-            if intent.intent == 'language' and intent.values.get('explain') and state.last_question and state.mode == 'tutor':
+            if intent.intent == 'language' and state.last_question and state.mode == 'tutor':
                 state.preference = state.language = lang = intent.values['value']
                 self.mark('language.changed', turn, preference=state.preference)
                 state.question = state.last_question
@@ -1755,9 +1773,15 @@ class VoiceConnection:
                 if state.preference != 'auto':
                     state.language = lang = state.preference
                 intent = classify(state.question, variables, mode=state.mode)
+            elif intent.intent == 'followup' and state.last_question:
+                state.question = f"{state.last_question}\nFollow-up: {intent.values['request']}"[:1024]
+                intent = Intent('question')
             elif intent.intent in {'question', 'binary_search'} and state.mode == 'tutor':
                 if normalize(state.question).rstrip('.') not in {'hello', 'hi', 'नमस्ते', 'नमस्कार'}:
                     state.last_question = state.question
+            if intent.intent == 'question' and state.mode == 'tutor':
+                if not state.user_requests or state.user_requests[-1] != state.question:
+                    state.user_requests.append(state.question[:1024])
             self.mark("intent.classified", turn, intent=intent.intent, confidence=intent.confidence)
             route, bypass = evaluation_route(intent.intent)
             if TOKEN_EVAL_MODE == "optimized" and intent.intent == "next" and state.mode == "viva" and state.topic:
@@ -1774,9 +1798,7 @@ class VoiceConnection:
                         lambda t, l, c: self.learning_reply(t, l, c, next_question=intent.intent == "next"),
                     )
                 else:
-                    structured = numeric_candidate(state.question) or re.search(
-                        r"\bbinary search\b.*\d", normalize(state.question)
-                    )
+                    structured = needs_structured_reply(state.question)
                     reply = self.structured_reply if structured else self.stream_tutor
                     await self.run_chat_reply(turn, lang, config, reply)
                 return
@@ -1806,7 +1828,7 @@ class VoiceConnection:
                         turn, lang, config, retry=getattr(self, "retrying_turn", None) == turn,
                     )
                 return
-            structured = numeric_candidate(state.question) or re.search(r"\bbinary search\b.*\d", normalize(state.question))
+            structured = needs_structured_reply(state.question)
             reply = self.structured_reply if structured else self.stream_tutor
             await self.run_chat_reply(turn, lang, config, reply)
         except Exception as exc:

@@ -95,7 +95,7 @@ const Visuals = (() => {
     if ((s.snippet && s.snippet !== 'binary_search') || !Array.isArray(lines) ||
         !lines.length || lines.length > 60 || lines.some(l => typeof l !== 'string' || l.length > 256) ||
         (s.line != null && (!Number.isInteger(s.line) || s.line < 1 || s.line > lines.length))) throw Error()
-    const box = element('div','','code'), top = element('div',s.snippet ? 'Java' : 'Code','codeTop')
+    const box = element('div','','code'), top = element('div',s.snippet ? 'Java' : String(s.title || 'Code').slice(0,160),'codeTop')
     const copy = element('button','Copy'), block = element('code')
     copy.onclick = () => copyText(copy,lines.join('\n'))
     top.append(copy)

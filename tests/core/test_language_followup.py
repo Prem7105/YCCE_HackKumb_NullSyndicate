@@ -6,6 +6,43 @@ from router import classify
 
 
 class LanguageFollowupTests(unittest.IsolatedAsyncioTestCase):
+    async def test_code_scene_contains_actual_lines_not_spoken_source(self):
+        voice = app.VoiceConnection(None, {}, None)
+        voice.state.start_turn(1)
+        voice.extract_request = AsyncMock(return_value={
+            'kind': 'visual', 'intent': {'type': 'code', 'title': 'Python function',
+                                      'lines': ['def square(x):', '    return x * x'], 'line': 1},
+        })
+        voice.speak_local = AsyncMock()
+        await voice.structured_reply(1, 'en-IN', ('sarvam', 'fixture', '', None))
+        args, kwargs = voice.speak_local.await_args
+        self.assertNotIn('return x', args[2])
+        self.assertEqual(kwargs['scene']['lines'][1], '    return x * x')
+        self.assertEqual(kwargs['scene']['title'], 'Python function')
+
+    async def test_examples_stay_on_topic_and_code_uses_visual_path(self):
+        voice = app.VoiceConnection(None, {}, None)
+        state = voice.state
+        voice.stream_tutor = AsyncMock()
+        voice.structured_reply = AsyncMock()
+        with patch.object(app, 'USE_INDIC_ADAPTERS', False), patch.object(app, 'TOKEN_EVAL_MODE', 'optimized'):
+            for turn, text in [(1, "Explain Kirchhoff's law"), (2, 'With example'),
+                               (3, 'Example 2 numerical'), (4, 'Give me binary search code in Python'),
+                               (5, 'In English'), (6, 'Code dijiye'), (7, 'English mein bataiye')]:
+                state.start_turn(turn)
+                state.question = text
+                await voice.respond(turn, 'hi-IN')
+                if turn in (2, 3):
+                    self.assertIn("Kirchhoff's law", state.question)
+                if turn >= 4:
+                    self.assertIn('binary search code in Python', state.question)
+                    self.assertEqual(voice.structured_reply.await_args.args[0], turn)
+            self.assertEqual(state.preference, 'en-IN')
+            self.assertLessEqual(len(state.user_requests), 6)
+            self.assertEqual(list(state.completed), [])
+        state.reset()
+        self.assertEqual(list(state.user_requests), [])
+
     async def test_reported_kcl_followups_keep_original_question(self):
         voice = app.VoiceConnection(None, {}, None)
         state = voice.state

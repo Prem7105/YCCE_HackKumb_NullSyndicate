@@ -156,6 +156,7 @@ class Session:
         # Last learner request is retained across interruption, independently
         # of receipt-confirmed assistant history and completed notes.
         self.last_question = ""
+        self.user_requests = deque(maxlen=6)
         self.attempt_sequence = 0
         self.revision = getattr(self, "revision", 0) + 1
 

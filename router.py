@@ -86,6 +86,8 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
         'तोच प्रश्न', 'पुन्हा समजावून सांग', 'वही सवाल', 'फिर समझाओ',
     }:
         return Intent('reexplain')
+    if mode == 'tutor' and direct in {'with example', 'with an example', 'give an example', 'example please', 'example 2 numerical', 'another numerical example', 'code dijiye', 'show the code', 'code please'}:
+        return Intent('followup', values={'request': original})
     short_language = re.fullmatch(r'(?:in|explain in|say it in|answer in)\s+(.+)', direct)
     if short_language and short_language[1] in LANGUAGES:
         return Intent('language', values={'value': LANGUAGES[short_language[1]], 'explain': True})
@@ -107,7 +109,7 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
 
     language = re.fullmatch(
         r"(?:switch(?: language)? to |change language to |speak |reply in )(.+)"
-        r"|(.+?)(?: mein bolo| madhe sang| में बोलो| मध्ये सांग| मध्ये सांगा)", direct,
+        r"|(.+?)(?: mein bolo| mein bataiye| mein batao| madhe sang| में बोलो| में बताइए| मध्ये सांग| मध्ये सांगा)", direct,
     )
     if language:
         name = next(value for value in language.groups() if value is not None)
@@ -161,6 +163,9 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
 
 
 MESSAGES = {
+    'code_ready': ('The requested code is on the lesson panel. You can copy it or ask about a line.',
+                   'माँगा गया code lesson panel पर है। इसे copy करें या किसी line के बारे में पूछें।',
+                   'मागितलेला code lesson panel वर आहे। तो copy करा किंवा एखाद्या line बद्दल विचारा।'),
     "hint_missing": ("Start a viva question first.", "पहले एक viva सवाल शुरू करो।", "आधी एक viva प्रश्न सुरू करा।"),
     "viva_correct": ("Correct. Say next question to continue.", "सही है। अगले सवाल के लिए next step बोलो।", "बरोबर. पुढच्या प्रश्नासाठी next step म्हणा."),
     "viva_incorrect": ("Try the calculation again and check the units.", "दोबारा हिसाब लगाओ और units देखो।", "पुन्हा हिशोब करा आणि units तपासा."),
