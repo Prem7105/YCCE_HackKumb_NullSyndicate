@@ -85,6 +85,8 @@ class Session:
         self.terms = []
         self.terms_revision = 0
         self.pending_terms = None
+        self.pending_topic = None
+        self.vocabulary_topic = None
         self.clauses: dict[int, ClauseState] = {}
         self.completed = deque(maxlen=48)
         self.interrupted = deque(maxlen=12)
@@ -179,7 +181,14 @@ class Session:
         return clause
 
     def receipt(self, event: PlaybackReceipt) -> bool:
-        if not self.accepts(event.session) or not self.current(event.turn):
+        if not self.accepts(event.session):
+            return False
+        if not self.current(event.turn):
+            if event.event == "playback.cut":
+                for entry in reversed(self.interrupted):
+                    if (event.turn, event.clause) == (entry["turn"], entry["clause"]) and "frame" not in entry:
+                        entry.update({"frame": event.frame, "offset": event.offset})
+                        return True
             return False
         clause = self.clauses.get(event.clause)
         if not clause or not clause.sent_samples:
@@ -199,9 +208,12 @@ class Session:
             return False
         if event.event == "playback.cut":
             clause.status = "cut"
-            self.interrupted.append({"turn": clause.turn, "clause": clause.clause, "scene": clause.scene})
+            self.interrupted.append({"turn": clause.turn, "clause": clause.clause, "scene": clause.scene,
+                                     "frame": event.frame, "offset": event.offset})
             return True
         if event.event != "playback.complete" or not clause.end_sent or frame <= clause.start:
+            return False
+        if event.samples is not None and event.samples != clause.sent_samples:
             return False
         clause.status = "complete"
         if clause.text:
@@ -232,20 +244,29 @@ class Session:
             self.variables = clause.calculation.get("variables", {})
         return True
 
-    def begin_terms(self, terms: list[str], revision: int | None) -> int | None:
+    def begin_terms(self, terms: list[str], revision: int | None, topic: str | None = None) -> int | None:
         if self.pending_terms is not None:
             return None
         revision = self.terms_revision + 1 if revision is None else revision
         if revision <= self.terms_revision:
             return None
         self.pending_terms = (revision, terms.copy())
+        self.pending_topic = topic.strip() if topic is not None else None
         return revision
+
+    def abandon_terms(self):
+        self.pending_terms = None
+        self.pending_topic = None
 
     def confirm_terms(self, revision: int) -> bool:
         if self.pending_terms is None or self.pending_terms[0] != revision:
             return False
         self.terms_revision, self.terms = self.pending_terms
-        self.pending_terms = None
+        if self.pending_topic and self.pending_topic != self.vocabulary_topic:
+            self.vocabulary_topic = self.pending_topic
+            self.topic = self.pending_topic
+            self.visual_cursor = None
+        self.abandon_terms()
         return True
 
     def context(self) -> dict:
@@ -336,7 +357,8 @@ class Session:
         return {
             **self.context(), "detected": self.detected, "preference": self.preference,
             "keyterms": self.terms.copy(), "terms_revision": self.terms_revision,
-            "pending_terms": self.pending_terms, "visible": self.visible,
+            "pending_terms": self.pending_terms, "pending_topic": self.pending_topic,
+            "vocabulary_topic": self.vocabulary_topic, "visible": self.visible,
             "last_visible_step": self.last_visible_step, "completed_scene": self.completed_scene,
             "completed": list(self.completed), "interrupted": list(self.interrupted),
             "bookmarks": list(self.bookmarks), "pending_doubts": list(self.doubts),

@@ -75,6 +75,7 @@ class Terms(ClientEvent):
     event: Literal["terms"]
     terms: list[str] = Field(max_length=256)
     revision: Turn | None = None
+    topic: Title | None = None
 
     @field_validator("terms")
     @classmethod
@@ -94,6 +95,7 @@ class PlaybackReceipt(ClientEvent):
     clause: Clause
     frame: Turn
     offset: Annotated[int, Field(ge=0, le=4095)] = 0
+    samples: Turn | None = None
 
 
 class ModeChange(ClientEvent):
@@ -259,6 +261,7 @@ class Acknowledgement(ServerEvent):
     event: Literal["terms"] = "terms"
     revision: Turn | None = None
     terms: list[str] | None = None
+    topic: Title | None = None
 
     @field_validator("terms")
     @classmethod

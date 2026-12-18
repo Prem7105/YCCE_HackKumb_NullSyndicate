@@ -230,6 +230,57 @@ class WebSocketTests(unittest.TestCase):
                 self.assertEqual(snapshot["completed"], [])
                 self.assertEqual(len(snapshot["interrupted"]), 1)
 
+    def test_vocab_updates_do_not_block_audio_and_fail_atomically(self):
+        class ConfigDelayed(Recognition):
+            async def update_terms(self, terms):
+                if terms == ["failed"]:
+                    return
+                await super().update_terms(terms)
+
+        def factory(headers):
+            provider = ConfigDelayed()
+            self.providers.append(provider)
+            return provider
+
+        with patch.dict("os.environ", {"SARVAM_API_KEY": "test-only"}), \
+             patch.object(app, "recognition_factory", factory), patch.object(app, "tutor", fake_tutor), \
+             patch.object(app, "CONFIG_TIMEOUT", 0.3):
+            with self.client.websocket_connect("/voice", headers=self.headers) as socket:
+                until(socket, "ready")
+                socket.send_json({"event": "terms", "terms": ["flux"], "topic": "Magnetism"})
+                ack = until(socket, "ack")
+                self.assertEqual((ack["revision"], ack["topic"]), (1, "Magnetism"))
+                socket.send_json({"event": "terms", "terms": ["failed"], "topic": "Other"})
+                socket.send_json({"event": "terms", "terms": ["rejected while pending"]})
+                until(socket, "error", code="terms_pending")
+                utterance(socket, 1)
+                self.assertEqual(until(socket, "transcript.final")["turn"], 1)
+                until(socket, "error", code="terms_timeout")
+                until(socket, "telemetry", event="stt.connected")
+                self.assertEqual(self.providers[-1].terms, ["flux"])
+                socket.send_json({"event": "snapshot"})
+                state = until(socket, "snapshot")["state"]
+                self.assertEqual(state["keyterms"], ["flux"])
+                self.assertEqual(state["vocabulary_topic"], "Magnetism")
+
+    def test_recognition_retries_are_bounded(self):
+        class Broken(Recognition):
+            async def connect(self):
+                raise OSError("temporary failure")
+
+        def factory(headers):
+            provider = Broken()
+            self.providers.append(provider)
+            return provider
+
+        with patch.dict("os.environ", {"SARVAM_API_KEY": "test-only"}), \
+             patch.object(app, "recognition_factory", factory), patch.object(app, "MAX_RETRIES", 2):
+            with self.client.websocket_connect("/voice", headers=self.headers) as socket:
+                event = until(socket, "error", code="stt_unavailable")
+                self.assertTrue(event["fatal"])
+        self.assertEqual(len(self.providers), 3)
+        self.assertTrue(all(provider.closed for provider in self.providers))
+
     def test_final_timeout_recovers_and_restores_terms(self):
         def factory(headers):
             provider = Recognition(stalled=not self.providers)

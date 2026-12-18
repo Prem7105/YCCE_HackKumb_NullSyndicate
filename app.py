@@ -7,6 +7,7 @@ from contextlib import aclosing
 from collections import deque
 from collections.abc import AsyncIterator
 from pathlib import Path
+from random import uniform
 from time import monotonic
 from typing import Protocol
 from urllib.parse import urlparse
@@ -386,9 +387,11 @@ class VoiceConnection:
         self.stale = 0
         self.overflows = 0
         self.input_samples = 0
+        self.input_bytes = 0
         self.fatal_sent = asyncio.Event()
         self.final_timer = None
         self.active_config = None
+        self.config_timer = None
         self.last_partial = 0.0
         self.online_since = None
 
@@ -491,12 +494,16 @@ class VoiceConnection:
         self.epoch += 1
         self.replace.set()
         self.active_config = None
+        if self.config_timer is not None and self.config_timer is not asyncio.current_task():
+            self.config_timer.cancel()
+        self.config_timer = None
         if self.state.pending_terms is not None:
-            self.state.pending_terms = None
+            self.state.abandon_terms()
             self.error("terms_interrupted", "Vocabulary update was interrupted. Retry after recovery.")
         self.cancel_final_timer()
         self.inputs = asyncio.Queue(maxsize=INPUT_QUEUE)
         self.term_updates = asyncio.Queue(maxsize=1)
+        self.input_bytes = 0
 
     def cancel_final_timer(self):
         if self.final_timer and self.final_timer is not asyncio.current_task():
@@ -524,7 +531,11 @@ class VoiceConnection:
 
     def queue_input(self, command, value=None):
         try:
+            if value is not None and self.input_bytes + len(value) > 64_000:
+                raise asyncio.QueueFull
             self.inputs.put_nowait((self.epoch, self.state.turn, command, value))
+            if value is not None:
+                self.input_bytes += len(value)
         except asyncio.QueueFull:
             self.overflows += 1
             self.lose_recognition("input_backpressure", "Microphone backlog exceeded. Please repeat.")
@@ -590,7 +601,7 @@ class VoiceConnection:
             else:
                 self.error("invalid_boundary", "Speech end has no matching start.")
         elif isinstance(event, Terms):
-            revision = state.begin_terms(event.terms, event.revision)
+            revision = state.begin_terms(event.terms, event.revision, event.topic)
             if revision is None:
                 self.error("terms_pending", "Wait for the current vocabulary update or use a newer revision.")
             else:
@@ -624,18 +635,33 @@ class VoiceConnection:
         self.state.set_mode(value)
         self.emit("mode", value=value)
 
-    async def wait_config(self, provider, revision, terms):
+    async def send_config(self, provider, terms):
         done = asyncio.get_running_loop().create_future()
         self.active_config = done
+        async with asyncio.timeout(CONFIG_TIMEOUT):
+            await provider.update_terms(terms)
+        return done
+
+    async def await_config(self, done, epoch, revision=None):
         try:
             async with asyncio.timeout(CONFIG_TIMEOUT):
-                await provider.update_terms(terms)
-                if not await done:
-                    return False
-                if revision is not None and self.state.confirm_terms(revision):
-                    self.emit("ack", revision=revision, terms=self.state.terms)
+                accepted = await done
+            if epoch != self.epoch:
+                return False
+            if revision is not None:
+                if accepted and self.state.confirm_terms(revision):
+                    self.emit("ack", revision=revision, terms=self.state.terms,
+                              topic=self.state.vocabulary_topic)
                     self.mark("terms.confirmed", revision=revision)
-                return True
+                elif not accepted:
+                    self.state.abandon_terms()
+                    self.error("terms_rejected", "Provider rejected vocabulary. Previous terms remain active.")
+            return accepted
+        except TimeoutError:
+            if revision is not None and epoch == self.epoch:
+                self.lose_recognition("terms_timeout", "Vocabulary acknowledgement timed out. Previous terms will be restored.")
+                return False
+            raise
         finally:
             if self.active_config is done:
                 self.active_config = None
@@ -643,8 +669,10 @@ class VoiceConnection:
     async def recognition_input(self, provider, epoch, started, boundary, inputs):
         async with asyncio.timeout(4):
             await started.wait()
-        if self.state.terms and not await self.wait_config(provider, None, self.state.terms):
-            raise ProviderFailure("restore_terms")
+        if self.state.terms:
+            done = await self.send_config(provider, self.state.terms)
+            if not await self.await_config(done, epoch):
+                raise ProviderFailure("restore_terms")
         self.state.health = "online"
         self.online_since = monotonic()
         if not self.ready:
@@ -662,26 +690,28 @@ class VoiceConnection:
                 raise ReplacedStream
             if entry_epoch != epoch:
                 continue
+            if value is not None:
+                self.input_bytes -= len(value)
             if command == "terms":
                 if not self.term_updates.empty():
                     revision, terms = self.term_updates.get_nowait()
-                    if not await self.wait_config(provider, revision, terms):
-                        self.state.pending_terms = None
-                        self.error("terms_rejected", "Provider rejected vocabulary. Previous terms remain active.")
+                    done = await self.send_config(provider, terms)
+                    self.config_timer = self.state.register_background(self.await_config(done, epoch, revision))
                 continue
             if not self.state.current(turn):
                 self.stale += 1
                 continue
-            if command == "start":
-                boundary["turn"] = turn
-                boundary["ended"] = False
-                boundary["utterance"] = None
-                await provider.send_start()
-            elif boundary["turn"] == turn and command == "pcm" and not boundary["ended"]:
-                await provider.send_pcm(value)
-            elif boundary["turn"] == turn and command == "end":
-                boundary["ended"] = True
-                await provider.send_end()
+            async with asyncio.timeout(2):
+                if command == "start":
+                    boundary["turn"] = turn
+                    boundary["ended"] = False
+                    boundary["utterance"] = None
+                    await provider.send_start()
+                elif boundary["turn"] == turn and command == "pcm" and not boundary["ended"]:
+                    await provider.send_pcm(value)
+                elif boundary["turn"] == turn and command == "end":
+                    boundary["ended"] = True
+                    await provider.send_end()
 
     async def recognition_output(self, provider, epoch, started, boundary):
         async for event in provider.events():
@@ -715,7 +745,10 @@ class VoiceConnection:
             return
         kind = event["event"]
         utterance = event.get("utterance_id")
-        if utterance is not None:
+        if type(utterance) in (str, int):
+            if utterance in boundary["completed_ids"]:
+                self.stale += 1
+                return
             if boundary["utterance"] is not None and boundary["utterance"] != utterance:
                 self.lose_recognition("ambiguous_transcript", "Recognition boundaries were unclear. Please repeat.")
                 return
@@ -726,6 +759,8 @@ class VoiceConnection:
                 self.lose_recognition("ambiguous_transcript", "Recognition ended early. Please repeat.")
                 return
             self.cancel_final_timer()
+            if boundary["utterance"] is not None:
+                boundary["completed_ids"].append(boundary["utterance"])
             boundary["turn"] = 0
             state.recognition = "idle"
             self.mark("stt.final", turn)
@@ -750,17 +785,20 @@ class VoiceConnection:
                 self.error("empty_or_busy", "No usable question received. Please try again.", turn=turn)
 
     async def recognition_cycle(self, provider, epoch):
-        jobs = []
+        connection = asyncio.create_task(provider.connect())
+        replacement = asyncio.create_task(self.replace.wait())
+        jobs = [connection, replacement]
         try:
-            await provider.connect()
+            await asyncio.wait(jobs, return_when=asyncio.FIRST_COMPLETED)
             if epoch != self.epoch:
                 raise ReplacedStream
+            connection.result()
             started = asyncio.Event()
-            boundary = {"turn": 0, "ended": False, "utterance": None}
+            boundary = {"turn": 0, "ended": False, "utterance": None, "completed_ids": deque(maxlen=16)}
             jobs = [
                 asyncio.create_task(self.recognition_input(provider, epoch, started, boundary, self.inputs)),
                 asyncio.create_task(self.recognition_output(provider, epoch, started, boundary)),
-                asyncio.create_task(self.replace.wait()),
+                replacement,
             ]
             done, _ = await asyncio.wait(jobs, return_when=asyncio.FIRST_COMPLETED)
             if epoch != self.epoch or jobs[-1] in done:
@@ -804,7 +842,7 @@ class VoiceConnection:
                     self.error("stt_unavailable", "Recognition is unavailable. Reopen the voice session.", fatal=True)
                     await self.fatal_sent.wait()
                     return
-                await asyncio.sleep(min(0.15 * 2 ** (attempts - 1), 1.2))
+                await asyncio.sleep(min(0.15 * 2 ** (attempts - 1) + uniform(0, 0.05), 1.2))
 
     async def legacy_reply(self, turn, lang):
         state = self.state
