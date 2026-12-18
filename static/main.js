@@ -59,10 +59,12 @@ function interrupt(s) {
   Visuals.onPlaybackCut()
 }
 function closeSession(s,message='Ended',recovering=false) {
+  // Late callbacks from an older session (its AudioContext closing, its track ending,
+  // a failed start) must not cancel the reconnect already scheduled for the next one.
+  if (!s || current !== s) return
   clearTimeout(reconnectTimer)
   reconnectTimer = null
   if (!recovering) { recovery = null; attempts = 0 }
-  if (!s || current !== s) return
   Classroom.close(s)
   current = null
   interrupt(s)
@@ -77,7 +79,9 @@ function closeSession(s,message='Ended',recovering=false) {
   s.worker?.terminate()
   s.windows.clear()
   s.stream?.getTracks().forEach(t => t.stop())
-  s.node?.disconnect()
+  s.busy = false
+  s.speechActive = false
+  if (s.node) { s.node.port.onmessage = null; s.node.disconnect() }
   s.inputGate?.disconnect()
   s.outputGate?.disconnect()
   s.analyser?.disconnect()
@@ -650,7 +654,7 @@ async function start(reconnecting=false) {
   if (!reconnecting) { attempts = 0; recovery = null }
   if (!window.isSecureContext) return show('activity','Use localhost or HTTPS for audio')
   const replay = !reconnecting && !!el('clip').files.length
-  const s = current = {replay,reconnecting,id:crypto.randomUUID(),turn:0,terms:[],revision:0,texts:new Map(),clauses:new Map(),reported:new Set(),windows:new Set(),sequence:-1,score:-1}
+  const s = current = {replay,reconnecting,id:crypto.randomUUID(),turn:0,speechActive:false,terms:[],revision:0,texts:new Map(),clauses:new Map(),reported:new Set(),windows:new Set(),sequence:-1,score:-1}
   HUD.reset(s.id,replay)
   Notes.reset(reconnecting)
   if (reconnecting && recovery) {

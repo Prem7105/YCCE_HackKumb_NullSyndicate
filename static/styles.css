@@ -319,6 +319,28 @@ body:has(#go:not([hidden])) #levels{display:none}
   box-shadow:inset 0 1px 0 #fff,0 10px 26px rgba(201,90,60,.08);
   font:500 clamp(1.3rem,3.6cqi,2rem)/1.55 var(--font-math);letter-spacing:0;overflow-x:auto;
 }
+.blush #lesson .formula:has(.matrix-scroll){display:flex;flex-direction:column;gap:14px;overflow-x:visible;white-space:normal}
+.blush #lesson .formula-prose{font:500 clamp(1rem,2.4cqi,1.25rem)/1.6 var(--font-ui);color:var(--blush-ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.blush #lesson .matrix-scroll{max-width:100%;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;padding:6px 2px;scrollbar-width:thin;scrollbar-color:#E3B9CB transparent}
+.blush #lesson .matrix-scroll:focus-visible{outline:3px solid var(--blush-pink-strong);outline-offset:3px;border-radius:10px}
+.blush #lesson .matrix-equation{display:inline-flex;align-items:center;gap:10px 14px;min-width:max-content}
+.blush #lesson .matrix-affix{font:600 clamp(1.1rem,2.8cqi,1.55rem)/1.4 var(--font-math);color:var(--blush-ink);white-space:nowrap}
+.blush #lesson .matrix-frame{
+  position:relative;display:inline-flex;align-items:stretch;padding:6px 12px;color:var(--blush-pink-strong);
+  border-left:2px solid currentColor;border-right:2px solid currentColor;border-radius:0;
+  background:linear-gradient(currentColor,currentColor) top left/8px 2px no-repeat,
+    linear-gradient(currentColor,currentColor) bottom left/8px 2px no-repeat,
+    linear-gradient(currentColor,currentColor) top right/8px 2px no-repeat,
+    linear-gradient(currentColor,currentColor) bottom right/8px 2px no-repeat;
+}
+.blush #lesson .matrix-frame[data-delim=pipe]{background:none;border-radius:0;padding-inline:10px}
+.blush #lesson .matrix-frame[data-delim=paren]{background:none;border-radius:14px / 50%;padding-inline:14px}
+.blush #lesson .matrix-grid{
+  border-collapse:separate;border-spacing:clamp(10px,2cqi,18px) clamp(6px,1.2cqi,10px);
+  font:600 clamp(1.05rem,2.6cqi,1.45rem)/1.35 var(--font-math);font-variant-numeric:tabular-nums;
+}
+.blush #lesson .matrix-grid td{padding:2px 4px;text-align:center;white-space:nowrap;color:var(--blush-ink)}
+.blush #lesson .matrix-grid td.num{text-align:right;font-family:var(--lesson-mono)}
 .blush #lesson .formulaSteps{padding-inline-start:1.75rem;color:var(--blush-ink);font-size:16px;line-height:1.65}
 .blush #lesson .formulaSteps li::marker{color:var(--blush-pink-text);font-weight:700}
 .blush #lesson #card>strong{padding:12px 16px;border:1px solid rgba(47,158,106,.3);border-radius:16px;background:#EEF8F2;color:#165C3B;font-weight:600}
@@ -399,10 +421,29 @@ body:has(#go:not([hidden])) #levels{display:none}
 /* Default slots for controls added later: new .controls children sit with the session buttons, new .hud children with Details/Notes. */
 .blush .session-dock :where(.controls>*){order:3}
 .blush .session-dock :where(.hud>*){order:7}
-.blush .levels-well{order:1;display:flex;align-items:center;flex:0 1 160px;min-width:96px;height:48px;padding:0 8px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(transparent calc(50% - .5px),rgba(201,52,111,.16) 0 calc(50% + .5px),transparent 0),rgba(255,251,253,.8)}
+.blush .levels-well{
+  position:relative;order:1;display:flex;align-items:center;flex:0 1 160px;min-width:96px;height:48px;padding:0 10px;
+  border-radius:14px;border:1px solid var(--line-strong);
+  box-shadow:inset 0 1px 3px rgba(120,30,70,.06);
+  background:
+    repeating-linear-gradient(90deg,rgba(201,52,111,.22) 0 1px,transparent 1px 12px) center/calc(100% - 20px) 6px no-repeat,
+    linear-gradient(transparent calc(50% - .5px),rgba(201,52,111,.28) 0 calc(50% + .5px),transparent 0),
+    rgba(255,251,253,.9);
+}
+.blush body:is([data-voice=muted],[data-voice=connecting],[data-voice=reconnecting],[data-voice=error]) .levels-well{
+  background:linear-gradient(90deg,rgba(110,88,102,.32) 0 4px,transparent 4px 8px) center/calc(100% - 20px) 1px repeat-x,#FAF5F7;
+}
+.blush body:is([data-voice=muted],[data-voice=connecting],[data-voice=reconnecting],[data-voice=error]) .levels-well::after{
+  content:"Mic muted";position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;
+  color:var(--blush-ink-2);font:600 11px/1 var(--font-ui);letter-spacing:.02em;
+  background:radial-gradient(closest-side,#FAF5F7 70%,transparent);
+}
+.blush body[data-voice=connecting] .levels-well::after{content:"Connecting"}
+.blush body[data-voice=reconnecting] .levels-well::after{content:"Reconnecting"}
+.blush body[data-voice=error] .levels-well::after{content:"Paused"}
 .blush body:has(#go:not([hidden])) .levels-well{display:none}
 /* hud.js paints violet bars; a hue shift renders them in the brand pink without touching its code. */
-.blush .session-dock #levels{flex:1;width:100%;min-width:0;max-width:none;height:40px;border-radius:0;background:transparent;filter:hue-rotate(58deg) saturate(1.1)}
+.blush .session-dock #levels{position:relative;z-index:1;flex:1;width:100%;min-width:0;max-width:none;height:40px;border-radius:0;background:transparent;filter:hue-rotate(58deg) saturate(1.1)}
 .blush .session-dock .lang-field{order:2;display:flex;align-items:center;gap:8px;color:var(--blush-ink-2);font-size:14px;font-weight:600;white-space:nowrap}
 .blush .session-dock #lang{min-width:118px}
 .blush .session-dock #go,.blush .session-dock #mute,.blush .session-dock #stop{order:3}
@@ -484,9 +525,23 @@ body:has(#go:not([hidden])) #levels{display:none}
   .blush #transcript[open] #log{flex:1 1 0;min-height:0}
   /* Viva content scrolls inside its card so the lesson keeps most of the height. */
   .blush #practice{max-height:clamp(140px,28vh,300px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#E3B9CB transparent}
+  .blush #practice:has(#question:not([hidden])){max-height:clamp(200px,44vh,420px)}
+}
+/* The classroom card needs more height than the fixed frame can give on short laptop
+   screens (e.g. 1366×768 at 125%). There the page scrolls and the dock stays sticky,
+   so nothing sits underneath it. */
+@media (min-width:1024px) and (min-height:600px) and (max-height:719px){
+  .blush body:has(.classroom-panel:not([hidden])),.blush body:has(.classroom-panel:not([hidden])) .shell{height:auto;min-height:100dvh;overflow:visible}
+  .blush body:has(.classroom-panel:not([hidden])) .workspace{grid-template-rows:auto auto minmax(0,auto) auto}
+  .blush body:has(.classroom-panel:not([hidden])) #transcript[open]{overflow:visible}
+  .blush body:has(.classroom-panel:not([hidden])) #transcript[open] #log{flex:none;height:min(52vh,440px)}
+  .blush body:has(.classroom-panel:not([hidden])) #lesson{align-self:start}
+  .blush body:has(.classroom-panel:not([hidden])) .session-dock{position:sticky;bottom:12px;z-index:5}
 }
 @media (min-width:1024px) and (max-height:599px){
   .blush .workspace{grid-template-rows:auto minmax(280px,auto) auto}
+  .blush #lesson{align-self:start}
+  .blush #transcript #log{max-height:min(60vh,440px)}
   .blush .session-dock{position:sticky;bottom:12px;z-index:5}
 }
 @media (min-width:1024px) and (max-height:820px){
@@ -511,6 +566,7 @@ body:has(#go:not([hidden])) #levels{display:none}
 
 /* ---------- Tablet and mobile: one column, top nav, fixed dock ---------- */
 @media (max-width:1023px){
+  html.blush{scroll-padding-top:72px;scroll-padding-bottom:calc(var(--dock-h) + 24px + env(safe-area-inset-bottom))}
   .blush body{padding-bottom:calc(var(--dock-h) + 24px + env(safe-area-inset-bottom))}
   .blush .app-nav{position:sticky;top:0;z-index:20;flex-direction:row;justify-content:space-between;gap:8px;padding:6px 12px;border-radius:0 0 20px 20px;border:1px solid var(--glass-edge);border-top:0}
   .blush .brand{flex-direction:row;gap:8px;font-size:17px}
@@ -547,7 +603,7 @@ body:has(#go:not([hidden])) #levels{display:none}
 /* Very short viewports (e.g. 200% zoom on a laptop): the dock joins the page flow
    instead of covering a third of the screen. Still last in tab order and on Alt shortcuts. */
 @media (max-width:1023px) and (max-height:520px){
-  html.blush{--orb:96px}
+  html.blush{--orb:96px;scroll-padding-top:0;scroll-padding-bottom:16px}
   .blush .stage{padding-block:12px}
   .blush body{padding-bottom:16px}
   .blush .session-dock{position:static;margin:16px 16px 0;max-height:none}
@@ -569,9 +625,9 @@ body:has(#go:not([hidden])) #levels{display:none}
   .blush #topicButton>span{display:none}
   .blush #topicButton b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .blush .header-meta{flex:none;gap:8px}
-  .blush .stage{grid-template-columns:auto minmax(0,1fr);padding:14px 16px;gap:14px}
+  .blush .stage{grid-template-columns:auto minmax(0,1fr);padding:14px 16px;gap:18px}
   .blush .orb-wrap{width:var(--orb);margin:0 0 8px}
-  .blush .orb-lang{right:-14%;font-size:12px}
+  .blush .orb-lang{right:-2%;bottom:-4%;font-size:12px;padding-inline:10px}
   .blush .stage #activity{font-size:18px}
   .blush .stage #notice{font-size:13px}
   .blush #lesson{padding:18px 18px 20px;border-radius:24px}
@@ -586,6 +642,8 @@ body:has(#go:not([hidden])) #levels{display:none}
   .blush .session-dock :is(#details,#notes,#hudToggle){min-height:44px;padding-inline:10px;font-size:13px}
 }
 @media (max-width:360px){
+  .blush .session-dock #lang{width:80px;padding-inline:8px 26px;background-position:right 6px center}
+  .blush .session-dock .controls>button{padding-inline:8px;font-size:13px;white-space:normal;line-height:1.2;text-align:center}
   .blush .brand span{display:none}
   .blush .nav-link{width:44px;min-height:44px}
   .blush .session-dock .controls>button:is(#go,#mute,#stop)::before{display:none}

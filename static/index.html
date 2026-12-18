@@ -98,7 +98,6 @@
     <button id="go" class="primary">Start live session</button>
     <button id="mute" title="Alt + M" aria-pressed="false" hidden>Mute mic</button>
     <button id="stop" title="Alt + E" hidden>End session</button>
-    <button class="plain hud-toggle" id="hudToggle" type="button" aria-expanded="false" aria-controls="hud">Stats</button>
   </div>
   <div class="hud" id="hud">
     <div>VAD <output id="vad">Idle</output> <small id="detectorHud">Off</small></div>
@@ -107,7 +106,7 @@
     <div>TTFA <output id="ttfa">—</output></div>
     <div>Cutoff <output id="cut">—</output></div>
     <div>Terms <output id="count">—/50</output></div>
-    <button class="plain" id="details">Details ↗</button><button id="notes">Notes</button>
+    <button class="plain" id="details">Details ↗</button><button id="notes">Notes</button><button class="plain hud-toggle" id="hudToggle" type="button" aria-expanded="false" aria-controls="hud">Stats</button>
   </div>
 </footer>
 </div>
