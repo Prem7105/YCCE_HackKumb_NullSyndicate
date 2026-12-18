@@ -43,8 +43,12 @@ const HUD = (() => {
     if (!/^[a-zA-Z. _-]{1,48}$/.test(event)) return
     const row = {event,session,turn:d.turn ?? turn,ms:performance.now()}
     for (const k of ['clause','frame','offset','revision','ttfa_ms','cutoff_ms','cut','commit','visible','audible','skew',
-      'turns','local_bypass','llm_calls','cancelled_calls','retried_calls','total_tokens','unknown_usage','server_ms','since_speech_end_ms','render_ttfa_ms','input_queue','output_queue','stale_dropped','rejected_receipts','probability','inferenceMs','scoreAgeSamples','pendingWindows','droppedWindows','rejectedScores','referenceMatchBlocks','echoGuard','modelReady','queueDepth','queueSamples','rejectedPackets','underruns','renderedSamples','firstSilentSample','candidateOnsetFrame','acceptedOnsetFrame','detectionDelaySamples','staleSamples','input_tokens','output_tokens','cost','stt_ms','llm_ms','tts_ms','sequence']) {
+      'turns','local_bypass','llm_calls','cancelled_calls','retried_calls','total_tokens','unknown_usage','server_ms','since_speech_end_ms','render_ttfa_ms','input_queue','output_queue','stale_dropped','rejected_receipts','probability','inferenceMs','scoreAgeSamples','pendingWindows','droppedWindows','rejectedScores','referenceMatchBlocks','echoGuard','modelReady','queueDepth','queueSamples','rejectedPackets','underruns','renderedSamples','firstSilentSample','lastNonSilentSample','candidateOnsetFrame','acceptedOnsetFrame','detectionDelaySamples','detectionDelayMs','acceptedOnsetToSilenceMs','cutoffEstimateMs','staleSamples','input_tokens','output_tokens','cost','stt_ms','llm_ms','tts_ms','sequence']) {
       if (Number.isFinite(d[k]) || typeof d[k] === 'boolean') row[k] = d[k]
+    }
+    for (const k of ['firstSilentSample','lastNonSilentSample']) {
+      if (Number.isSafeInteger(d.interrupted?.[k]) && d.interrupted[k] >= 0) row[k] = d.interrupted[k]
+      else if (d.interrupted?.[k] === null) row[k] = null
     }
     if (event.startsWith('scene.')) row.scene = [session,row.turn,d.clause].join('/')
     for (const k of ['lang','detected','source','provider','route','mode','effectiveMode','requestedMode','fallbackReason']) {
@@ -158,24 +162,35 @@ const HUD = (() => {
     const verified = d.verified === true && Number.isFinite(d.cutoff_ms) && d.cutoff_ms >= 0
     show('cut',verified ? ms(d.cutoff_ms)+' verified' : '—')
     if (verified) record('cutoff',d)
-    else if (ctx && d.interrupted && Number.isFinite(d.interrupted.firstSilentSample)) {
-      const onset = d.candidateOnsetFrame ?? d.frame
-      const estimate = Math.max(0,d.interrupted.firstSilentSample-onset)/16+1000*((ctx.baseLatency || 0)+(ctx.outputLatency || 0))
-      if (Number.isFinite(estimate)) {
-        show('cut',ms(estimate)+' est.')
-        record('cutoff',{...d,firstSilentSample:d.interrupted.firstSilentSample,cutoff_ms:estimate,source:'buffer estimate'})
+    else if (ctx && Number.isSafeInteger(d.acceptedOnsetFrame) && d.acceptedOnsetFrame >= 0 &&
+             Number.isSafeInteger(d.interrupted?.firstSilentSample) && d.interrupted.firstSilentSample >= 0) {
+      const detectionSamples = Number.isSafeInteger(d.detectionDelaySamples) ? d.detectionDelaySamples :
+        Number.isSafeInteger(d.candidateOnsetFrame) ? d.acceptedOnsetFrame-d.candidateOnsetFrame : null
+      const detectionDelayMs = detectionSamples != null && detectionSamples >= 0 ? detectionSamples/16 : null
+      const acceptedOnsetToSilenceMs = Math.max(0,d.interrupted.firstSilentSample-d.acceptedOnsetFrame)/16
+      const cutoffEstimateMs = acceptedOnsetToSilenceMs+1000*((ctx.baseLatency || 0)+(ctx.outputLatency || 0))
+      if (Number.isFinite(cutoffEstimateMs)) {
+        show('cut',ms(cutoffEstimateMs)+' est. from accepted onset')
+        detail({detectionDelayMs,acceptedOnsetToSilenceMs,cutoffEstimateMs,
+          cutoffSource:'Output buffer estimate from accepted VAD onset; includes browser latency estimate',
+          detectionDelaySource:'Candidate to accepted VAD onset'})
+        record('cutoff',{...d,detectionDelayMs,acceptedOnsetToSilenceMs,cutoffEstimateMs,
+          cutoff_ms:cutoffEstimateMs,source:'accepted onset estimate'})
       }
     }
   }
   el('save').onclick = () => download('session.json',JSON.stringify({clock:'performance.now (ms)',log},null,2),'application/json')
   el('saveVisual').onclick = () => {
     // Member 05's visual_sync.py consumes a normalized event array on a single browser clock.
-    const kinds = {'vad.speech_start':'vad.speech_start','visual.expected':'visual.expected','playback.start':'playback.start','playback.cut':'playback.cut','server.playback.cut':'playback.cut','playback.complete':'playback.complete','scene.paint':'visual.paint'}
-    const events = log.filter(row=>kinds[row.event] && (row.event==='vad.speech_start' || Number.isSafeInteger(row.clause))).map(row=>({
+    const kinds = {'vad.speech_start':'vad.speech_start','cutoff':'vad.cutoff','visual.expected':'visual.expected','playback.start':'playback.start','playback.cut':'playback.cut','server.playback.cut':'playback.cut','playback.complete':'playback.complete','scene.paint':'visual.paint'}
+    const timing = ['candidateOnsetFrame','acceptedOnsetFrame','firstSilentSample','lastNonSilentSample',
+      'detectionDelaySamples','detectionDelayMs','acceptedOnsetToSilenceMs','cutoffEstimateMs']
+    const events = log.filter(row=>kinds[row.event] && (row.event==='vad.speech_start' || row.event==='cutoff' || Number.isSafeInteger(row.clause))).map(row=>({
       kind:kinds[row.event],session:row.session,turn:row.turn,clause:row.clause,
       frame:row.frame,offset:row.offset,clock_id:'browser-'+row.session,
       time_ms:row.event==='playback.start' ? (row.audible ?? null) : row.event==='scene.paint' ? (row.visible ?? null) : row.ms,
-      source:row.event==='scene.paint' ? 'rAF paint proxy' : row.event==='playback.start' ? (row.audible == null ? 'unavailable' : 'output timestamp estimate') : (row.source || 'browser event')
+      source:row.event==='scene.paint' ? 'rAF paint proxy' : row.event==='playback.start' ? (row.audible == null ? 'unavailable' : 'output timestamp estimate') : (row.source || 'browser event'),
+      ...Object.fromEntries(timing.filter(k=>Number.isFinite(row[k]) || row[k] === null).map(k=>[k,row[k]]))
     }))
     download('visual-evidence.json',JSON.stringify(events,null,2),'application/json')
   }

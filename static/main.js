@@ -44,7 +44,13 @@ function logLine(s,who,text,kind='',replace=null) {
   return article
 }
 function interrupt(s) {
-  if (s.playing || s.legacyStarted) Notes.add({turn:s.turn,clause:s.playing?.clause,incomplete:true})
+  for (const clause of s.clauses?.values() || []) {
+    if (clause.state === 'started') {
+      Notes.add({turn:s.turn,clause:clause.clause,incomplete:true})
+      clause.state = 'cut'
+    }
+  }
+  if (s.legacyStarted) Notes.add({turn:s.turn,clause:s.playing?.clause,incomplete:true})
   s.legacyStarted = false
   s.playing = null
   Visuals.onPlaybackCut()
@@ -358,9 +364,10 @@ function invalidate(s) {
 }
 function clauseText(s,d) {
   if (!Number.isSafeInteger(d.clause) || typeof d.text !== 'string') return
-  if (s.playing?.clause === d.clause) {
-    if (!s.playing.text) {
-      s.playing.text = d.text
+  const clause = s.clauses.get(d.clause)
+  if (clause?.state === 'started') {
+    if (!clause.text) {
+      clause.text = d.text
       logLine(s,'Aaroh',d.text)
       s.reported.add(d.clause)
     }
@@ -508,6 +515,7 @@ function worklet(s,d) {
     clearHint(s,'')
     el('hint').disabled = true
     interrupt(s)
+    s.clauses.clear()
     if (!s.final) s.partial?.remove()
     Object.assign(s,{turn:d.turn,partial:null,final:false,end:null,pcm:false,invalid:false})
     s.texts.clear()
@@ -557,24 +565,31 @@ function worklet(s,d) {
       }
       return
     }
-    if (s.playing?.clause === d.clause) return HUD.record('packet.drop',d)
+    if (s.clauses.has(d.clause)) return HUD.record('packet.drop',d)
     s.busy = true
     el('hint').disabled = true
     forward(s,d,audible)
+    if (s.playing?.state === 'started') s.playing.caption ||= Visuals.caption(s.playing)
     Visuals.onPlaybackStart(d,audible)
     const text = s.texts.get(d.clause) || d.text
     s.texts.delete(d.clause)
-    s.playing = {clause:d.clause,text}
+    s.playing = {session:s.id,turn:s.turn,clause:d.clause,text,caption:'',state:'started'}
+    s.clauses.set(d.clause,s.playing)
     if (text) { logLine(s,'Aaroh',text); s.reported.add(d.clause) }
   } else if (d.kind === 'playback.complete') {
-    if (s.playing?.clause !== d.clause) return HUD.record('packet.drop',d)
+    const clause = s.clauses.get(d.clause)
+    if (clause?.state !== 'started') return HUD.record('packet.drop',d)
     forward(s,d)
-    const caption = Visuals.complete(d)
-    Notes.add({...s.playing,turn:s.turn,caption})
-    s.playing = null
-    s.busy = false
+    const active = s.playing === clause
+    const caption = active ? Visuals.complete(d) : clause.caption
+    Notes.add({...clause,turn:s.turn,caption})
+    clause.state = 'completed'
+    if (active) {
+      s.playing = null
+      s.busy = false
+      show('activity','Listening')
+    }
     if (s.strict) send(s,'snapshot')
-    show('activity','Listening')
   } else if (d.kind === 'playback.cut') {
     if (s.lastCut === d.turn || (s.playing && s.playing.clause !== d.clause)) return HUD.record('packet.drop',d)
     forward(s,d)
@@ -596,7 +611,7 @@ async function start(reconnecting=false) {
   if (!reconnecting) { attempts = 0; recovery = null }
   if (!window.isSecureContext) return show('activity','Use localhost or HTTPS for audio')
   const replay = !reconnecting && !!el('clip').files.length
-  const s = current = {replay,reconnecting,id:crypto.randomUUID(),turn:0,terms:[],revision:0,texts:new Map(),reported:new Set(),windows:new Set(),sequence:-1,score:-1}
+  const s = current = {replay,reconnecting,id:crypto.randomUUID(),turn:0,terms:[],revision:0,texts:new Map(),clauses:new Map(),reported:new Set(),windows:new Set(),sequence:-1,score:-1}
   HUD.reset(s.id,replay)
   Notes.reset(reconnecting)
   if (reconnecting && recovery) {

@@ -87,6 +87,9 @@ const Visuals = (() => {
     active = null
     return caption
   }
+  function caption(d) {
+    return active && key(d) === key(active) ? active.caption || '' : ''
+  }
   function code(s) {
     const lines = s.snippet === 'binary_search' ? snippet : s.lines
     if ((s.snippet && s.snippet !== 'binary_search') || !Array.isArray(lines) ||
@@ -178,5 +181,5 @@ const Visuals = (() => {
     last = prior
     if (playing) active = {...playing,caption:'',drawn:false}
   }
-  return {clear,reset,queueScene,onPlaybackStart,onPlaybackCut,complete}
+  return {clear,reset,queueScene,onPlaybackStart,onPlaybackCut,complete,caption}
 })()
