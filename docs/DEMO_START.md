@@ -1,9 +1,9 @@
 # Aaroh classroom demonstration
 
-Use a clean checkout of `integration/classroom-v1` with Python 3.11, Chrome, a microphone, and speakers. Keep valid Sarvam and configured chat-provider credentials in the checkout's ignored `.env` file. The launcher reads them without prompting when they are present.
+Use the verified checkout of `integration/classroom-v1` with Python 3.11, Chrome, a microphone, and speakers. Keep valid Sarvam and configured chat-provider credentials in the checkout's ignored `.env` file. The launcher reads them without prompting when they are present.
 
 ```powershell
-cd <checkout-path>
+Set-Location 'C:\Users\premy\AppData\Local\Temp\Aaroh-Classroom-Integration'
 $env:AAROH_CONTEXT_V1 = '1'
 $env:AAROH_RAG_MODE = 'lexical'
 $env:AAROH_INDIC_ADAPTERS = '1'
