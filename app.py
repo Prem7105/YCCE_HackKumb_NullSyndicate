@@ -181,6 +181,30 @@ def rag_domain(value):
     return value if isinstance(value, str) and value in RAG_DOMAINS else None
 
 
+def explicit_stem_domain(text):
+    query = normalize(text)
+    if re.search(r"\b(?:mathematical|math|exponent|power of a number)\b.*\bpower\b|\bpower\b.*\b(?:mathematics|mathematical|math)\b", query):
+        return "algebra"
+    if re.search(r"\b(?:signal|signals|waveform)\b.*\bpower\b|\bpower\b.*\b(?:signal|signals|waveform)\b", query):
+        return "signals"
+    if (re.search(r"\b(?:electrical|electric|circuit|circuits|electronic|electronics)\b", query)
+            and re.search(r"\b(?:power|bias|node|junction)\b", query)):
+        return "circuits"
+    if re.search(r"\b(?:machine learning|ml|model)\b.*\bbias\b|\bbias\b.*\b(?:machine learning|ml|model)\b", query):
+        return "ml"
+    if re.search(r"\b(?:graph|graphs|graph theory|vertex|vertices|dijkstra|bfs|dfs)\b.*\b(?:node|nodes|algorithm|graph|graphs)?\b", query):
+        return "graph"
+    return None
+
+
+def unsupported_stem_meaning(text):
+    query = normalize(text)
+    return bool(
+        re.search(r"\bair resistance\b|\bresistance to air\b", query)
+        or re.search(r"\bgravitational weight\b|\bweight due to gravity\b", query)
+    )
+
+
 async def warm_retrieval():
     def warmup():
         try:
@@ -205,6 +229,46 @@ def retrieve_optional(request):
             return None
         raise
     return retrieve(request)
+
+
+DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+VARIABLE_WORDS = {
+    "V": r"voltage|वोल्टेज|व्होल्टेज|विभव",
+    "R": r"resistance|प्रतिरोध|रोध",
+    "I": r"current|करंट|धारा|प्रवाह",
+    "P": r"power|पावर|शक्ति",
+}
+
+
+def corrected_context_variables(text, updates, variables):
+    """Use the final stated value in a correction and accept Indic numerals."""
+    corrected = {name: dict(spec) for name, spec in (updates or {}).items()}
+    text = normalize(text).translate(DEVANAGARI_DIGITS)
+    if not corrected and not re.search(r"\b(?:change|set|make|kar\s+do|karo|bana\s+do)\b|करा|ठेवा|कर\s+दो", text):
+        return corrected
+    number = r"(?<![\w.])[+-]?(?:\d+(?:\.\d+)?|\.\d+)"
+    units = r"volts?|v|mv|ohms?|ω|amps?|amperes?|a|ma|watts?|w|ओम|व्होल्ट|वोल्ट|एम्पियर|वॅट"
+    canonical_units = {
+        "v": "volt", "volt": "volt", "volts": "volt", "mv": "millivolt",
+        "ohm": "ohm", "ohms": "ohm", "ω": "ohm", "ओम": "ohm",
+        "a": "ampere", "amp": "ampere", "amps": "ampere", "ampere": "ampere",
+        "amperes": "ampere", "ma": "milliampere", "w": "watt", "watt": "watt",
+        "watts": "watt", "वोल्ट": "volt", "व्होल्ट": "volt", "एम्पियर": "ampere",
+        "वॅट": "watt",
+    }
+    for symbol, aliases in VARIABLE_WORDS.items():
+        for match in re.finditer(rf"(?<!\w)(?:{aliases})(?!\w)(?P<tail>[^!?।]*)", text):
+            tail = match.group("tail")
+            values = list(re.finditer(number, tail))
+            if not values:
+                continue
+            selected = values[-1] if re.search(r"\bfrom\b", tail) else values[0]
+            value = float(selected.group())
+            unit_match = re.search(rf"(?<!\w)({units})(?!\w)", tail[selected.end():])
+            fallback = corrected.get(symbol, {}).get("unit") or variables.get(symbol, {}).get("unit", "")
+            unit = canonical_units.get(unit_match.group(1).casefold(), fallback) if unit_match else fallback
+            corrected[symbol] = {"value": int(value) if value.is_integer() else value, "unit": unit}
+    return corrected
 
 
 class ProviderFailure(Exception):
@@ -2345,6 +2409,21 @@ class VoiceConnection:
         if named_example is not None:
             decision.update(action="return", thread_id=named_example["id"], domain=named_example["domain"],
                             reason="named_return")
+        navigation_reason = decision.get("reason") in {"named_return", "explicit_switch", "return_previous"}
+        if not learning or requested_navigation:
+            if unsupported_stem_meaning(state.question):
+                decision.update(action="new", thread_id=None, domain=None, explicit_domain=None,
+                                reason="unsupported_external_sense", query=state.question)
+            elif not navigation_reason and (explicit_domain := explicit_stem_domain(state.question)):
+                active = memory.active()
+                if not active or active.get("domain") != explicit_domain:
+                    decision.update(action="new", thread_id=None, domain=explicit_domain,
+                                    explicit_domain=explicit_domain, reason="explicit_stem_domain",
+                                    query=state.question)
+                else:
+                    decision.update(action="continue", thread_id=active["id"], domain=explicit_domain,
+                                    explicit_domain=explicit_domain, reason="explicit_stem_domain",
+                                    query=state.question)
         action = decision["action"]
         if action == "reset":
             return None, Intent("reset")
@@ -2447,6 +2526,8 @@ class VoiceConnection:
             "query": state.question,
         }
         retrieval = None
+        retrieval_status = "unavailable" if allow_retrieval else None
+        retrieval_method = "none"
         if allow_retrieval and classroom_setting("AAROH_RAG_MODE", "off") in {"lexical", "hybrid"}:
             request = {
                 "v": 1, "query": state.question, "language": lang,
@@ -2465,9 +2546,22 @@ class VoiceConnection:
                 LOG.warning("Optional STEM retrieval failed (%s)", type(exc).__name__)
             if not state.current(turn) or state.active_context_id != thread.get("id"):
                 raise asyncio.CancelledError
-            self.mark("retrieval.finished", turn, status=(retrieval or {}).get("status", "unavailable"),
-                      method=(retrieval or {}).get("method", "none"),
+            if retrieval:
+                retrieval_status = retrieval["status"]
+                retrieval_method = retrieval["method"]
+            self.mark("retrieval.finished", turn, status=retrieval_status,
+                      method=retrieval_method,
                       elapsed_ms=round((perf_counter() - started) * 1000, 3))
+        if (retrieval and retrieval["status"] == "clarify"
+                and decision.get("reason") == "context_disambiguated"
+                and not decision.get("explicit_domain") and thread.get("domain")
+                and any(choice.get("domain") == thread["domain"] for choice in retrieval["choices"])):
+            # The active, confirmed lesson resolves a cross-domain homonym. The
+            # ambiguous retrieval contributes no snippet or source reference.
+            retrieval = None
+            retrieval_status = "context_preferred"
+            retrieval_method = "none"
+            self.mark("retrieval.context_preferred", turn, domain=thread["domain"])
         if retrieval and retrieval["status"] == "resolved":
             state.turn_sources = [ReviewedSource.model_validate(hit).model_dump() for hit in retrieval["hits"]]
             for hit in retrieval["hits"]:
@@ -2532,7 +2626,7 @@ class VoiceConnection:
         await self.speak_local(turn, lang, intro, scene=scene)
         return True
 
-    async def verified_lesson_reply(self, turn, lang, intent):
+    async def verified_lesson_reply(self, turn, lang, intent, decision=None):
         state = self.state
         if state.memory is None or state.mode != "tutor" or TOKEN_EVAL_MODE != "optimized":
             return False
@@ -2540,6 +2634,28 @@ class VoiceConnection:
             return False
         query = normalize(state.question, preserve_case=True)
         try:
+            thread = state.memory.active() or {}
+            request = ((state.calculation or {}).get("request")
+                       or thread.get("math_request"))
+            if request and request.get("operation") == "calculate":
+                variables = request.get("variables", {})
+                updates = corrected_context_variables(
+                    state.question, (decision or {}).get("variables_update"), variables,
+                )
+                if updates and updates.keys() <= variables.keys():
+                    updated_request = request
+                    result = None
+                    for name, value in updates.items():
+                        updated_request, result = await self.math_work(
+                            modify, updated_request,
+                            {"variable": name, "operation": "set", **value},
+                        )
+                    state.ledger_route(turn, "math.context_correction", local_bypass=True)
+                    state.usage.bypass += 1
+                    await self.speak_calculation(
+                        turn, lang, result, updated_request, topic=state.topic, lesson=True,
+                    )
+                    return True
             givens, correction = lesson_quantities(query)
             previous = state.calculation
             if correction and previous and len(givens) == 1 and givens.keys() <= previous["request"].get("variables", {}).keys():
@@ -2602,7 +2718,26 @@ class VoiceConnection:
             if target in REPLY_LANGUAGES and (state.preference_source != "manual" or state.preference == "auto"):
                 state.preference = state.language = lang = target
                 state.preference_source = "voice"
-            if await self.verified_lesson_reply(turn, lang, intent):
+            requested_code_language = (decision or {}).get("code_language") or programming_language(
+                state.raw_question or state.question,
+            )
+            code_generation_cue = (
+                intent.intent in {"followup", "binary_search", "code_explain"}
+                or state.current_code is not None
+                or re.search(r"\b(?:code|implementation|program|write|convert|generate)\b",
+                             normalize(state.raw_question or state.question))
+            )
+            if requested_code_language in {"c", "c#"} and code_generation_cue:
+                messages = {
+                    "en-IN": "Code generation is currently supported in Python and C++. Which would you prefer?",
+                    "hi-IN": "अभी code generation Python और C++ में उपलब्ध है। आप इनमें से कौन-सी भाषा चाहेंगे?",
+                    "mr-IN": "सध्या code generation Python आणि C++ मध्ये उपलब्ध आहे. यापैकी कोणती भाषा हवी?",
+                }
+                state.ledger_route(turn, "code.unsupported_language", local_bypass=True)
+                state.usage.bypass += 1
+                await self.speak_local(turn, lang, messages.get(lang, messages["en-IN"]))
+                return
+            if await self.verified_lesson_reply(turn, lang, intent, decision):
                 self.mark("intent.classified", turn, intent=intent.intent, confidence=intent.confidence,
                           classification_ms=round(classification_ms, 3),
                           context_resolution_ms=round(context_ms, 3))
@@ -2704,6 +2839,7 @@ class VoiceConnection:
                     turn, lang, decision, allow_retrieval=(
                         state.mode == "tutor" and not intent.values.get("translation")
                         and not needs_structured_reply(state.question)
+                        and not unsupported_stem_meaning(state.question)
                     ),
                 )
                 if retrieval_status == "clarify":

@@ -37,13 +37,20 @@ LANGUAGES = {
     "मराठी": "mr-IN", "english": "en-IN", "अंग्रेजी": "en-IN", "इंग्रजी": "en-IN",
     "auto": "auto",
 }
-PROGRAMMING_LANGUAGES = ("python", "javascript", "java", "c++")
+PROGRAMMING_LANGUAGES = ("python", "javascript", "typescript", "java", "c++", "c#")
 
 
 def programming_language(text):
     names = "|".join(re.escape(name) for name in PROGRAMMING_LANGUAGES)
-    matches = re.findall(rf"(?<!\w)({names})(?![\w+])", normalize(text))
-    return matches[-1] if matches else None
+    direct = normalize(text)
+    matches = list(re.finditer(rf"(?<!\w)({names})(?![\w+#])", direct))
+    c_match = re.search(r"\b(?:in|to|into|using|language)\s+c\b", direct)
+    if c_match:
+        matches.append(c_match)
+    if not matches:
+        return None
+    latest = max(matches, key=lambda match: match.start())
+    return "c" if re.search(r"\bc\s*$", latest.group(0)) else latest.group(1)
 
 
 VARIABLES = {
@@ -81,13 +88,20 @@ def normalize(text: str, *, preserve_case: bool = False) -> str:
 
 def topic_navigation(text):
     """Require a lesson command rather than a domain mentioned in an answer."""
-    return bool(re.match(
+    direct = normalize(text)
+    english_or_scripted = re.match(
         r"^(?:(?:please )?(?:return to|go back to|back to|switch to|switch back to|change topic to|"
         r"move to|(?:open|select) (?:the |topic |lesson )|next topic|"
         r"now (?:explain|teach|show|solve|tell me about)|new topic)\b"
         r"|(?:\u0905\u092c|\u0906\u0924\u093e)\s+.+(?:\u0938\u092e\u091d\u093e\u0913|\u0938\u092e\u091d\u093e\u0907\u090f|\u092c\u0924\u093e\u0913|\u092c\u0924\u093e\u0907\u090f|\u0938\u092e\u091c\u093e\u0935\u0942\u0928\s+\u0938\u093e\u0902\u0917(?:\u093e)?|\u0938\u093e\u0902\u0917(?:\u093e)?|explain|teach|show)(?:[ .!?]|$))",
-        normalize(text),
-    ))
+        direct,
+    )
+    romanized = re.match(
+        r"^(?:ab|ata|aata)\s+.+\s+(?:samjhao|samjha[o]?|samjha(?:iye|aiye)|"
+        r"samjawa|samja|samjun\s+sanga|sanga|sang|batao|bataiye|shikva|shikav)[.!?]*$",
+        direct,
+    )
+    return bool(english_or_scripted or romanized)
 
 
 def new_academic_question(text):
