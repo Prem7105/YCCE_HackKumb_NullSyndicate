@@ -38,11 +38,11 @@ function connect(url) {
 }
 const fixture = `(() => {
   const sent=[],port=[]
-  const track={enabled:true,readyState:'live',getSettings:()=>({})}
-  const s={turn:4,terms:[],texts:new Map(),clauses:new Map(),reported:new Set(),
-    ws:{readyState:1,send:d=>sent.push(d)},node:{connect(){},port:{postMessage:d=>port.push(d)}},
-    ctx:{state:'running',currentTime:0,sampleRate:24000,createGain:()=>({gain:{value:1},connect(){}})},
-    source:{connect(){}},stream:{getAudioTracks:()=>[track]}}
+  const track={enabled:true,readyState:'live',getSettings:()=>({}),stop(){}}
+  const s={turn:4,terms:[],texts:new Map(),clauses:new Map(),reported:new Set(),windows:new Map(),
+    ws:{readyState:1,send:d=>sent.push(d),close(){}},node:{connect(){},disconnect(){},port:{postMessage:d=>port.push(d)}},
+    ctx:{state:'running',currentTime:0,sampleRate:24000,createGain:()=>({gain:{value:1},connect(){},disconnect(){}}),close(){this.state='closed'}},
+    source:{connect(){}},stream:{getAudioTracks:()=>[track],getTracks:()=>[track]}}
   current=s; Notes.reset()
   receive(s,{kind:'ready',session:'fixture-session',features:{context_v1:true,modes:true,hints:true}})
   Visuals.reset(s.id,s.turn)
