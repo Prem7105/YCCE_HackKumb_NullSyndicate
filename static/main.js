@@ -96,7 +96,7 @@ function retryConnection(s,event={}) {
   if (s.replay || [1003,1007,1008,1009,1010,4001,4003,4401,4403].includes(event.code)) return closeSession(s,'Connection closed. Start again.')
   if (s.ready) {
     const confirmed = s.termsConfirmed || !s.reconnecting || !recovery
-    recovery = {terms:confirmed ? s.terms.slice() : recovery.terms,topic:confirmed ? el('topic').textContent : recovery.topic,lang:el('lang').value,muted:s.stream?.getAudioTracks()[0]?.enabled === false}
+    recovery = {terms:confirmed ? s.terms.slice() : recovery.terms,topic:confirmed ? (s.vocabularyTopic || 'Open lesson') : recovery.topic,lang:el('lang').value,muted:s.stream?.getAudioTracks()[0]?.enabled === false}
     interrupt(s)
     Notes.metadata(el('topic').textContent,elapsed(s))
     Notes.archive()
@@ -130,6 +130,7 @@ function ready(s,d) {
   if (track && track.readyState !== 'live') return closeSession(s,'Microphone disconnected')
   if (s.ctx.state !== 'running') return closeSession(s,'Audio suspended. Start again.')
   s.ready = true
+  Notes.session(s.id)
   s.stableTimer = setTimeout(() => { if (current === s && s.ready) { attempts = 0; recovery = null } },10000)
   s.start = performance.now()
   HUD.record('ready',{provider:d.provider})
@@ -262,6 +263,7 @@ function receive(s,d) {
         if (el('topic').textContent !== topic) invalidate(s)
         show('topic',topic)
         s.terms = terms
+        s.vocabularyTopic = topic
         s.termsConfirmed = true
         show('confirmed','Confirmed · '+(terms.join(', ') || 'none'))
         show('count',terms.length+'/50')
@@ -286,6 +288,7 @@ function receive(s,d) {
       if (d.confirmed === true && d.corrected) Visuals.clear()
       if (d.state && typeof d.state === 'object') {
         Notes.confirmed(d.state)
+        if (typeof d.state.topic === 'string' && d.state.topic.trim()) show('topic',d.state.topic.slice(0,160))
         updateLearning(s,d.state)
         if (d.state.usage) {
           const usage = Object.fromEntries(Object.entries(d.state.usage).filter(([key,value]) => Number.isFinite(value)))
@@ -732,8 +735,9 @@ function updateLearning(s,state) {
   } else show('score','Viva counts unavailable')
   const item = Array.isArray(v.history) ? v.history.find(r=>r?.id===id) || v.history.at(-1) : null
   const attempt = Array.isArray(item?.attempts) ? item.attempts.at(-1) : null
-  if (!s.hintPending) show('feedback',[v.hint_used ? 'Hint used' : '',attempt?.status && groups.includes(attempt.status) ? attempt.status : '',typeof item?.feedback === 'string' ? item.feedback : ''].filter(Boolean).join(' · '))
+  if (!s.hintPending) show('feedback',[prompt && !attempt ? 'Awaiting answer' : '',v.hint_used ? 'Hint used' : '',attempt?.status && groups.includes(attempt.status) ? attempt.status : '',typeof item?.feedback === 'string' ? item.feedback : ''].filter(Boolean).join(' · '))
   el('hint').disabled = !s.hints || s.mode !== 'viva' || !id || !s.hintAvailable || !!s.hintPending || s.busy || !s.turn
+  el('hint').title = !s.hints ? 'Hints are unavailable on the connected server' : !id ? 'Wait for a delivered viva question' : s.busy ? 'Wait for playback or speech to finish' : v.hint_used ? 'Hint already used on this question' : 'Request a hint for the active question'
 }
 el('mode').onchange = () => {
   const s = current
