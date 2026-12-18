@@ -356,3 +356,159 @@ class ContextWebSocketTests(unittest.TestCase):
                 self.assertEqual(switched["turn"], 2)
                 self.assertEqual(switched["state"]["context"]["active_id"], first["active_id"])
                 self.assertEqual(switched["state"]["completed"][0]["turn"], 1)
+
+class RealMemoryTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        with patch.dict(os.environ, {"AAROH_CONTEXT_V1": "1", "AAROH_RAG_MODE": "off"}):
+            self.voice = app.VoiceConnection(None, {}, None)
+        self.state = self.voice.state
+        self.voice.stream_tutor = AsyncMock()
+        self.voice.speak_local = AsyncMock()
+
+    async def say(self, text, language="en-IN"):
+        state = self.state
+        state.start_turn(state.turn + 1)
+        state.recognition = "idle"
+        state.question = text
+        with patch.dict(os.environ, {"CHAT_PROVIDER": "sarvam", "CHAT_FALLBACK_PROVIDER": ""}):
+            await self.voice.respond(state.turn, language)
+
+    def deliver(self, *, complete=True):
+        state = self.state
+        args, details = self.voice.speak_local.await_args
+        clause = state.new_clause(state.turn, args[2], **details)
+        clause.sent_samples = 4
+        clause.end_sent = True
+        self.assertTrue(receipt(state, "start", state.turn))
+        if complete:
+            self.assertTrue(receipt(state, "complete", state.turn))
+        return clause
+
+    async def test_topic_switch_code_and_quantity_with_real_router(self):
+        state = self.state
+        self.assertEqual(type(state.memory).__module__, "topic_memory")
+        await self.say("Explain Kirchhoff's law")
+        circuit = state.active_context_id
+        await self.say("In Hindi")
+        await self.say("Theek")
+        await self.say("Now give me a numerical example in English")
+        self.deliver()
+        self.assertEqual(state.variables["I_1"], {"value": 2, "unit": "ampere"})
+
+        await self.say("Binary search in Python")
+        program = state.active_context_id
+        self.assertNotEqual(circuit, program)
+        displayed = self.deliver(complete=False).scene["lines"]
+        self.assertEqual(state.memory.get(program)["current_code"]["lines"], displayed)
+        self.assertEqual(state.memory.get(program)["recent"], [])
+        self.assertEqual(state.memory.get(circuit)["recent"][0]["answer"],
+                         state.lesson_states[circuit]["completed"][0]["text"])
+
+        await self.say("Back to Kirchhoff. What was the current if 6 coulombs passed in 2 seconds?")
+        self.assertEqual(state.active_context_id, circuit)
+        self.assertEqual(self.deliver().calculation["value"], 3)
+        self.assertEqual(state.variables["Q"]["unit"], "coulomb")
+        self.assertIsNone(state.current_code)
+
+        self.voice.explain_code = AsyncMock()
+        await self.say("Back to binary search, explain line 4 in Hindi")
+        self.assertEqual(state.active_context_id, program)
+        self.assertEqual(state.current_code["lines"], displayed)
+        self.voice.explain_code.assert_awaited_once_with(state.turn, "hi-IN", 4)
+        self.assertEqual(state.preference, "hi-IN")
+
+    async def test_cold_ambiguity_and_chosen_sense(self):
+        await self.say("What is a node?")
+        self.assertIsNone(self.state.active_context_id)
+        self.assertTrue(self.state.pending_clarification)
+        self.voice.stream_tutor.assert_not_awaited()
+        await self.say("Graph")
+        self.assertEqual(self.state.memory.active()["domain"], "graph")
+        self.assertEqual(self.state.last_question, "What is a node?")
+
+    async def test_same_subject_problems_and_viva_grade_remain_independent(self):
+        state = self.state
+        await self.say("Explain Kirchhoff's law")
+        first = state.active_context_id
+        state.set_mode("viva")
+        state.open_question({"topic": "Kirchhoff", "prompt": "How much current?",
+                             "expected": {"value": 3, "unit": "ampere"}}, state.turn, 1)
+        state.create_lesson(domain="circuits", label="Second circuit")
+        second = state.active_context_id
+        self.assertNotEqual(first, second)
+        self.assertIsNone(state.viva)
+        self.assertEqual(state.memory.get(first)["learning_ref"]["status"], "pending")
+        state.select_lesson(first)
+        self.voice.learning_reply = AsyncMock(side_effect=lambda *args, **kwargs:
+                                              state.record_answer("3 A", "correct", "fixture"))
+        await self.say("3 A")
+        self.assertEqual(state.viva["status"], "independent")
+        self.assertIsNone(state.record_answer("3 A", "correct", "fixture"))
+        self.assertNotIn("expected", state.public_viva()["history"][0])
+        state.select_lesson(second)
+        self.assertEqual(state.public_viva()["history"], [])
+
+    async def test_translation_retains_preference_and_original_code(self):
+        state = self.state
+        await self.say("Binary search in Python")
+        code = self.deliver().scene
+        await self.say("In Hindi")
+        await self.say("Translate that into Marathi")
+        self.assertEqual(self.voice.stream_tutor.await_args.args[1], "mr-IN")
+        self.assertEqual(state.preference, "hi-IN")
+        self.assertEqual(state.current_code, code)
+        await self.say("Give time complexity")
+        self.assertEqual(self.voice.stream_tutor.await_args.args[1], "hi-IN")
+        self.assertEqual(state.active_context_id, state.memory.active()["id"])
+
+class RetrievalContractTests(unittest.IsolatedAsyncioTestCase):
+    async def test_hybrid_request_can_return_lexical_clarification_and_resolve_next_turn(self):
+        from types import SimpleNamespace
+
+        voice = app.VoiceConnection(None, {}, None, context_api=API)
+        voice.speak_local = AsyncMock()
+        voice.stream_tutor = AsyncMock()
+        state = voice.state
+        ambiguous = {"v": 1, "status": "clarify", "domain": None, "sense": None, "hits": [],
+                     "choices": [{"domain": "circuits", "sense": "junction", "label": "Circuit junction"},
+                                 {"domain": "graph", "sense": "vertex", "label": "Graph vertex"}],
+                     "method": "lexical", "corpus_version": "fixture-1"}
+        miss = {**ambiguous, "status": "miss", "choices": []}
+        fake_retriever = SimpleNamespace(retrieve=unittest.mock.Mock(side_effect=[ambiguous, miss]))
+        with patch.dict("sys.modules", {"stem_rag": fake_retriever}), \
+                patch.dict(os.environ, {"AAROH_RAG_MODE": "hybrid", "CHAT_PROVIDER": "sarvam",
+                                        "CHAT_FALLBACK_PROVIDER": ""}):
+            for turn, text in enumerate(("What is a node?", "Graph vertex"), 1):
+                state.start_turn(turn)
+                state.recognition = "idle"
+                state.question = text
+                await voice.respond(turn, "en-IN")
+        self.assertIn("Graph vertex", voice.speak_local.await_args.args[2])
+        voice.stream_tutor.assert_awaited_once()
+        self.assertEqual(fake_retriever.retrieve.call_args.args[0]["query"], "What is a node?")
+        self.assertEqual(fake_retriever.retrieve.call_args.args[0]["explicit_domain"], "graph")
+
+    async def test_optional_warmup_runs_on_worker(self):
+        from threading import get_ident
+        from types import SimpleNamespace
+
+        event_loop_id = get_ident()
+        called = []
+        fake = SimpleNamespace(warmup=lambda: called.append(get_ident()) or {
+            "method": "lexical", "corpus_version": "fixture-1",
+        })
+        with patch.dict("sys.modules", {"stem_rag": fake}):
+            await app.warm_retrieval()
+        self.assertEqual(len(called), 1)
+        self.assertNotEqual(called[0], event_loop_id)
+
+    def test_rag_rejects_unsafe_sources_or_unreviewed_shape(self):
+        from contracts import RetrievalResult, ReviewedSource
+
+        for url in ("javascript:alert(1)", "http://example.com", "https://user@example.com"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                ReviewedSource.model_validate({"source_id": "card", "source_label": "Card", "source_url": url})
+        with self.assertRaises(ValueError):
+            RetrievalResult.model_validate({"v": 1, "status": "resolved", "domain": "graph",
+                                            "sense": "vertex", "hits": [], "choices": [],
+                                            "method": "lexical", "corpus_version": "fixture-1"})

@@ -522,7 +522,11 @@ class Session:
             history = self.lesson_states.get(clause.thread_id)
             if history is None:
                 return False
-            self.record_completed(history["completed"], clause)
+            completed = history["completed"]
+            self.record_completed(completed, clause)
+            ordered = sorted(completed, key=lambda row: (row["turn"], row["clause"]))
+            completed.clear()
+            completed.extend(ordered)
             for entry in self.interrupted:
                 if (entry["turn"], entry["clause"]) == (event.turn, event.clause):
                     self.interrupted.remove(entry)

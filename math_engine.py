@@ -312,6 +312,23 @@ def calculate(request: dict) -> dict:
     return payload
 
 
+def current_from_charge(text):
+    """Recognize a current request with an explicitly stated charge and interval."""
+    if not re.search(r"\b(?:current|amperage)\b", text, re.IGNORECASE):
+        return None
+    charge = re.findall(r"(?<![\w.])([+-]?\d+(?:\.\d+)?)\s*(?:coulombs?|C)\b", text)
+    interval = re.findall(r"(?<![\w.])([+-]?\d+(?:\.\d+)?)\s*(?:seconds?|s)\b", text)
+    if len(charge) != 1 or len(interval) != 1:
+        return None
+    return {
+        "operation": "calculate", "target": "I",
+        "relation": {"op": "divide", "args": ["Q", "t"]},
+        "variables": {"Q": {"value": float(charge[0]), "unit": "coulomb"},
+                      "t": {"value": float(interval[0]), "unit": "second"}},
+        "output_unit": "ampere",
+    }
+
+
 def kirchhoff_example(*, voltage=False):
     """A single-loop voltage example or a junction with two outgoing branches."""
     unit = "volt" if voltage else "ampere"

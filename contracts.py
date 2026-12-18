@@ -329,7 +329,7 @@ ConceptId = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_.-]{1,80}$")]
 class ReviewedSource(WireModel):
     source_id: ConceptId
     source_label: Title
-    source_url: Annotated[str, StringConstraints(max_length=500)] | None
+    source_url: Annotated[str, StringConstraints(max_length=512)] | None
 
     @field_validator("source_url")
     @classmethod
@@ -363,16 +363,20 @@ class RetrievalResult(WireModel):
     hits: Annotated[list[RetrievalHit], Field(max_length=2)]
     choices: Annotated[list[RetrievalChoice], Field(max_length=3)]
     method: Literal["lexical", "hybrid", "none"]
-    corpus_version: ConceptId
+    corpus_version: ConceptId | None
 
     @model_validator(mode="after")
     def check_status(self):
         if self.status == "resolved":
             if not self.hits or self.choices or self.domain is None or self.sense is None:
                 raise ValueError("Resolved retrieval requires reviewed hits and a sense")
-        elif (self.hits or self.domain is not None or self.sense is not None
-              or (not 2 <= len(self.choices) <= 3 if self.status == "clarify" else self.choices)):
-            raise ValueError("Unexpected retrieval fields for status")
+        else:
+            if self.hits or self.domain is not None or self.sense is not None:
+                raise ValueError("Unresolved retrieval cannot carry hits or a sense")
+            if self.status == "clarify" and not 2 <= len(self.choices) <= 3:
+                raise ValueError("Clarification requires two or three choices")
+            if self.status != "clarify" and self.choices:
+                raise ValueError("Unexpected choices for retrieval status")
         return self
 
 

@@ -29,7 +29,9 @@ from contracts import (
     RetrievalResult, ReviewedSource, SessionControl,
     SpeechBoundary, Terms, parse_client, validate_mic,
 )
-from math_engine import MathError, calculate, describe_result, grade_quantity, kirchhoff_example, modify
+from math_engine import (
+    MathError, calculate, current_from_charge, describe_result, grade_quantity, kirchhoff_example, modify,
+)
 from router import Intent, classify, localized, numeric_candidate, normalize, programming_language
 from session import Session
 from visual_state import BINARY_SEARCH_CODE, SceneError, SearchCursor, build_scene, describe_scene, validate_scene
@@ -63,6 +65,26 @@ def detected_language(value):
 
 def code_requested(text):
     return bool(re.search(r'\b(?:code|implementation|implement|write a function|write a program)\b', normalize(text)))
+
+
+def validate_python_code(source):
+    tree = ast.parse(source)
+
+    def placeholder(node):
+        return (
+            isinstance(node, ast.Pass)
+            or isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+            or isinstance(node, ast.Raise) and (
+                isinstance(node.exc, ast.Name) and node.exc.id == "NotImplementedError"
+                or isinstance(node.exc, ast.Call) and isinstance(node.exc.func, ast.Name)
+                and node.exc.func.id == "NotImplementedError"
+            )
+        )
+
+    bodies = [tree.body, *(node.body for node in ast.walk(tree)
+                           if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)))]
+    if any(all(placeholder(node) for node in body) for body in bodies):
+        raise ValueError("code_incomplete")
 
 
 def needs_structured_reply(text):
@@ -1858,11 +1880,7 @@ class VoiceConnection:
                 request = normalize(self.state.question)
                 program = programming_language(request)
                 if program == "python":
-                    tree = ast.parse(source)  # Syntax only. Never execute provider output.
-                    if not tree.body or all(isinstance(node, (ast.Pass, ast.Expr)) and
-                                            (not isinstance(node, ast.Expr) or isinstance(node.value, ast.Constant))
-                                            for node in tree.body):
-                        raise ValueError("code_subject_mismatch")
+                    validate_python_code(source)  # Inspect syntax. Never execute provider output.
                 elif program in {"c++", "java", "javascript"}:
                     if source.count("{") != source.count("}") or not re.search(r"[;}]", source):
                         raise ValueError("code_subject_mismatch")
@@ -1877,7 +1895,8 @@ class VoiceConnection:
                 self.state.code_failed = True
                 reason = ('code_invalid_json' if isinstance(exc, json.JSONDecodeError) else
                           'code_invalid_syntax' if isinstance(exc, SyntaxError) else
-                          'code_subject_mismatch' if exc.args == ('code_subject_mismatch',) else 'code_invalid_scene')
+                          exc.args[0] if exc.args in (('code_subject_mismatch',), ('code_incomplete',))
+                          else 'code_invalid_scene')
                 self.mark('code.rejected', turn, code=reason, stage='code')
                 await self.speak_local(turn, lang, localized('code_failed', lang))
             return
@@ -2061,6 +2080,7 @@ class VoiceConnection:
         # Suspending a viva for a new lesson must not grade the navigation utterance.
         mode = state.mode
         decision = self.resolve_context(state.question, memory, language=lang, mode=mode)
+        decision = {**decision, "domain_hint": (memory.active() or {}).get("domain")}
         action = decision["action"]
         if action == "reset":
             return None, Intent("reset")
@@ -2069,7 +2089,8 @@ class VoiceConnection:
         if action == "language":
             value = decision.get("target_language")
             if value in {"auto", *REPLY_LANGUAGES}:
-                return None, Intent("language", values={"value": value, "explain": value != "auto"})
+                return None, Intent("language", values={"value": value, "explain": value != "auto",
+                                                        "one_turn": decision.get("one_turn_language", False)})
             return None, intent
         if mode in {"viva", "teach_back"} and action not in {"switch", "return"}:
             return None, intent
@@ -2081,6 +2102,11 @@ class VoiceConnection:
         if intent.intent == "clarify":
             return None, intent
         reason = decision.get("reason")
+        resolved_domain = decision.get("explicit_domain")
+        if reason == "topic_switch" and resolved_domain and decision.get("domain") != resolved_domain:
+            # A lexical match to an old request cannot override a different explicit domain.
+            decision = {**decision, "action": "new", "thread_id": None, "domain": resolved_domain}
+            action = "new"
         navigation = reason in {"named_return", "explicit_switch", "return_previous"}
         if action in {"switch", "return"} or navigation:
             try:
@@ -2123,10 +2149,11 @@ class VoiceConnection:
         if allow_retrieval and os.getenv("AAROH_RAG_MODE", "off") in {"lexical", "hybrid"}:
             request = {
                 "v": 1, "query": state.question, "language": lang,
-                "domain_hint": rag_domain(thread.get("domain")),
+                "domain_hint": rag_domain(decision.get("domain_hint", thread.get("domain"))),
                 "explicit_domain": rag_domain(decision.get("explicit_domain")),
                 "recent_concepts": list(state.recent_concepts)[-4:], "limit": 2,
             }
+            started = monotonic()
             try:
                 result = await bounded_work(RAG_POOL, RAG_SLOTS, RAG_TIMEOUT, retrieve_optional, request)
                 if result is not None:
@@ -2137,7 +2164,9 @@ class VoiceConnection:
                 LOG.warning("Optional STEM retrieval failed (%s)", type(exc).__name__)
             if not state.current(turn) or state.active_context_id != thread.get("id"):
                 raise asyncio.CancelledError
-            self.mark("retrieval.finished", turn, status=(retrieval or {}).get("status", "unavailable"))
+            self.mark("retrieval.finished", turn, status=(retrieval or {}).get("status", "unavailable"),
+                      method=(retrieval or {}).get("method", "none"),
+                      elapsed_ms=round((monotonic() - started) * 1000, 3))
         if retrieval and retrieval["status"] == "resolved":
             state.turn_sources = [ReviewedSource.model_validate(hit).model_dump() for hit in retrieval["hits"]]
             for hit in retrieval["hits"]:
@@ -2184,6 +2213,9 @@ class VoiceConnection:
             else:
                 decision, intent = self.resolve_lesson(lang, intent)
             target = (decision or {}).get("target_language")
+            code_line = (decision or {}).get("code_line")
+            if code_line is not None and re.match(r"^(?:explain|show|what happens (?:on|at)) line ", normalize(state.question)):
+                intent = Intent("code_explain", values={"line": code_line})
             if target in REPLY_LANGUAGES and (state.preference_source != "manual" or state.preference == "auto"):
                 state.preference = state.language = lang = target
                 state.preference_source = "voice"
@@ -2199,8 +2231,10 @@ class VoiceConnection:
                     and (state.memory is None or intent.values.get("explain"))
                     and intent.values["value"] != "auto"):
                 if state.preference_source != 'manual' or state.preference == 'auto':
-                    state.preference = state.language = lang = intent.values['value']
-                    state.preference_source = 'voice'
+                    state.language = lang = intent.values['value']
+                    if not intent.values.get("one_turn"):
+                        state.preference = lang
+                        state.preference_source = 'voice'
                 self.mark('language.changed', turn, preference=state.preference)
                 state.question = state.last_question
                 intent = classify(state.question, variables, mode=state.mode)
@@ -2210,7 +2244,7 @@ class VoiceConnection:
                     state.language = lang = state.preference
                 intent = classify(state.question, variables, mode=state.mode)
             elif intent.intent == 'followup' and state.last_question:
-                if intent.values.get('language') and state.preference_source != 'manual':
+                if intent.values.get('language') and (state.preference_source != 'manual' or state.preference == 'auto'):
                     state.preference = state.language = lang = intent.values['language']
                     state.preference_source = 'voice'
                 state.question = f"{state.last_question}\nFollow-up: {intent.values['request']}"[:1024]
@@ -2249,12 +2283,24 @@ class VoiceConnection:
                 query = normalize(state.question)
                 program = programming_language(query) or state.programming_language or "python"
                 if intent.intent == "question" and not intent.values.get("prose"):
-                    if "binary search" in query and code_requested(query) and program in BINARY_SEARCH_CODE:
+                    bare_binary_search = re.fullmatch(r"binary search in (python|c\+\+)[.]?", query)
+                    if "binary search" in query and (code_requested(query) or bare_binary_search) and program in BINARY_SEARCH_CODE:
                         state.ledger_route(turn, "code.trusted", local_bypass=True)
                         state.usage.bypass += 1
                         scene = build_scene({"type": "code", "title": f"Binary search ({program})",
                                              "lines": BINARY_SEARCH_CODE[program].copy(), "line": 1})
                         await self.speak_local(turn, lang, localized("code_ready", lang), scene=scene)
+                        return
+                    charge_request = current_from_charge(normalize(state.question, preserve_case=True))
+                    if charge_request is not None:
+                        state.ledger_route(turn, "math.trusted_charge", local_bypass=True)
+                        state.usage.bypass += 1
+                        try:
+                            result = await self.math_work(calculate, charge_request)
+                        except MathError:
+                            await self.speak_local(turn, lang, localized("clarify_calculation", lang))
+                        else:
+                            await self.speak_calculation(turn, lang, result, charge_request, topic=state.topic)
                         return
                     if "concrete numerical example" in query and re.search(r"kirchhoff|\bkcl\b|\bkvl\b", query):
                         state.ledger_route(turn, "math.trusted_example", local_bypass=True)
@@ -2265,12 +2311,20 @@ class VoiceConnection:
                         intro = localized("example_voltage" if voltage else "example_current", lang)
                         await self.speak_calculation(turn, lang, result, request, intro=intro, topic=state.topic)
                         return
-            if TOKEN_EVAL_MODE == "baseline":
-                if state.memory is not None and intent.intent == "question":
-                    await self.prepare_context(turn, lang, decision, allow_retrieval=(
+            if state.memory is not None and intent.intent == "question":
+                retrieval_status = await self.prepare_context(
+                    turn, lang, decision, allow_retrieval=(
                         state.mode == "tutor" and not intent.values.get("translation")
                         and not needs_structured_reply(state.question)
-                    ))
+                    ),
+                )
+                if retrieval_status == "clarify":
+                    state.ledger_route(turn, "context.clarify", local_bypass=True)
+                    state.usage.bypass += 1
+                    _, state.pending_clarification = state.retrieval_clarification
+                    await self.local_reply(turn, lang, Intent("clarify", values={"reason": "context"}))
+                    return
+            if TOKEN_EVAL_MODE == "baseline":
                 config = configured_chat()
                 if state.mode in {"viva", "teach_back"}:
                     await self.run_chat_reply(
@@ -2299,23 +2353,10 @@ class VoiceConnection:
                 return
             config = configured_chat()
             if state.mode in {"viva", "teach_back"}:
-                if state.memory is not None:
-                    await self.prepare_context(turn, lang, decision, allow_retrieval=False)
                 if state.mode == "viva" and state.viva and "expected" in state.viva:
                     state.usage.bypass += 1
                 await self.learning_reply(turn, lang, config)
                 return
-            if state.memory is not None:
-                retrieval_status = await self.prepare_context(
-                    turn, lang, decision,
-                    allow_retrieval=not intent.values.get("translation") and not needs_structured_reply(state.question),
-                )
-                if retrieval_status == "clarify":
-                    _, choices = state.retrieval_clarification
-                    state.pending_clarification = choices
-                    options = " / ".join(choice["label"] for choice in choices)
-                    await self.speak_local(turn, lang, f"{localized('clarify_context', lang)} {options}")
-                    return
             if config[0] == "sarvam-legacy" and (state.memory is None or not needs_structured_reply(state.question)):
                 async with asyncio.timeout(25):
                     await self.legacy_reply(
