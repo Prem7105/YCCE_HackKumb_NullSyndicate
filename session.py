@@ -112,7 +112,7 @@ LESSON_FIELDS = (
     "calculation", "formula", "variables", "known_quantities", "viva", "learning", "misconceptions",
     "mistake_rows", "bookmarks", "doubts", "last_question", "user_requests",
     "current_code", "previous_code", "code_version", "code_versions", "code_failed",
-    "programming_language", "pending_clarification",
+    "programming_language", "pending_clarification", "clarification_query",
     "reviewed_sources", "recent_concepts",
 )
 
@@ -164,7 +164,6 @@ class Session:
         self.late_clauses = deque(maxlen=16)
         self.turn_context_json = None
         self.playback_cut_turn = None
-        self.retrieval_clarification = None
         self.turn_sources = []
         self.clear_lesson()
 
@@ -205,17 +204,37 @@ class Session:
         self.code_versions = {}
         self.programming_language = None
         self.pending_clarification = None
+        self.clarification_query = None
+
+    def set_clarification(self, question=None, choices=()):
+        self.pending_clarification = tuple(deepcopy(choices[:3])) or None
+        self.clarification_query = question if self.pending_clarification else None
+        self.save_lesson()
+
+    @staticmethod
+    def recent_exchanges(completed):
+        exchanges = {}
+        for row in sorted(completed, key=lambda item: (item["turn"], item["clause"])):
+            exchange = exchanges.setdefault(row["turn"], [row["question"], []])
+            exchange[1].append(row["text"])
+        return [{"question": question[:512], "answer": " ".join(answers)[:1024]}
+                for question, answers in list(exchanges.values())[-2:]]
 
     def save_lesson(self):
         thread_id = self.active_context_id
         if thread_id is None:
             return
         self.lesson_states[thread_id] = {key: getattr(self, key) for key in LESSON_FIELDS}
-        # Store two delivered exchanges. Keep grade records in the private lesson view.
-        exchanges = {}
-        for row in sorted(self.completed, key=lambda item: (item["turn"], item["clause"])):
-            exchange = exchanges.setdefault(row["turn"], [row["question"], []])
-            exchange[1].append(row["text"])
+        # Store delivered exchanges and public references. Grades stay in the private lesson view.
+        clarification = None
+        if self.clarification_query and self.pending_clarification and all(
+            isinstance(choice, dict) for choice in self.pending_clarification
+        ):
+            clarification = {
+                "query": self.clarification_query[:1024],
+                "choices": [{key: choice[key] for key in ("domain", "sense", "label") if key in choice}
+                            for choice in self.pending_clarification],
+            }
         cursor = self.visual_cursor
         learning = None
         if self.viva and self.viva.get("status") == "pending":
@@ -223,8 +242,8 @@ class Session:
         try:
             self.memory.update(
                 thread_id, last_question=self.last_question,
-                recent=[{"question": question[:512], "answer": " ".join(answers)[:1024]}
-                        for question, answers in list(exchanges.values())[-2:]],
+                recent=self.recent_exchanges(self.completed),
+                code_language=self.programming_language, pending_clarification=clarification,
                 variables=deepcopy(self.variables), formula=self.formula,
                 math_request=deepcopy(self.calculation["request"]) if self.calculation else None,
                 current_code=deepcopy(self.current_code), code_version=self.code_version,
@@ -250,6 +269,10 @@ class Session:
         self.clear_lesson()
         self.topic = thread.get("label")
         self.last_question = thread.get("last_question") or ""
+        self.programming_language = thread.get("code_language")
+        if pending := thread.get("pending_clarification"):
+            self.clarification_query = pending["query"]
+            self.pending_clarification = tuple(deepcopy(pending["choices"]))
         for key, value in self.lesson_states.get(thread_id, {}).items():
             setattr(self, key, value)
         self.prune_lessons()
@@ -260,7 +283,6 @@ class Session:
         if thread_id != self.active_context_id:
             self.save_lesson()
         self.activate_lesson(self.memory.select(thread_id), save=False)
-        self.retrieval_clarification = None
 
     def create_lesson(self, *, domain=None, label=None):
         self.save_lesson()
@@ -523,13 +545,19 @@ class Session:
                 return False
             self.late_clauses.remove(clause)
             history = self.lesson_states.get(clause.thread_id)
-            if history is None:
+            if history is None or self.memory.get(clause.thread_id) is None:
                 return False
             completed = history["completed"]
-            self.record_completed(completed, clause)
-            ordered = sorted(completed, key=lambda row: (row["turn"], row["clause"]))
+            ordered = list(completed)
+            self.record_completed(ordered, clause)
+            ordered.sort(key=lambda row: (row["turn"], row["clause"]))
             completed.clear()
             completed.extend(ordered)
+            try:
+                self.memory.update(clause.thread_id, recent=self.recent_exchanges(completed))
+            except ValueError:
+                LOG.warning("Topic context could not synchronize a delayed playback receipt")
+            self.prune_lessons()
             for entry in self.interrupted:
                 if (entry["turn"], entry["clause"]) == (event.turn, event.clause):
                     self.interrupted.remove(entry)

@@ -35,7 +35,10 @@ from math_engine import (
     MathError, calculate, current_from_charge, describe_calculation_steps, describe_result, grade_quantity,
     kirchhoff_example, lesson_calculation, lesson_quantities, modify,
 )
-from router import LOCAL_RECOVERY_CODES, Intent, classify, localized, numeric_candidate, normalize, programming_language
+from router import (
+    LOCAL_RECOVERY_CODES, Intent, classify, localized, new_academic_question, normalize, numeric_candidate,
+    programming_language, topic_navigation,
+)
 from session import Session
 from visual_state import (
     ALGORITHM_CODE, ALGORITHM_COMPLEXITY, SceneError, SearchCursor, build_scene, describe_scene, validate_scene,
@@ -1741,16 +1744,23 @@ class VoiceConnection:
             await self.speak_local(turn, lang, localized('missing_repeat', lang))
             return
         if name == "language":
-            if state.preference_source != 'manual' or state.preference == 'auto':
-                state.preference = options["value"]
-                state.preference_source = 'voice'
-            if state.preference != "auto":
-                state.language = lang = state.preference
-            elif state.memory is not None:
-                state.language = lang = detected_language(state.detected)
+            if state.preference_source != "manual" or state.preference == "auto":
+                if options.get("one_turn") and options["value"] != "auto":
+                    state.language = lang = options["value"]
+                else:
+                    state.preference = options["value"]
+                    state.preference_source = "voice"
+                    if state.preference != "auto":
+                        state.language = lang = state.preference
+                    elif state.memory is not None:
+                        state.language = lang = detected_language(state.detected)
             self.mark("language.changed", turn, preference=state.preference)
-            await self.speak_local(turn, lang, localized("language", lang))
-            return
+            if state.pending_clarification:
+                name = "clarify"
+                options = {"reason": "context"}
+            else:
+                await self.speak_local(turn, lang, localized("language", lang))
+                return
         if name == "mode":
             self.set_mode(options["value"])
             await self.speak_local(turn, lang, localized(state.mode, lang))
@@ -2225,7 +2235,10 @@ class VoiceConnection:
             return None, intent
         # Suspending a viva for a new lesson must not grade the navigation utterance.
         mode = state.mode
-        decision = self.resolve_context(state.question, memory, language=lang, mode=mode)
+        learning = mode in {"viva", "teach_back"}
+        requested_navigation = topic_navigation(state.question)
+        routing_mode = "tutor" if learning and requested_navigation else mode
+        decision = self.resolve_context(state.question, memory, language=lang, mode=routing_mode)
         decision = {**decision, "domain_hint": (memory.active() or {}).get("domain")}
         named_example = self.explicit_example_thread(state.question)
         if named_example is not None:
@@ -2242,16 +2255,33 @@ class VoiceConnection:
                 return None, Intent("language", values={"value": value, "explain": value != "auto",
                                                         "one_turn": decision.get("one_turn_language", False)})
             return None, intent
-        if mode in {"viva", "teach_back"} and action not in {"switch", "return"}:
+        reason = decision.get("reason")
+        navigation = reason in {"named_return", "explicit_switch", "return_previous"}
+        if learning and reason not in {"named_return", "return_previous"} and not (
+            requested_navigation and (action in {"new", "switch", "clarify"} or navigation)
+        ):
             return None, intent
+        # A named return suspends the prompt with its original lesson.
+        if state.pending_clarification and not navigation:
+            if intent.intent == "binary_search" or requested_navigation or new_academic_question(state.question):
+                query, choices = state.clarification_query, state.pending_clarification
+                state.set_clarification()
+                if reason == "clarification_resolved":
+                    # The target of a return can also match one of the pending choices.
+                    decision = self.resolve_context(state.question, memory, language=lang, mode=routing_mode)
+                    action, reason = decision["action"], decision.get("reason")
+                    if reason in {"named_return", "explicit_switch", "return_previous"}:
+                        state.set_clarification(query, choices)
+            else:
+                return self.resolve_clarification()
+        if intent.intent == "binary_search" and intent.values.get("new_problem"):
+            decision.update(action="new", thread_id=None, domain="complexity")
+            action = "new"
         if action == "clarify":
-            state.pending_clarification = tuple(decision.get("choices", ())[:3])
-            if state.pending_clarification and all(isinstance(choice, dict) for choice in state.pending_clarification):
-                state.retrieval_clarification = (state.question, state.pending_clarification)
+            state.set_clarification(state.question, decision.get("choices") or ())
             return None, Intent("clarify", values={"reason": "context"})
         if intent.intent == "clarify":
             return None, intent
-        reason = decision.get("reason")
         resolved_domain = decision.get("explicit_domain")
         if reason == "topic_switch" and resolved_domain and decision.get("domain") != resolved_domain:
             # A lexical match to an old request cannot override a different explicit domain.
@@ -2263,7 +2293,6 @@ class VoiceConnection:
                 state.select_lesson(decision.get("thread_id"))
             except ValueError:
                 return None, Intent("clarify", values={"reason": "context"})
-            state.pending_clarification = None
             if decision.get("code_line") is not None and navigation:
                 return decision, Intent("code_explain", values={"line": decision["code_line"]})
             query = decision.get("query") or state.question
@@ -2276,13 +2305,34 @@ class VoiceConnection:
             state.question = query[:1024]
             intent = classify(state.question, tuple(state.variables), mode=state.mode)
         elif intent.intent in {"question", "binary_search"} and (
-            action == "new" or state.active_context_id is None or intent.intent == "binary_search"
+            action == "new" or state.active_context_id is None
         ):
             label = decision.get("label") or decision.get("query") or state.question
             if not state.create_lesson(domain=decision.get("domain"), label=label[:80]):
                 return None, Intent("clarify", values={"reason": "context_capacity"})
-        state.pending_clarification = None
         return {**decision, "thread_id": state.active_context_id}, intent
+
+    def resolve_clarification(self):
+        from context_router import match_clarification_choice
+
+        state = self.state
+        query, choices = state.clarification_query, state.pending_clarification
+        choice = match_clarification_choice(state.question, choices)
+        if choice is None:
+            return None, Intent("clarify", values={"reason": "context"})
+
+        domain, label = choice["domain"], choice.get("label") or choice["domain"]
+        active = state.memory.active()
+        state.set_clarification()
+        if active is not None and active.get("domain") is None and active.get("last_question") == query:
+            state.memory.update(active["id"], domain=domain, label=label)
+            state.topic = label
+        elif not state.create_lesson(domain=domain, label=label):
+            state.set_clarification(query, choices)
+            return None, Intent("clarify", values={"reason": "context_capacity"})
+        state.memory.update(state.active_context_id, sense=choice.get("sense"))
+        state.question = query
+        return {"explicit_domain": domain}, Intent("question")
 
     async def prepare_context(self, turn, lang, decision, *, allow_retrieval):
         state = self.state
@@ -2323,8 +2373,10 @@ class VoiceConnection:
                 if hit["sense"] not in state.recent_concepts:
                     state.recent_concepts.append(hit["sense"])
         if retrieval and retrieval["status"] == "clarify":
-            state.retrieval_clarification = (state.question, tuple(retrieval["choices"]))
+            state.set_clarification(state.question, retrieval["choices"])
         context = self.build_context(memory, decision, retrieval=retrieval)
+        if thread.get("sense"):
+            context = {**context, "sense": thread["sense"]}
         state.turn_context_json = json.dumps(context, ensure_ascii=False, allow_nan=False)
         return (retrieval or {}).get("status", "unavailable" if allow_retrieval else None)
 
@@ -2389,12 +2441,15 @@ class VoiceConnection:
         try:
             givens, correction = lesson_quantities(query)
             previous = state.calculation
-            target = None
-            if correction and previous and givens.keys() <= previous["request"].get("variables", {}).keys():
-                target = previous["request"].get("target")
-            request = lesson_calculation(query, state.topic, {**state.known_quantities, **givens}, target=target)
+            if correction and previous and len(givens) == 1 and givens.keys() <= previous["request"].get("variables", {}).keys():
+                name, value = next(iter(givens.items()))
+                request, result = await self.math_work(
+                    modify, previous["request"], {"variable": name, "operation": "set", **value},
+                )
+            else:
+                request = lesson_calculation(query, state.topic, {**state.known_quantities, **givens})
+                result = await self.math_work(calculate, request) if request is not None else None
             if request is not None:
-                result = await self.math_work(calculate, request)
                 state.ledger_route(turn, "math.lesson", local_bypass=True)
                 state.usage.bypass += 1
                 await self.speak_calculation(turn, lang, result, request, topic=state.topic, lesson=True)
@@ -2433,22 +2488,7 @@ class VoiceConnection:
             )
             classification_ms = (perf_counter() - classification_started) * 1000
             context_started = perf_counter()
-            selection = None
-            if state.memory is not None and state.retrieval_clarification and intent.intent == "question":
-                pending_query, choices = state.retrieval_clarification
-                selected = normalize(state.question).rstrip(".")
-                selection = next((choice for index, choice in enumerate(choices, 1) if selected in {
-                    normalize(choice.get("label", "")), choice.get("domain"), choice.get("sense"), str(index),
-                }), None)
-                state.retrieval_clarification = None
-                if selection is not None:
-                    state.question = pending_query
-                    if not state.create_lesson(domain=selection["domain"], label=selection["label"]):
-                        intent = Intent("clarify", values={"reason": "context_capacity"})
-            if selection is not None:
-                decision = {"explicit_domain": selection["domain"]}
-            else:
-                decision, intent = self.resolve_lesson(lang, intent)
+            decision, intent = self.resolve_lesson(lang, intent)
             context_ms = (perf_counter() - context_started) * 1000
             target = (decision or {}).get("target_language")
             code_line = (decision or {}).get("code_line")
@@ -2475,6 +2515,7 @@ class VoiceConnection:
                 intent = Intent("question", values={"prose": True, "translation": True})
             if (intent.intent == 'language' and state.last_question and state.mode == 'tutor'
                     and (state.memory is None or intent.values.get("explain"))
+                    and not state.pending_clarification
                     and intent.values["value"] != "auto"):
                 if state.preference_source != 'manual' or state.preference == 'auto':
                     state.language = lang = intent.values['value']
@@ -2510,7 +2551,8 @@ class VoiceConnection:
                         state.preference_source = 'auto'
                         state.language = lang = new_language
                 if normalize(state.question).rstrip('.') not in {'hello', 'hi', 'नमस्ते', 'नमस्कार'}:
-                    state.last_question = state.question
+                    if intent.intent != "binary_search" or state.memory is None or not state.last_question:
+                        state.last_question = state.question
                     if state.memory is None:
                         state.current_code = None
                         state.code_failed = False
@@ -2565,7 +2607,6 @@ class VoiceConnection:
                 if retrieval_status == "clarify":
                     state.ledger_route(turn, "context.clarify", local_bypass=True)
                     state.usage.bypass += 1
-                    _, state.pending_clarification = state.retrieval_clarification
                     await self.local_reply(turn, lang, Intent("clarify", values={"reason": "context"}))
                     return
             if TOKEN_EVAL_MODE == "baseline":

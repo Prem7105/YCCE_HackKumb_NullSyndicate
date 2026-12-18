@@ -26,6 +26,14 @@ completed history on a matching playback completion. A delayed completion can ad
 conversation history to its original lesson. A pending viva and its private grading
 state follow that lesson. Vocabulary confirmation updates recognition hints.
 
+Clarification keeps the original query and reviewed choices with the current
+lesson. A student can answer by name or ordinal, change reply language, or
+ask a new question. Selecting a different topic restores that lesson's own
+pending prompt and displayed code language. A deliberate spoken topic change
+suspends a viva or teach-back, preserving its pending question and grade.
+A delayed completion synchronizes the original lesson's two latest delivered
+exchanges without selecting that lesson or replaying its visual.
+
 ## Local flags
 
 | Setting | Default | Behavior |

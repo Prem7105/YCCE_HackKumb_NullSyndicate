@@ -79,6 +79,25 @@ def normalize(text: str, *, preserve_case: bool = False) -> str:
     return text if preserve_case else text.casefold()
 
 
+def topic_navigation(text):
+    """Require a lesson command rather than a domain mentioned in an answer."""
+    return bool(re.match(
+        r"^(?:(?:please )?(?:return to|go back to|back to|switch to|switch back to|change topic to|"
+        r"move to|(?:open|select) (?:the |topic |lesson )|next topic|"
+        r"now (?:explain|teach|show|solve|tell me about)|new topic)\b"
+        r"|(?:\u0905\u092c|\u0906\u0924\u093e)\s+.+(?:\u0938\u092e\u091d\u093e\u0913|\u0938\u092e\u091d\u093e\u0907\u090f|\u092c\u0924\u093e\u0913|\u092c\u0924\u093e\u0907\u090f|\u0938\u092e\u091c\u093e\u0935\u0942\u0928\s+\u0938\u093e\u0902\u0917(?:\u093e)?|\u0938\u093e\u0902\u0917(?:\u093e)?|explain|teach|show)(?:[ .!?]|$))",
+        normalize(text),
+    ))
+
+
+def new_academic_question(text):
+    direct = normalize(text)
+    return topic_navigation(text) or bool(re.match(
+        r"^(?:explain|teach|tell me about|calculate|solve|differentiate|integrate|"
+        r"what (?:is|are|causes)|why (?:is|does|do)|how (?:is|does|do|can))\s+\S", direct,
+    ))
+
+
 def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor") -> Intent:
     original = normalize(text, preserve_case=True)
     text = original.casefold()
@@ -225,12 +244,16 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
 
     array = rf"\[\s*{NUMBER}(?:\s*,\s*{NUMBER}){{0,15}}\s*\]"
     search = re.fullmatch(
+        rf"(?:(?P<fresh>(?:new|another|different)(?: binary search)? problem)\s*:\s*)?"
         rf"(?:(?:use|show|run) )?binary search (?:on |in )?(?P<array>{array})\s*[, ]*"
         rf"(?:for|target\s*=?)\s*(?P<target>{NUMBER})", direct,
     )
     if search:
         values = [float(item.strip()) for item in search["array"][1:-1].split(",")]
-        return Intent("binary_search", values={"values": values, "target": float(search["target"])})
+        options = {"values": values, "target": float(search["target"])}
+        if search["fresh"]:
+            options["new_problem"] = True
+        return Intent("binary_search", values=options)
     change = re.fullmatch(rf"(?:change|set|use) (?:the )?array (?:to )?(?P<array>{array})", direct)
     if change:
         return Intent("array_edit", values={
