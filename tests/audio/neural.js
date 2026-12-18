@@ -221,9 +221,12 @@ async function workerCases() {
  const runtime={env:{wasm:{}},Tensor,InferenceSession:{async create(){
   if(missing)throw Error('missing model');return fake
  }}}
- const ctx=vm.createContext({self,testRuntime:runtime,Float32Array,BigInt64Array,URL,performance})
- vm.runInContext(fs.readFileSync(path.join(__dirname,'../../static/vad-worker.js'),'utf8'),ctx)
- vm.runInContext('loadRuntime=async()=>testRuntime',ctx)
+ function startWorker() {
+  const ctx=vm.createContext({self,testRuntime:runtime,Float32Array,BigInt64Array,URL,performance})
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../../static/vad-worker.js'),'utf8'),ctx)
+  vm.runInContext('loadRuntime=async()=>testRuntime',ctx)
+ }
+ startWorker()
  const send=(kind,epoch,extra={})=>self.onmessage({data:{kind,session:'test',epoch,...extra}})
  const flush=()=>new Promise(resolve=>setImmediate(resolve))
  const window=(epoch,sequence)=>send('vad.window',epoch,{sequence,startFrame:sequence*512,
@@ -249,6 +252,21 @@ async function workerCases() {
  for(let i=0;i<6;i++)window(4,i)
  assert.equal(events.at(-1).code,'backlog')
  unblock();await flush()
+ // Keep warmup in flight across many mic reconnects. Only the latest stream
+ // may receive readiness or use the result of the shared model load.
+ startWorker()
+ const before=calls.length
+ events.length=0
+ hold=true
+ send('vad.init',1);await flush()
+ for(let epoch=2;epoch<=256;epoch++) send('vad.reset',epoch)
+ await flush()
+ assert.equal(events.length,0)
+ assert.equal(calls.length,before+1)
+ unblock();await flush()
+ assert.deepEqual(events.map(e=>[e.kind,e.epoch]),[['vad.ready',256]])
+ window(256,0);await flush()
+ assert.equal(events.at(-1).kind,'vad.score')
  console.log('PASS: mocked neural scores, worker sequencing, fallback and microphone continuity')
 }
 workerCases().catch(error=>{console.error(error);process.exitCode=1})

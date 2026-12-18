@@ -1,5 +1,5 @@
 // One dedicated worker per AudioWorkletNode. Epochs are allocated by that node.
-let runtime, model, loading, stream, busy = false
+let runtime, model, stream, loading = false, busy = false
 async function loadRuntime() {
  return import('./models/ort.wasm.min.mjs')
 }
@@ -33,8 +33,9 @@ async function load() {
       String([...model.outputNames].sort()) !== 'output,stateN') throw Error('Unexpected model graph')
   await infer(new Float32Array(512), new Float32Array(256), new Float32Array(64))
  } catch (error) {
-  await model.release()
+  const invalid = model
   model = null
+  await invalid.release()
   throw error
  }
 }
@@ -48,14 +49,18 @@ function fail(s, code, error) {
  s.queue.length = 0
  reply(s, 'vad.error', {code, message:String(error.message || error)})
 }
-async function initialize(s) {
+async function initialize() {
+ // Keep one waiter during warmup. Resets replace the target stream without
+ // retaining every superseded epoch until the model finishes loading.
+ if (loading) return
+ loading = true
  try {
-  if (!loading) loading = load().catch(error => { loading = null; throw error })
-  await loading
-  if (s !== stream || s.failed) return
-  s.ready = true
-  reply(s, 'vad.ready')
- } catch (error) { fail(s, 'initialization', error) }
+  if (!model) await load()
+  if (stream.failed) return
+  stream.ready = true
+  reply(stream, 'vad.ready')
+ } catch (error) { fail(stream, 'initialization', error) }
+ finally { loading = false }
 }
 async function drain() {
  if (busy) return
@@ -82,7 +87,7 @@ self.onmessage = ({data:d}) => {
   if (stream && d.epoch <= stream.epoch) return
   stream = {session:d.session, epoch:d.epoch, queue:[], sequence:0, end:null,
             state:new Float32Array(256), context:new Float32Array(64)}
-  initialize(stream)
+  initialize()
   return
  }
  if (!stream || stream.epoch !== d.epoch || stream.session !== d.session || stream.failed) return

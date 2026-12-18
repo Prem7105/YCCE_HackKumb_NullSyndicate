@@ -134,7 +134,7 @@ class PlaybackReference {
   return lag
  }
 
- matchesLag(x, energy, delay) {
+ matchesLag(x, energy, delay, onset) {
   let dot = 0, power = 0, sum = 0
   for (let i=0; i<x.length; i++) {
    const ref = this.samples[(currentFrame-delay+i) & this.mask]
@@ -146,13 +146,14 @@ class PlaybackReference {
   // highly correlated mixture can contain a quiet independent speaker.
   if (power === 0 || sum*sum > .8*power*x.length || Math.abs(dot) > .65*power) return false
   const residual = energy - dot*dot/power
-  return residual < .1*energy && residual < .008**2*x.length
+  // Never classify residual energy above the configured onset as leakage.
+  return residual < .1*energy && residual < Math.min(.008,onset)**2*x.length
  }
 
- likelyLeakage(x, energy) {
+ likelyLeakage(x, energy, onset) {
   const min = Math.max(x.length, Math.round(sampleRate*.008))
   if (!this.enabled || !this.recent() || x.length < 32 || min > this.maxDelay) return false
-  if (this.delay === null || this.delay < min || !this.matchesLag(x, energy, this.delay)) {
+  if (this.delay === null || this.delay < min || !this.matchesLag(x, energy, this.delay, onset)) {
    // A quiet syllable can still match an established path. Require more
    // signal only when searching for a new delay.
    if (energy < .003**2*x.length) return false
@@ -160,7 +161,7 @@ class PlaybackReference {
    const coarse = this.bestLag(x, min, this.maxDelay, step)
    if (coarse === null) return false
    const lag = this.bestLag(x, Math.max(min,coarse-step), Math.min(this.maxDelay,coarse+step), 1)
-   if (lag === null || !this.matchesLag(x, energy, lag)) return false
+   if (lag === null || !this.matchesLag(x, energy, lag, onset)) return false
    this.delay = lag
   }
   this.matches++
@@ -260,18 +261,21 @@ class NeuralDetector {
   w.score = {probability:d.probability, inferenceMs:d.inferenceMs}
  }
 
- tick(input, talking, energy, matched) {
+ checkTimeout() {
   if (this.phase === 'loading' && currentFrame-this.initFrame >= sampleRate*5) this.fail('init-timeout')
+  const oldest = this.pending[0]
+  if (oldest && currentFrame-oldest.endFrame > MAX_SCORE_AGE) {
+   if (oldest.score) this.rejected++
+   this.fail('score-timeout')
+  }
+ }
+
+ tick(input, talking, energy, matched) {
   if (this.phase !== 'ready') return null
   let decision = null
   while (this.pending.length) {
    const w = this.pending[0]
    const age = currentFrame - w.endFrame
-   if (age > MAX_SCORE_AGE) {
-    if (w.score) this.rejected++
-    this.fail('score-timeout')
-    return null
-   }
    if (!w.score) break
    this.slowScores = age > 2 * WINDOW_SAMPLES ? this.slowScores + 1 : 0
    if (this.slowScores >= 3) {
@@ -283,7 +287,10 @@ class NeuralDetector {
    this.inferenceMs = w.score.inferenceMs
    this.scoreEnd = w.endFrame
    if (w.endFrame-WINDOW_SAMPLES < this.after) continue
+   // Energy runs in parallel for fallback. A contrary score rules out its
+   // accumulated evidence only up to the end of that window.
    if (talking) {
+    if (this.probability > this.off) energy.low = Math.min(energy.low, age)
     this.low = this.probability <= this.off ? this.low+WINDOW_SAMPLES : 0
     if (this.low >= sampleRate*energy.silenceMs/1000) decision = 'end'
    } else if (this.probability >= this.on && !w.matched) {
@@ -291,6 +298,10 @@ class NeuralDetector {
     this.high += WINDOW_SAMPLES
     if (this.high >= sampleRate*energy.onsetMs/1000) decision = 'start'
    } else {
+    if (energy.high > age) {
+     energy.high = age
+     energy.candidateFrame = age ? w.endFrame : null
+    }
     this.high = 0
     this.candidate = null
    }
@@ -489,8 +500,10 @@ class Duplex extends AudioWorkletProcessor {
    return
   }
   if (state) state.pending += length
+  // Only retain the counted PCM, even when a small view arrived on a large buffer.
+  const samples = audio && audio.byteLength !== audio.buffer.byteLength ? new Int16Array(audio) : audio
   const entry = {session:this.session, turn:d.turn, clause:d.clause ?? null,
-                 state, audio, end, offset:0, next:null}
+                 state, audio:samples, end, offset:0, next:null}
   if (this.tail) this.tail.next = entry
   else this.head = entry
   this.tail = entry
@@ -538,14 +551,16 @@ class Duplex extends AudioWorkletProcessor {
    this.levelSamples %= levelPeriod
    this.emit('level', {rms})
   }
-  const matched = !this.talking && this.reference.likelyLeakage(x, sum)
+  const matched = !this.talking && this.reference.likelyLeakage(x, sum, this.detector.onsetThreshold)
+  const neuralDecision = this.neural.tick(x, this.talking, this.detector, matched)
   const energyDecision = this.detector.decide(rms, x.length, this.talking,
                                               this.reference.recent(), matched, peakPower)
-  const neuralDecision = this.neural.tick(x, this.talking, this.detector, matched)
   const neural = this.neural.phase === 'ready'
   const decision = neural ? neuralDecision : energyDecision
   const candidate = neural ? this.neural.candidate : this.detector.candidateFrame
-  if (this.talking) {
+  // A neural end is known before this input block. Keep the block for the
+  // next turn, whereas an energy end includes the block just measured.
+  if (this.talking && !(neural && decision === 'end')) {
    const pcm = new Int16Array(x.length)
    writePCM(x, pcm, 0)
    this.emit('mic', {a:pcm})
@@ -555,7 +570,7 @@ class Duplex extends AudioWorkletProcessor {
   }
   const cut = this.applyDecision(decision, candidate, x, outputLength)
   if (decision) {
-   this.neural.after = this.inputEnd
+   this.neural.after = neural ? currentFrame : this.inputEnd
    this.neural.clearEvidence()
   }
   return cut
@@ -658,6 +673,7 @@ class Duplex extends AudioWorkletProcessor {
 
  process(inputs, outputs) {
   const x = inputs[0]?.[0], y = outputs[0]?.[0]
+  this.neural.checkTimeout()
   const cut = x?.length && this.capture(x, y?.length)
   if (y?.length) {
    if (!cut) this.render(y)
