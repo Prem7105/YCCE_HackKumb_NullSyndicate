@@ -12,9 +12,12 @@ IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,15}\Z")
 UNITS = {
     "": "dimensionless", "dimensionless": "dimensionless", "%": "percent", "percent": "percent",
     "a": "ampere", "amp": "ampere", "ampere": "ampere", "amperes": "ampere",
+    "एम्पियर": "ampere", "अँपिअर": "ampere", "अॅम्पिअर": "ampere",
     "ma": "milliampere", "milliamp": "milliampere", "milliampere": "milliampere", "milliamperes": "milliampere",
     "v": "volt", "volt": "volt", "volts": "volt", "mv": "millivolt", "millivolt": "millivolt",
+    "वोल्ट": "volt", "व्होल्ट": "volt", "मिलीएम्पियर": "milliampere",
     "ω": "ohm", "ohm": "ohm", "ohms": "ohm", "kω": "kiloohm", "kiloohm": "kiloohm",
+    "ओम": "ohm", "ओहम": "ohm",
     "w": "watt", "watt": "watt", "kw": "kilowatt", "kilowatt": "kilowatt",
     "s": "second", "second": "second", "seconds": "second", "ms": "millisecond",
     "millisecond": "millisecond", "min": "minute", "minute": "minute", "h": "hour", "hour": "hour",
@@ -174,13 +177,28 @@ def numeric(request):
     return Result(number(result.magnitude), str(result.units), formula, steps)
 
 
+def antiderivative(expression, symbol):
+    if expression.is_polynomial(symbol):
+        polynomial = sp.Poly(expression, symbol)
+        if polynomial.degree() > 16:
+            raise MathError("Polynomial degree exceeds the supported integration limit.")
+        return polynomial.integrate().as_expr()
+    if expression.is_Add:
+        return sp.Add(*(antiderivative(term, symbol) for term in expression.args))
+    factor, dependent = expression.as_independent(symbol, as_Add=False)
+    primitives = {sp.sin(symbol): -sp.cos(symbol), sp.cos(symbol): sp.sin(symbol), sp.exp(symbol): sp.exp(symbol)}
+    if dependent in primitives:
+        return factor * primitives[dependent]
+    raise MathError("Integration supports polynomials and linear combinations of sin, cos, or exp.")
+
+
 def calculus(request):
     operation = request["operation"]
     variable = request.get("variable", "x")
     if not isinstance(variable, str) or not IDENTIFIER.fullmatch(variable):
         raise MathError("Select a single variable.")
     symbol = sp.Symbol(variable, real=True)
-    tree = Expression({variable: symbol}, symbolic=True, polynomial=operation in {"solve", "integrate"})
+    tree = Expression({variable: symbol}, symbolic=True, polynomial=operation == "solve")
     expression, _ = tree.build(request.get("expression"))
     if operation == "differentiate":
         result = sp.diff(expression, symbol)
@@ -189,11 +207,8 @@ def calculus(request):
         text = f"d/d{variable} ({expression}) = {result}"
         return Result(str(result), "", text, [text])
 
-    polynomial = sp.Poly(expression, symbol)
     if operation == "integrate":
-        if polynomial.degree() > 16:
-            raise MathError("Polynomial degree exceeds the supported integration limit.")
-        result = polynomial.integrate().as_expr()
+        result = antiderivative(expression, symbol)
         bounds = request.get("bounds")
         if bounds is not None:
             if not isinstance(bounds, list) or len(bounds) != 2:
@@ -206,6 +221,7 @@ def calculus(request):
             text = f"Integral of {expression} = {result} + C"
         return Result(str(result), "", text, [text])
 
+    polynomial = sp.Poly(expression, symbol)
     if polynomial.degree() not in (1, 2):
         raise MathError("Expected a linear or quadratic equation equal to zero.")
     coefficients = polynomial.all_coeffs()

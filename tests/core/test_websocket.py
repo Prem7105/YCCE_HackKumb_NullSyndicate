@@ -145,6 +145,8 @@ class WebSocketTests(unittest.TestCase):
                     await asyncio.sleep(30)
                 except asyncio.CancelledError:
                     cancelled.set()
+                    output.connection.emit("visual", turn=turn, clause=1,
+                                           scene={"type": "formula", "title": "Stale", "expression": "Old"})
                     await output.send_json({"kind": "pcm", "audio": "AAA="})
                     return
             await fake_tutor(output, headers, http, turn, lang, history)
@@ -157,7 +159,12 @@ class WebSocketTests(unittest.TestCase):
                 until(socket, "telemetry", event="llm.started")
                 socket.send_json({"event": "speech_start", "turn": 2})
                 utterance(socket, 3)
-                self.assertEqual(until(socket, "pcm")["turn"], 3)
+                while True:
+                    packet = socket.receive_json()
+                    self.assertFalse(packet["kind"] == "visual" and packet.get("turn") == 1)
+                    if packet["kind"] == "pcm":
+                        self.assertEqual(packet["turn"], 3)
+                        break
                 self.assertTrue(cancelled.is_set())
 
     def test_verified_calculation_then_local_edit(self):
@@ -227,6 +234,10 @@ class WebSocketTests(unittest.TestCase):
                 utterance(socket, 2)
                 midpoint = until(socket, "visual", turn=2)
                 self.assertEqual(midpoint["scene"]["type"], "formula")
+                until(socket, "playback.end", turn=2)
+                current = {"session": ready["session"], "turn": 2, "clause": midpoint["clause"]}
+                socket.send_json({**current, "event": "playback.start", "frame": 640})
+                socket.send_json({**current, "event": "playback.complete", "frame": 641})
                 socket.send_json({
                     "event": "playback.complete", "session": ready["session"],
                     "turn": 1, "clause": scene["clause"], "frame": 322,
@@ -236,7 +247,7 @@ class WebSocketTests(unittest.TestCase):
                 self.assertEqual(resumed["scene"], scene["scene"])
                 socket.send_json({"event": "snapshot"})
                 snapshot = until(socket, "snapshot")["state"]
-                self.assertEqual(snapshot["completed"], [])
+                self.assertEqual([entry["turn"] for entry in snapshot["completed"]], [2])
                 self.assertEqual(len(snapshot["interrupted"]), 1)
 
     def test_vocab_updates_do_not_block_audio_and_fail_atomically(self):

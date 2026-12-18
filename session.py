@@ -97,6 +97,8 @@ class Session:
         self.visual_cursor = None
         self.visible_clause = None
         self.completed_visual_clause = None
+        self.search_visible_clause = None
+        self.search_completed_clause = None
         self.calculation = None
         self.formula = None
         self.variables = {}
@@ -205,6 +207,7 @@ class Session:
                 self.visible_clause = (clause.turn, clause.clause)
                 if clause.cursor is not None:
                     self.visual_cursor = clause.cursor
+                    self.search_visible_clause = self.visible_clause
             return True
         if clause.status != "started" or frame < clause.start:
             return False
@@ -229,6 +232,8 @@ class Session:
             self.completed_scene = clause.scene
             self.last_completed_step = clause.scene.get("step")
             self.completed_visual_clause = (clause.turn, clause.clause)
+            if clause.cursor is not None:
+                self.search_completed_clause = self.completed_visual_clause
         if clause.topic:
             self.topic = clause.topic
             if clause.topic not in self.topics:

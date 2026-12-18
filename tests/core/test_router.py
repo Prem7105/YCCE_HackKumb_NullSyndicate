@@ -1,6 +1,6 @@
 import unittest
 
-from router import classify
+from router import classify, numeric_candidate
 
 
 class RouterTests(unittest.TestCase):
@@ -22,6 +22,12 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(classify("Resistance 20 ohm kar do").values["unit"], "ohm")
         self.assertEqual(classify("Current ५०० milliampere hai").values["value"], 500)
         self.assertEqual(classify("मराठी मध्ये सांग").values, {"value": "mr-IN"})
+        self.assertEqual(classify("Resistance वीस ओम कर दो").values["value"], 20)
+        self.assertEqual(classify("Resistance वीस ओम कर दो").values["unit"], "ओम")
+        self.assertEqual(classify("mass double karo", ("mass",)).values["variable"], "mass")
+        self.assertEqual(classify("Current half karo", ("i",)).values["variable"], "i")
+        self.assertTrue(numeric_candidate("Voltage kitna hoga?"))
+        self.assertTrue(numeric_candidate("Find voltage at 2 A and 10 ohm"))
 
     def test_false_matches_and_ambiguity(self):
         for phrase in ("Explain stop-and-wait protocol", "Why would resistance double?", "What is current?"):

@@ -6,6 +6,8 @@ import re
 from contextlib import aclosing
 from collections import deque
 from collections.abc import AsyncIterator
+from concurrent.futures import ThreadPoolExecutor
+from threading import BoundedSemaphore
 from pathlib import Path
 from random import uniform
 from time import monotonic
@@ -41,6 +43,8 @@ CONFIG_TIMEOUT = 3
 INPUT_QUEUE = 256
 MEDIA_QUEUE = 48
 MAX_RETRIES = 3
+MATH_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="aaroh-math")
+MATH_SLOTS = BoundedSemaphore(4)
 
 
 class ProviderFailure(Exception):
@@ -560,12 +564,13 @@ class VoiceConnection:
         self.error(code, message)
 
     async def track_cancellation(self, jobs, old_turn, start):
+        pending = set()
         if jobs:
             _, pending = await asyncio.wait(jobs, timeout=2)
-            self.mark(
-                "cancellation.completed" if not pending else "cancellation.timeout",
-                cancelled_turn=old_turn, cancellation_ms=round((monotonic() - start) * 1000, 3),
-            )
+        self.mark(
+            "cancellation.completed" if not pending else "cancellation.timeout",
+            cancelled_turn=old_turn, cancellation_ms=round((monotonic() - start) * 1000, 3),
+        )
 
     def queue_input(self, command, value=None):
         try:
@@ -615,10 +620,10 @@ class VoiceConnection:
                 old_turn = state.turn
                 jobs = {job for job in (state.generation, state.tts) if job and not job.done()}
                 ambiguous = state.recognition in {"speaking", "finalizing"}
+                start = monotonic()
                 if not state.start_turn(event.turn):
                     self.error("stale_turn", "Speech start must advance the turn.")
                     return
-                start = monotonic()
                 self.discard_output()
                 if ambiguous:
                     self.invalidate_stt()
@@ -1024,9 +1029,18 @@ class VoiceConnection:
         await worker
 
     async def math_work(self, operation, *args):
-        # AST size, arity, exponents and matrix dimensions are independently bounded.
+        # Bound both outstanding jobs and caller wait time. A running job retains its slot
+        # until it completes, including when the caller is cancelled by speech onset.
+        if not MATH_SLOTS.acquire(blocking=False):
+            raise ProviderFailure("math_busy")
+        try:
+            future = MATH_POOL.submit(operation, *args)
+        except RuntimeError:
+            MATH_SLOTS.release()
+            raise
+        future.add_done_callback(lambda _: MATH_SLOTS.release())
         async with asyncio.timeout(2):
-            return await asyncio.to_thread(operation, *args)
+            return await asyncio.wrap_future(future)
 
     async def speak_calculation(self, turn, lang, result, request):
         text = describe_result(result, lang)
@@ -1100,7 +1114,8 @@ class VoiceConnection:
             name = "repeat"
         if name in {"binary_search", "array_edit", "target", "midpoint", "next", "previous", "resume", "repeat"}:
             cursor = state.visual_cursor
-            if name == "repeat" and state.completed and not cursor:
+            visible_turn = state.search_visible_clause[0] if state.search_visible_clause else 0
+            if name == "repeat" and state.completed and (not cursor or state.completed[-1]["turn"] > visible_turn):
                 await self.speak_local(turn, lang, state.completed[-1]["text"])
                 return
             if name == "binary_search":
@@ -1113,13 +1128,13 @@ class VoiceConnection:
                 cursor = SearchCursor.start(cursor.values, options["target"])
             elif name == "array_edit":
                 cursor = SearchCursor.start(options["values"], cursor.target)
-            elif name == "next" or name == "resume" and state.visible_clause == state.completed_visual_clause:
+            elif name == "next" or name == "resume" and state.search_visible_clause == state.search_completed_clause:
                 cursor = cursor.move(1)
             elif name == "previous":
                 cursor = cursor.move(-1)
             scene = cursor.explain_midpoint() if name == "midpoint" else cursor.scene()
             await self.speak_local(turn, lang, describe_scene(scene, lang, cursor), scene=scene,
-                                   cursor=cursor, topic="Binary search")
+                                   cursor=cursor if name != "midpoint" else None, topic="Binary search")
             return
         if name == "formula":
             if state.calculation:
@@ -1291,7 +1306,8 @@ class VoiceConnection:
         if not state.current(turn):
             return
         try:
-            intent = classify(state.question)
+            variables = tuple(state.variables)
+            intent = classify(state.question, variables)
             self.mark("intent.classified", turn, intent=intent.intent, confidence=intent.confidence)
             if intent.intent == "next" and state.mode == "viva":
                 await self.learning_reply(turn, lang, configured_chat(), next_question=True)
@@ -1342,6 +1358,7 @@ class VoiceConnection:
                     "provider_rate_limit": "The selected provider reached its rate limit. Please try again.",
                     "provider_timeout": "The tutor response timed out. Please repeat your question.",
                     "output_backpressure": "Playback delivery fell behind. Please repeat your question.",
+                    "math_busy": "The calculation engine is busy. Please repeat your question.",
                 }.get(code, "Tutor generation or speech failed. Please try again.")
                 self.error(code, message, turn=turn)
         finally:

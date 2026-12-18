@@ -49,9 +49,19 @@ FACTORS = {
 }
 NUMBER = r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)"
 END = r"(?:\s+(?:kar do|kar diya|karo|kara|hai|ahe|केला तर|कर दो|करो|करा|कर|है|आहे|ठेवा))?"
-UNITS = r"[\wΩµ%]+(?:\s+[\wΩµ%]+){0,2}"
-VARIABLE = "|".join(re.escape(name) for name in sorted(VARIABLES, key=len, reverse=True))
+UNIT_WORD = r"[a-zωµ°%\u0900-\u097f]+(?:/[a-z]+(?:\^[23])?)?"
+UNITS = rf"{UNIT_WORD}(?:\s+{UNIT_WORD}){{0,2}}"
 FACTOR = "|".join(FACTORS)
+CARDINALS = {
+    "एक": 1, "दो": 2, "दोन": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5, "पाच": 5,
+    "छह": 6, "सहा": 6, "सात": 7, "आठ": 8, "नौ": 9, "नऊ": 9, "दस": 10, "दहा": 10,
+    "बीस": 20, "वीस": 20, "पचास": 50, "पन्नास": 50, "पांच सौ": 500, "पाँच सौ": 500, "पाचशे": 500,
+}
+SPOKEN_NUMBER = NUMBER + "|" + "|".join(sorted(CARDINALS, key=len, reverse=True))
+
+
+def numeric_value(text: str) -> float:
+    return float(CARDINALS[text]) if text in CARDINALS else float(text)
 
 
 def normalize(text: str) -> str:
@@ -59,8 +69,12 @@ def normalize(text: str) -> str:
     return " ".join(text.split()).strip(" ,।!?;:")
 
 
-def classify(text: str) -> Intent:
+def classify(text: str, variables: tuple[str, ...] = ()) -> Intent:
     text = normalize(text)
+    known = {name.casefold(): name for name in variables}
+    aliases = {alias: known.get(symbol.casefold(), symbol) for alias, symbol in VARIABLES.items()}
+    aliases.update(known)
+    variable_names = "|".join(re.escape(name) for name in sorted(aliases, key=len, reverse=True))
     direct = text.rstrip(".")
     action = ACTIONS.get(direct)
     if action:
@@ -82,30 +96,30 @@ def classify(text: str) -> Intent:
             return Intent("language", values={"value": LANGUAGES[name]})
         return Intent("clarify", 0.5, {"reason": "language"})
 
-    factor = re.fullmatch(rf"(?:make\s+)?(?P<name>{VARIABLE})\s+(?P<factor>{FACTOR}){END}", direct)
+    factor = re.fullmatch(rf"(?:make\s+)?(?P<name>{variable_names})\s+(?P<factor>{FACTOR}){END}", direct)
     if not factor:
-        factor = re.fullmatch(rf"(?P<factor>{FACTOR})\s+(?:the\s+)?(?P<name>{VARIABLE}){END}", direct)
+        factor = re.fullmatch(rf"(?P<factor>{FACTOR})\s+(?:the\s+)?(?P<name>{variable_names}){END}", direct)
     if factor:
         return Intent("modify_variable", values={
-            "variable": VARIABLES[factor["name"]], "operation": "multiply", "factor": FACTORS[factor["factor"]],
+            "variable": aliases[factor["name"]], "operation": "multiply", "factor": FACTORS[factor["factor"]],
         })
     if re.fullmatch(rf"(?:make )?(?:(?:{FACTOR}) it|it (?:{FACTOR})){END}", direct):
         return Intent("clarify", 0.5, {"reason": "variable"})
     value = re.fullmatch(
-        rf"(?:(?:set|change|make)\s+(?:the\s+)?)?(?P<name>{VARIABLE}|target)\s*"
-        rf"(?:=\s*|(?:to|is)\s+)?(?P<value>{NUMBER}){END}(?:\.)?", text,
+        rf"(?:(?:set|change|make)\s+(?:the\s+)?)?(?P<name>{variable_names}|target)\s*"
+        rf"(?:=\s*|(?:to|is)\s+)?(?P<value>{SPOKEN_NUMBER}){END}(?:\.)?", text,
     )
     if not value:
         value = re.fullmatch(
-            rf"(?:(?:set|change|make)\s+(?:the\s+)?)?(?P<name>{VARIABLE})\s*"
-            rf"(?:=\s*|(?:to|is)\s+)?(?P<value>{NUMBER})\s*(?P<unit>{UNITS}?){END}(?:\.)?", text,
+            rf"(?:(?:set|change|make)\s+(?:the\s+)?)?(?P<name>{variable_names})\s*"
+            rf"(?:=\s*|(?:to|is)\s+)?(?P<value>{SPOKEN_NUMBER})\s*(?P<unit>{UNITS}?){END}(?:\.)?", text,
         )
     if value:
         name = value["name"]
         if name == "target":
-            return Intent("target", values={"target": float(value["value"])})
+            return Intent("target", values={"target": numeric_value(value["value"])})
         return Intent("modify_variable", values={
-            "variable": VARIABLES[name], "operation": "set", "value": float(value["value"]),
+            "variable": aliases[name], "operation": "set", "value": numeric_value(value["value"]),
             "unit": value.groupdict().get("unit"),
         })
 
@@ -156,7 +170,10 @@ def localized(name: str, language: str) -> str:
 
 def numeric_candidate(text: str) -> bool:
     """Send explicit mathematical tasks to a structured request adapter."""
-    return bool(re.search(
-        r"\b(?:calculate|compute|differentiate|integrate|convert|solve|determinant)\b"
-        r"|कितना|किती|निकालो|मोजा|काढा", normalize(text),
-    ))
+    text = normalize(text)
+    explicit = re.search(
+        r"\b(?:calculate|compute|differentiate|integrate|convert|solve|determinant|kitna|kitni|kiti)\b"
+        r"|कितना|किती|निकालो|मोजा|काढा", text,
+    )
+    quantities = re.search(r"\d\s*(?:ohms?|amps?|amperes?|volts?|watts?|ma|ω|ओम|वोल्ट)\b", text)
+    return bool(explicit or quantities and re.search(r"\b(?:find|what|how much)\b", text))

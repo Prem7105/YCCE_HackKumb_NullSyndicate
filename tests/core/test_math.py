@@ -39,6 +39,7 @@ class MathTests(unittest.TestCase):
             ]},
         })["value"], ["-2", "2"])
         self.assertEqual(calculate({"operation": "integrate", "expression": "x", "bounds": [0, 2]})["value"], "2")
+        self.assertEqual(calculate({"operation": "integrate", "expression": {"op": "sin", "args": ["x"]}})["value"], "-cos(x)")
         self.assertEqual(calculate({"operation": "convert", "value": 500, "from_unit": "mA", "to_unit": "A"})["value"], 0.5)
         self.assertEqual(calculate({"operation": "matrix", "action": "determinant", "left": [[2, 3], [4, 1]]})["value"], "-10")
         self.assertEqual(calculate({"operation": "percentage", "percent": 30, "value": 40})["value"], 12)
