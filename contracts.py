@@ -295,6 +295,18 @@ class ModeState(ServerEvent):
 
 
 class Snapshot(ServerEvent):
+    """Public session snapshot. Shape of the learning fields in state:
+
+    mode: tutor | viva | revision | teach_back
+    viva: {active_question: id or null, prompt: string or null, hint_used: bool,
+           hint_available: bool, counts: {independent, assisted, unresolved, ungraded},
+           history: [{id, turn, topic, prompt, question, status, used_hint, attempts, original}]}
+    attempts: [{turn, text, status, source}]. An unanswered active item can be pending.
+    corrected_misconceptions and revision_topics are lists of strings.
+    A question appears only after its playback completion. Hidden hints, expected
+    answers and grading rubrics stay in server-owned state.
+    """
+
     kind: Literal["snapshot"]
     state: dict
 

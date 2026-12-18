@@ -342,6 +342,27 @@ class Session:
         public = ("id", "turn", "topic", "prompt", "status", "used_hint", "attempts", "kind", "text", "feedback")
         return [{key: record[key] for key in public if key in record} for record in self.learning]
 
+    def public_viva(self) -> dict:
+        active = self.viva if self.mode == "viva" and self.viva and self.viva["status"] == "pending" else None
+        history = []
+        for record in self.learning_snapshot():
+            if "id" not in record:
+                continue
+            attempts = record["attempts"]
+            status = record["status"]
+            if status in {"pending", "unresolved"} and attempts:
+                status = "ungraded" if all(row["status"] == "ungraded" for row in attempts) else "unresolved"
+            history.append({
+                **record, "status": status, "question": record["prompt"],
+                "original": attempts[-1]["text"] if attempts else None,
+            })
+        return {
+            "counts": self.viva_counts(), "active_question": active["id"] if active else None,
+            "prompt": active["prompt"] if active else None, "history": history,
+            "hint_used": bool(active and active["used_hint"]),
+            "hint_available": bool(active and not active["used_hint"] and not active["hint_pending"]),
+        }
+
     def viva_counts(self) -> dict:
         counts = {"independent": 0, "assisted": 0, "unresolved": 0, "ungraded": 0}
         for record in self.learning:
@@ -374,8 +395,8 @@ class Session:
             "bookmarks": list(self.bookmarks), "pending_doubts": list(self.doubts),
             "learning": self.learning_snapshot(), "misconceptions": self.misconceptions.copy(),
             "topics": list(self.topics), "revision_topics": list(self.topics),
-            "viva": {"counts": self.viva_counts(),
-                     "active_question": self.viva["id"] if self.viva else None},
+            "viva": self.public_viva(),
+            "corrected_misconceptions": [key for key, corrected in self.misconceptions.items() if corrected],
             "usage": self.usage.snapshot(), "health": self.health,
         }
 
