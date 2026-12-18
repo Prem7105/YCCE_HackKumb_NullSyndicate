@@ -92,8 +92,8 @@ function ready(s,d) {
   HUD.record('visuals',{mode:el('visual').checked ? 'enabled' : 'disabled'})
   s.clock = setInterval(() => show('timer',elapsed(s)),500)
   // Each connection owns a fresh worklet with no previous session.
-  s.node.port.postMessage({kind:'session.init',session:s.id,previousSession:null})
-  s.node.port.postMessage({kind:'config',session:s.id,threshold:+el('threshold').value})
+  if (s.strict) s.node.port.postMessage({kind:'session.init',session:s.id,previousSession:null})
+  el('threshold').oninput()
   el('lang').onchange()
   s.source.connect(s.node)
   s.node.connect(s.ctx.destination)
@@ -131,18 +131,18 @@ function receive(s,d) {
   if (typeof d?.kind !== 'string') return
   if (d.kind === 'ready') return ready(s,d)
   if (!s.ready && d.kind === 'error') return closeSession(s,d.text || 'Connection failed')
-  const answer = ['visual','card','pcm','transcript.partial','transcript.final','snapshot','clause','correction'].includes(d.kind)
+  const answer = ['visual','card','pcm','playback.end','transcript.partial','transcript.final','clause','correction'].includes(d.kind)
   if (!s.ready || ((d.session != null || s.strict) && d.session !== s.id) ||
       ((answer || d.turn != null) && d.turn !== s.turn)) return HUD.record('packet.drop',d)
-  if (d.kind === 'pcm') {
+  if (d.kind === 'pcm' || d.kind === 'playback.end') {
     if (s.strict && (!Number.isSafeInteger(d.clause) || d.clause < 0 || (d.end != null && typeof d.end !== 'boolean'))) return HUD.record('packet.drop',d)
     const bytes = Uint8Array.from(atob(d.audio ?? ''),c => c.charCodeAt(0))
     const pcm = new Int16Array(bytes.buffer)
     const packet = {kind:'pcm',turn:d.turn,audio:pcm}
     if (d.session != null) packet.session = d.session
-    if (d.clause != null) Object.assign(packet,{clause:d.clause,end:d.end === true})
+    if (d.clause != null) Object.assign(packet,{clause:d.clause,end:d.kind === 'playback.end' || d.end === true})
     s.node.port.postMessage(packet,[pcm.buffer])
-    if (!s.pcm) {
+    if (!s.pcm && d.kind === 'pcm') {
       s.pcm = true
       HUD.record('pcm.first',d)
       if (s.end != null) HUD.detail({firstPcmAfterVadMs:Math.round(performance.now()-s.end)})
@@ -189,7 +189,15 @@ function receive(s,d) {
     case 'correction': Visuals.clear(); break
     case 'snapshot':
       if (d.confirmed === true && d.corrected) Visuals.clear()
-      Notes.update(d)
+      if (d.state && typeof d.state === 'object') {
+        Notes.confirmed(d.state)
+        for (const row of d.state.completed || []) {
+          if (row.turn === s.turn && row.text && !s.reported.has(row.clause)) {
+            logLine(s,'Aaroh (completed)',row.text)
+            s.reported.add(row.clause)
+          }
+        }
+      } else Notes.update(d)
       break
     case 'card':
     case 'visual':
@@ -199,6 +207,15 @@ function receive(s,d) {
         if (d.spoken) clauseText(s,{...d,text:d.spoken})
         Visuals.queueScene(d)
       }
+      break
+    case 'telemetry':
+      if (d.metrics && (d.metrics.turn == null || d.metrics.turn === s.turn)) {
+        const metrics = Object.fromEntries(Object.entries(d.metrics).filter(([key,value]) => Number.isFinite(value)))
+        HUD.detail(metrics)
+      }
+      break
+    case 'mode':
+      el('mode').value = d.value === 'teach_back' ? 'teach-back' : d.value
       break
     case 'usage':
     case 'metrics':
@@ -254,12 +271,13 @@ function worklet(s,d) {
   if (d.kind === 'vad.window') return vadWindow(s,d)
   if (d.kind === 'speech_start') {
     if (!Number.isSafeInteger(d.turn) || d.turn <= s.turn) return
-    const cut = d.cut || (s.playing && s.strict)
+    const cut = s.playing || s.legacyStarted || (d.interrupted ? d.interrupted.queueSamples > 0 || d.interrupted.lastNonSilentSample != null : d.cut)
     interrupt(s)
     if (!s.final) s.partial?.remove()
     Object.assign(s,{turn:d.turn,partial:null,final:false,end:null,pcm:false,invalid:false})
     s.texts.clear()
-    send(s,'speech_start',{turn:s.turn})
+    s.reported.clear()
+    send(s,'speech_start',{turn:s.turn,frame:d.frame,offset:d.offset})
     HUD.begin(s.turn)
     HUD.record('vad.speech_start',d)
     Visuals.reset(s.id,s.turn,true)
@@ -286,7 +304,7 @@ function worklet(s,d) {
     return
   }
   if (d.kind === 'speech_end') {
-    send(s,'speech_end',{turn:s.turn})
+    send(s,'speech_end',{turn:s.turn,frame:d.frame,offset:d.offset})
     s.end = performance.now()
     HUD.speechEnd(s.ctx,d)
     HUD.record('vad.speech_end',d)
@@ -303,18 +321,20 @@ function worklet(s,d) {
       }
       return
     }
-    if (!Visuals.onPlaybackStart(d,audible)) return HUD.record('packet.drop',d)
+    if (s.playing?.clause === d.clause) return HUD.record('packet.drop',d)
+    Visuals.onPlaybackStart(d,audible)
     forward(s,d)
     const text = s.texts.get(d.clause) || d.text
     s.texts.delete(d.clause)
     s.playing = {clause:d.clause,text}
-    if (text) logLine(s,'Aaroh',text)
+    if (text) { logLine(s,'Aaroh',text); s.reported.add(d.clause) }
   } else if (d.kind === 'playback.complete') {
     if (s.playing?.clause !== d.clause) return HUD.record('packet.drop',d)
     forward(s,d)
     const caption = Visuals.complete(d)
     Notes.add({...s.playing,turn:s.turn,caption})
     s.playing = null
+    if (s.strict) send(s,'snapshot')
     show('activity','Listening')
   } else if (d.kind === 'playback.cut') {
     if (s.lastCut === d.turn || (s.playing && s.playing.clause !== d.clause)) return HUD.record('packet.drop',d)
@@ -335,7 +355,7 @@ async function start() {
   if (current) return
   if (!window.isSecureContext) return show('activity','Use localhost or HTTPS for audio')
   const replay = !!el('clip').files.length
-  const s = current = {replay,id:crypto.randomUUID(),turn:0,terms:[],revision:0,texts:new Map(),windows:new Set(),sequence:-1,score:-1}
+  const s = current = {replay,id:crypto.randomUUID(),turn:0,terms:[],revision:0,texts:new Map(),reported:new Set(),windows:new Set(),sequence:-1,score:-1}
   HUD.reset(s.id,replay)
   Notes.reset()
   Visuals.reset(s.id,0)
@@ -422,7 +442,7 @@ el('lang').onchange = () => {
     Notes.lang(value)
   }
 }
-el('threshold').oninput = () => current?.node?.port.postMessage({threshold:+el('threshold').value})
+el('threshold').oninput = () => current?.node?.port.postMessage({...(current.strict ? {session:current.id} : {}),threshold:+el('threshold').value})
 el('clip').onchange = () => {
   const replay = el('clip').files.length
   show('go',replay ? 'Start replay' : 'Start live session')
@@ -436,7 +456,7 @@ el('visual').onchange = () => {
     HUD.record('visuals',{mode:el('visual').checked ? 'enabled' : 'disabled'})
   }
 }
-el('mode').onchange = () => send(current,'mode',{value:el('mode').value})
+el('mode').onchange = () => send(current,'mode',{value:el('mode').value === 'teach-back' ? 'teach_back' : el('mode').value})
 el('hint').onclick = () => {
   send(current,'hint',{turn:current.turn})
   el('hint').disabled = true

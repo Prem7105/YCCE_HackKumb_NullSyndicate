@@ -33,6 +33,12 @@ const Notes = (() => {
     const [independent,assisted,unresolved,ungraded] = counts
     show('score','Independent '+independent+'/'+(independent+assisted+unresolved)+' graded · Assisted '+assisted+' · Unresolved '+unresolved+' · Ungraded '+ungraded)
   }
+  function confirmed(state) {
+    for (const row of state.completed || []) {
+      const existing = rows.find(r => r.turn === row.turn && r.clause === row.clause && !r.incomplete)
+      if (existing && typeof row.text === 'string') existing.text ||= row.text
+    }
+  }
   function results() {
     return Array.isArray(snapshot.viva) ? snapshot.viva.filter(r => r && grades.includes(r.status)) : []
   }
@@ -87,5 +93,5 @@ const Notes = (() => {
   el('copy').onclick = () => copyText(el('copy'),el('markdown').textContent)
   el('print').onclick = () => window.print()
   reset()
-  return {reset,update,add:row => rows.push(row),lang(code){language = labels[code?.slice(0,2)] ? code.slice(0,2) : 'en'}}
+  return {reset,update,confirmed,add:row => rows.push(row),lang(code){language = labels[code?.slice(0,2)] ? code.slice(0,2) : 'en'}}
 })()
