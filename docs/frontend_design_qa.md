@@ -1,0 +1,200 @@
+# Aaroh frontend redesign — Member 5 QA handoff
+
+Date: 18 Dec 2026. Scope: QA and accessibility only. **Not final release sign-off.**
+No live credentials, microphone, recordings or real token/latency measurements
+were used in this review.
+
+## Source and environment
+
+| Ref | Exact SHA |
+|---|---|
+| Shared base (matches kit) | `764db13798e5127f005add4393bb651635ae55aa` |
+| Shell source / full offline regression | `a3d691e80a9e757c8c1061cb10ce60322cee5856` |
+| Learning CSS / focused QA recheck | `d508cdc387c3f10ca75ab8b7bc1a284b3f49e9c6` |
+| Latest shared source / focused QA recheck | `f5af0cabc0f933e8e3c57bfe8310b8c16f2816b0` |
+
+The second SHA adds Prem's design tokens, shell/layout and skip link. The
+next commits add design-learning.css and design-visuals.css respectively,
+still unlinked from index.html.
+Other component styles are not linked yet; the full redesign has not been
+announced as final. The QA commit adds only tests/frontend/ and this document.
+The repository's stylesheet and script references, IDs, learning states, and
+voice/telemetry contracts are the baseline, not the style reference's sample
+marketing content. Recheck the approved final shared SHA after all owners
+land changes.
+
+Isolated source snapshots retrieved at the exact SHAs using the authenticated
+GitHub connector (direct Git HTTPS failed certificate validation; never disable
+TLS). 96 text paths were retrieved from the integration snapshot and the three
+shell changes overlaid. Neural runtime/model binaries were not downloaded.
+This is not a full Git clone. The later learning and visual stylesheets were overlaid separately for focused QA. No production files were edited or committed.
+
+Linux executor: Node 24.24.0, Python 3.12.16, FastAPI 0.141.1, Uvicorn 0.52.1,
+WebSockets 16.0, HTTPX 0.28.1, NumPy 2.3.5, SymPy 1.14.0. Pinned Pint 0.25.2
+and existing HTTPX SOCKS extra (socksio 1.0.0) installed in an isolated
+dependency directory; no new repository dependency. Runtime Pydantic 2.13.4
+differs from requirements.txt's 2.14.4; that pin was unavailable from the
+executor package source. Repeat on Prem's exact Python 3.11/pinned environment.
+Chromium launcher exists but real executable is missing. Cloud browser
+could not connect to the executor loopback server. Browser name/version,
+screenshots, viewport observations and physical microphone are **unverified**,
+not simulated passes.
+
+## Baseline inventory and short parallel checklist
+
+- Read DESIGN.md and 05_QA_Accessibility.md from the supplied team kit.
+- Existing source: index.html, styles.css, main.js, hud.js, visuals.js,
+  notes.js, audio.js, vad-worker.js. Shell adds design-tokens.css.
+- 62 pre-existing IDs preserved (including go, mute, stop, mode, hint,
+  log, card, panel, preview, levels, ttfa, cut, save, saveVisual). The tests
+  check all baseline IDs, duplicates, literal JS references, local stylesheet
+  and script references, native control semantics, and initial hidden/disabled
+  state. Do not rename or remove dynamic hooks even if a component is restyled.
+- Existing infrastructure: `node test_audio.js`; tests/audio standalone
+  worklet suites and Chromium neural-smoke.js; Python tests/core (FastAPI
+  TestClient with mock providers), tests/speech, tests/eval.
+- New tests avoid dependencies: Node stdlib + native Chromium DevTools
+  protocol (Node 22+), and existing FastAPI TestClient for actual static routes.
+  The optional browser branch starts a read-only localhost static harness,
+  not the backend. Alternatively supply --url to check an already running
+  real app's idle UI; no fake data is injected into that app. No external
+  calls, real mic, API keys or network-dependent visuals are introduced.
+
+| Owner | Parallel checks before final merge |
+|---|---|
+| Prem (shell) | Load all owner styles without 404s, skip link/focus, responsive grid, keyboard, modal at 200%, contrast, stylesheet order, pinned setup. |
+| Member 2 (visuals) | Long formula/code and 16-item array at narrow width; paused/interrupted scene stays frozen; stale old-turn scene rejected; no heavy motion. |
+| Member 3 (notes/viva) | Empty/populated notes, native print/PDF with Devanagari, all modes and hint disabled/enabled rules, teach-back confirmation/receipt ordering. |
+| Member 4 (transcript/controls) | Long mixed-language transcript while scrolled up, jump to latest, start/reconnect/error/end, controls visible and keyboard reachable at 360px, labels and HUD export. |
+| Mayank (QA) | Re-run harness and all mock tests on final immutable SHA, manual browser and device checklist, separate physical/live measurements. |
+
+## Test results on production SHA a3d691e80a9e757c8c1061cb10ce60322cee5856
+
+| Check | Pass | Fail | Skip | Notes |
+|---|---:|---:|---:|---|
+| Node static design smoke | 5 | 1 | 1 | Label defect QA-01; browser group skipped. Same source defect also present at original base. |
+| FastAPI static route tests | 2 | 0 | 0 | Actual GET / and all linked styles/scripts, audio.js and vad-worker.js returned 200 and expected content types. |
+| Core mock/offline suite | 79 | 0 | 0 | Existing dependencies supplied; no live providers. |
+| Speech mock/offline suite | 70 | 0 | 0 | No live providers. |
+| Evidence suite | 85 | 0 | 0 | Offline fixtures only. |
+| Actual Core export smoke | 1 | 0 | 0 | Synthetic token counts, not live results. |
+| Node audio entry + seven standalone scripts | 8 | 0 | 0 | Synthetic worklet, mocked neural score and stress tests; not physical microphone. |
+| Chromium neural-smoke | 0 | 0 | 1 | Missing Chromium executable and neural binaries in this source snapshot. |
+| Rendered browser QA | 0 | 0 | 1 | No reachable browser; all individual browser checks below remain unverified. |
+
+On both later SHAs listed above, only an unlinked stylesheet was added;
+static smoke was repeated on each (5 pass, 1 fail, 1 skip) and FastAPI routes
+repeated on each (2 pass). Full offline results are from the shell SHA,
+not another full run.
+
+Python total (Core + Speech + Evidence + new route tests): **236/236 passed**.
+An initial Core run hit missing Pint and then SOCKS dependencies; an initial
+Speech run hit missing Pint. After installing the already-declared requirements
+in the isolated target, the suites above passed. Do not infer the unavailable
+Pydantic pin or final clean-machine setup is validated.
+
+Source token contrast calculations (solid RGB pairs only, not rendered UI):
+ink/paper 19.05:1, graphite/paper 6.99:1, iris-blue/paper 5.02:1,
+iris-blue/sky 4.65:1, white/charcoal 16.88:1, disabled graphite/disabled
+surface 4.63:1. Check actual computed colors, gradients, overlays, interactive
+states and focus indicators in a real browser; a source calculation is not a
+full contrast/accessibility certification.
+
+## Prioritized issues and release blockers
+
+| ID / priority | Observation | Reproduction and expected fix | Owner |
+|---|---|---|---|
+| QA-01 / P1 | **Confirmed source defect**: benchmark file input `#clip` has no associated label, aria-label or aria-labelledby specifying WAV purpose. Present in all four inspected SHAs. | Run node tests/frontend/design_smoke.js --static-only; label assertion fails. Open Settings > Benchmark on any viewport; inspect the chooser's label in the accessibility tree. Associate a specific visible label (e.g. label for="clip") or accessible name including benchmark WAV purpose, preserve ID and state. | Member 4 (settings/controls), coordinate Prem if markup owned by lead. |
+| QA-02 / P1 | Source accessibility risk: `closeSession` writes the actual error reason to `#activity`, which has no live region. `#status` announces Offline but does not convey the reason. Screen-reader behaviour not verified. | Deny mic permission or trigger connection failure; without moving focus, check whether reason such as "Microphone permission denied" is announced. Add appropriate polite status/live announcement without repeated audio-meter announcements. | Member 4 |
+| QA-03 / P1 verification blocker | Pinned Pydantic 2.14.4 unavailable in this package environment. Tests pass with 2.13.4. | Fresh candidate checkout, Python 3.11 venv, pip install -r requirements.txt. Confirm pin availability on stage machine or coordinate dependency resolution. No requirement file changed by QA. | Prem |
+| QA-04 / P0 release verification blocker | Final responsive, keyboard, contrast, visual and real session checks still unverified; current commit is only shared shell. | Use final SHA with all styles present; run browser harness + manual checklist below; resolve any visible overflow/hidden controls/console errors before demo. | All owners; Prem final freeze; Mayank recheck |
+| QA-05 / P0 evidence blocker | No live credentials, calibration or microphone hardware available; no verified actual audible latency, physical interruptions, live vocab recall or token savings. | Follow evaluation/candidate_handoff.md on locked integrated candidate, use real consented input and synchronized output capture. Do not present HUD estimates/mock receipts as actual measurements. | Prem, audio/speech owners, Mayank |
+
+Priority labels indicate impact on QA/release, not proof of a product defect
+when a row is explicitly an environment or measurement blocker. No screenshots
+available; reproduce the source findings at the pinned SHA. The QA-01 assertion
+intentionally fails until the owner fixes it; not skipped or hidden.
+
+## Browser smoke commands (after final SHA)
+
+Use an installed Chrome/Chromium/Edge executable (same as existing neural
+browser smoke). Node 22+ is required for native CDP WebSocket. No npm install.
+From candidate root:
+
+    node --check tests/frontend/design_smoke.js
+    node tests/frontend/design_smoke.js --static-only
+    python -m unittest discover -s tests/frontend -v
+    node tests/frontend/design_smoke.js --chrome "<path to Chromium>"
+
+The script reports passed, failed, skipped and unverified separately and uses
+exit 1 on failed checks, 2 when requested browser startup is skipped, and 0
+when executed checks succeed (not final manual sign-off). The static-only
+flag intentionally limits scope. Actual browser mode checks CSS load,
+native Tab focus, skip link when present, settings modal/escape, overflow,
+reduced motion, sampled contrast, empty notes and in-memory PDF, synthetic
+local transcript scrolling and old visual rejection (no fake audible
+timestamp), and fake-media **rejected local WebSocket** session cleanup.
+The localhost static harness has no provider connection and refuses upgrades.
+Neither its synthetic content nor browser measurements are live evidence.
+
+For the real application with installed candidate requirements:
+
+    python -m uvicorn app:app --host 127.0.0.1 --port 8000
+    node tests/frontend/design_smoke.js --chrome "<path to Chromium>" --url http://127.0.0.1:8000/
+
+The --url mode only inspects idle controls, settings and notes; it never
+starts a real mic or injects synthetic lesson/transcript data. Run existing
+mock backend tests separately; use the actual app for the consented manual
+session flows. Record browser version, actual CSS viewport, OS, zoom, fonts,
+exact git SHA and outcomes privately (no credentials/recordings in Git).
+
+## Manual final verification matrix
+
+Each row is currently **UNVERIFIED** because real browser/hardware are
+unavailable here. Record PASS/FAIL/SKIP with exact SHA/browser/viewport and
+reason; do not copy hypothetical timing or usage into EVAL_REPORT.md.
+
+| Scenario | Test instructions and expected result |
+|---|---|
+| 360 x 800 | Open idle, settings, notes, active and interrupted state. No horizontal page overflow; primary controls and stop accessible by scroll; long text wraps, diagrams scroll internally. |
+| 768 x 1024 | Repeat and rotate; ensure learning, transcript, lesson and dock fit without obscuring controls. |
+| 1440 x 900 | Check arrangement, width, long transcript scroll and pinned/accessible session controls. |
+| True browser zoom 200% | At 1440px use real browser zoom to 200%; reflow without loss of controls. The harness's 720x450 CSS viewport is only a proxy, not actual zoom. |
+| Reduced motion | Enable OS/browser preference; no perpetual decorative animation, no smooth scroll forced, status still recognizable. |
+| Keyboard-only | Tab from skip link to lesson, controls, dialogs; Shift-Tab, Enter, Escape; visible focus and restore to trigger; no inaccessible modal controls. |
+| Contrast and scripts | Check computed colors for small body text, control labels, focus and status chips on every surface; no stylesheet 404 or unexpected JS error in DevTools. |
+| Hindi/Marathi | Set Reply and notes language, inspect mixed-script STEM text and Devanagari matras/joins at 360px and 200%; no tofu boxes, clipping or mistranslation of technical terms. |
+| Session lifecycle | Start with consent, deny mic first and verify error/return; start again with permitted mic; disconnect network, verify retry/error and End controls; no false Live state. |
+| Transcript | Ask repeatedly until overflow; scroll upward while partial/final arrive; reading position stable, Jump to latest works; focus and highlight remain intelligible. |
+| Visuals and interruption | Ask binary search, interrupt mid-explanation; scene freezes/pauses; late scene/PCM rejected; next scene only on matching current receipt. Test narrow array and long formula/code. |
+| Viva/teach-back | Select modes after ready; wrong answer, hint, pending answer, correct transfer, correction only after complete receipt; disabled states accurate. |
+| Notes / PDF | Empty, interrupted and completed note state; preview, language, copy/markdown, actual print dialog and multipage PDF; no stale or private rubric content, no truncated glyphs. |
+| Settings and telemetry | Test terms topic, revision/confirmed status, detector retry, reply language, visual toggle, stats and both JSON exports; estimated vs calibrated sources clearly labelled; unknown metrics display dash. |
+| Live physical measurements | Exact candidate, 20 approved Hindi/Marathi clips + calibrated 10 dB SNR, real audible TTFA/cutoff and zero stale output, paired baseline/optimized token runs. See evidence handoff. |
+
+## Final rerun / handoff
+
+Prem announces final SHA after all owner styles are available. In member's
+own clone, fetch and detach a separate QA worktree at that SHA. Run:
+
+    python -m unittest discover -s tests/frontend -v
+    python -m unittest discover -s tests/core -v
+    python -m unittest discover -s tests/speech -v
+    python -m unittest discover -s tests/eval -v
+    python -m evaluation.check_core_export
+    node test_audio.js
+    node tests/audio/cancellation.js
+    node tests/audio/clauses.js
+    node tests/audio/frames.js
+    node tests/audio/neural.js
+    node tests/audio/resilience.js
+    node tests/audio/stress.js
+    node tests/audio/vad.js
+    node tests/audio/neural-smoke.js "<path to Chromium>"
+
+Run browser and manual checks and repeat any fixed issues. Use
+`evaluation/candidate_handoff.md` for actual measurement protocols. Keep raw
+traces, exported notes, PDFs, credentials and screenshots with personal data
+out of Git. Promote this report to final sign-off only when the approved
+candidate and evidence are actually tested. This QA work deliberately did
+not edit production shell, styles, audio, learning or session code.
