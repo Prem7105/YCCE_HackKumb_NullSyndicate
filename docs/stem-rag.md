@@ -403,3 +403,48 @@ Checkpoint `929a13f` is preserved untouched. Follow-up commits address the `U03`
   - Added Tier-2 high-specificity 2-term BM25 fallback (`bm25 >= 9.0`, `bm25_hits >= 2`, margin `>= 4.5`) so rare 2-term queries (`"bayesin posterior theorem"` → `probability.bayes_theorem.v1`) resolve cleanly while weak/tied queries abstain.
 - **Results**: `eval_150=150/150` (p95 `0.8502 ms`), `hybrid_missing=150/150` (p95 `0.8841 ms`), `disambiguation=26/26` (p95 `0.7935 ms`), `bench_74=74/74` (p95 `0.6630 ms`), **`unseen_probes=21/24` (87.50%, `wrong_res=0`, `FCR=0/2`, p95 `1.0978 ms`)**, `reliability=8/8 PASS`, `tests/stem_rag=56 ran (55 ok, 1 skipped)`, `tests/speech=70/70 OK`.
 - **Remaining misses (3/24, zero wrong answers)**: `U03` (semantic paraphrase → clean `miss`, deferred to dense E5), `U09` (Marathi paraphrase reserved for dense E5 fallback test), `U10` (closely tied Hindi paraphrase between `nyquist_sampling` and `aliasing` → clean `miss`).
+
+---
+
+## 20. Cross-Domain Safety Branch (`fix/domain-safety`)
+
+Branched from frozen checkpoint `fix/retrieval-quality` (`b7dd437685a997d25e459ba5664f4741690b400d`). `feature/stem-rag` remains frozen at `5e1a979532a7f11e22fbc38d2c8f7aba30978fe4`.
+
+### Phase 1 — Root Causes & Generalized Fixes
+
+- **Non-electrical resistance / current / limit leaks**: Bare single-word aliases (`resistance`, `प्रतिरोध`, `रोध`, `pratirodh`, `rodh`, `current`, `धारा`, `प्रवाह`, `करंट`, `limit`, `सीमा`) matched multi-word non-electrical queries (`"Air resistance in physics"`, `"How does air resistance affect a falling ball?"`, `"corrosion resistance of stainless steel"`, `"vascular resistance in cardiology"`, `"current prime minister"`, `"blood sugar level and limit"`).
+  - Added `_POLYSEMOUS_SINGLES` (keyed by `card["concept"]`) requiring independent domain/unit evidence (excluding self-clues such as `"current"` inside `circuits`) or `explicit_domain` when matched inside a multi-word query. Bare 1-word alias lookups remain supported.
+  - Expanded multilingual `_UNSUPPORTED` guards across `node`, `weight`, `power`, `bias`, `current`, `ohms_law`, and `limit` (English, Hindi, Marathi, Romanized).
+- **Generic-term BM25 & fuzzy self-corroboration leaks**:
+  - Excluded `_GENERIC_TERMS` / `_GENERIC_STEMS` from `_content_stems()` so generic nouns + domain names (e.g. `"What is a continuous function in calculus?"`) cannot trigger Tier-2 BM25 against `calculus.vector_gradient.v1`.
+  - Prevented plain plural/inflection suffix differences (`charges` → `charge`) from firing as fuzzy typos and blocked single-token fuzzy self-corroboration (`other_bm25` / `other_kw`), fixing `"Explain electrical force between two charges"` and `"What is Coulomb force between charges?"`.
+
+### Phase 2 — Context Precedence (Member 1 Coordination Note)
+
+Contract v1 is preserved unchanged:
+
+1. **Explicit user domain (`explicit_domain`)**: Hard override; supersedes `domain_hint` and `recent_concepts`. (`"What is power?"` with `explicit_domain="circuits"` → `resolved: circuits.electric_power.v1`).
+2. **Confirmed active lesson**: If Member 1 confirms the user is actively inside a lesson/thread (not merely a soft guess), M1 may pass that canonical domain as `explicit_domain` *only* when the query contains no conflicting subject evidence.
+3. **Soft domain hint (`domain_hint`)**: Orders `clarify` choices with the hinted domain first without suppressing ambiguity (`"What is power?"` with `domain_hint="circuits"` → `clarify`, `circuits` choice first — required by `test_localized_choices_and_soft_hint` and `Q136`). A soft hint never forces an unsupported query (e.g. `"Air resistance in physics"`) into `circuits`.
+4. **Conflicting new subject evidence**: New domain cues in the query (`"What is a node in a graph?"` with `domain_hint="circuits"`, `recent_concepts=["junction"]`) override the soft hint and prior concept (`resolved: graph.vertex.v1`).
+5. **Genuine unresolved ambiguity**: Returns `clarify` with 2–3 localized choices; unsupported out-of-taxonomy queries return `miss`.
+
+### Phase 4 — Before / After Verification
+
+| Suite | Baseline (`b7dd437`) | `fix/domain-safety` | Warm p95 (ms) |
+|---|---:|---:|---:|
+| `"Air resistance in physics"` | `circuits.ohms_law.v1` (wrong) | **`miss`** | — |
+| `"How does air resistance affect a falling ball?"` | `circuits.ohms_law.v1` (wrong) | **`miss`** | — |
+| `"What is power?"` (`domain_hint="circuits"`) | `clarify` (`circuits` first) | **`clarify` (`circuits` first, Contract v1)** | — |
+| `"What is power?"` (`explicit_domain="circuits"`) | `circuits.electric_power.v1` | **`circuits.electric_power.v1`** | — |
+| 91-probe cross-domain safety audit (10 pairs, en/hi/mr/rom) | 50/89 shared probes (`39` wrong/clarify leaks) | **91/91 (100.0%)** | — |
+| `eval_150` (authored) | 150/150, FCR `0/27` | **150/150, FCR `0/27`** | `1.3348` |
+| `hybrid_missing_eval_150` | 150/150, FCR `0/27` | **150/150, FCR `0/27`** | `1.3566` |
+| `disambiguation_lexical` | 26/26, FCR `0/18` | **26/26, FCR `0/18`** | `1.0538` |
+| `bench_74` | 74/74, wrong `0` | **74/74, wrong `0`** | `1.0572` |
+| `unseen_probes` (24) | 21/24, wrong `0`, FCR `0/2` | **21/24, wrong `0`, FCR `0/2`** | `1.8464` |
+| `reliability` | 8/8 PASS | **8/8 PASS** | — |
+| `tests/stem_rag` | 56 ran (55 ok, 1 skip) | **57 ran (56 ok, 1 skip)** | — |
+| `tests/speech` | 70/70 OK | **70/70 OK** | — |
+
+- **Remaining limitations**: `U03`, `U09`, `U10` remain clean lexical `miss`es; real `intfloat/multilingual-e5-small` inference remains unmeasured (`onnxruntime`, `tokenizers`, weights absent); `AAROH_RAG_MODE=lexical` remains the recommended demo mode with `off` as default and `hybrid` disabled until measured.
