@@ -481,10 +481,18 @@ class VoiceConnection:
         self.emit("error", code=code, text=text, fatal=fatal, turn=turn)
 
     async def writer(self):
+        media_burst = 0
         while True:
             await self.writable.wait()
             while self.control or self.media or self.metrics:
-                queue = self.control or self.media or self.metrics
+                if self.control:
+                    queue = self.control
+                elif self.metrics and (not self.media or media_burst >= 8):
+                    queue = self.metrics
+                    media_burst = 0
+                else:
+                    queue = self.media
+                    media_burst += 1
                 message = queue.popleft()
                 turn = message.get("turn")
                 kind = message["kind"]
@@ -519,10 +527,9 @@ class VoiceConnection:
             raise asyncio.CancelledError
         if "pcm.received" not in self.state.turn_times:
             self.mark("pcm.received", clause.turn)
-        clause.samples += pcm_samples(audio)
-        first = clause.samples == pcm_samples(audio)
         self.emit("pcm", turn=clause.turn, clause=clause.clause, audio=audio,
-                  text=clause.text if first and clause.text else None)
+                  text=clause.text if not clause.samples and clause.text else None)
+        clause.samples += pcm_samples(audio)
 
     def finish_clause(self, clause):
         if clause.samples:
@@ -1436,7 +1443,8 @@ class VoiceConnection:
 
 
 def pcm_samples(audio):
-    return (len(audio) // 4 * 3 - (len(audio) - len(audio.rstrip("=")))) // 2
+    padding = 2 if audio.endswith("==") else int(audio.endswith("="))
+    return (len(audio) // 4 * 3 - padding) // 2
 
 
 @app.websocket("/voice")
