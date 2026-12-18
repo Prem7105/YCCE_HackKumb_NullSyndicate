@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import unittest
 from unittest.mock import AsyncMock, patch
 
@@ -39,6 +41,11 @@ class CodeMemoryTests(unittest.IsolatedAsyncioTestCase):
         await voice.structured_reply(1,'en-IN',('sarvam','fixture','',None))
         self.assertEqual(voice.speak_local.await_args.kwargs['scene']['lines'],lines)
         self.assertIsNone(voice.state.current_code)  # No invented render receipt.
+        # Execute only this trusted test fixture in isolated Python, never
+        # arbitrary provider output or application-session content.
+        checks = '\nassert binary_search([], 2) == -1\nassert binary_search([1], 1) == 0\nassert binary_search([1,3,5,7], 7) == 3\nassert binary_search([1,3,5,7], 4) == -1\nassert binary_search([2,2,2], 2) in (0,1,2)'
+        subprocess.run([sys.executable,'-I','-S','-c','\n'.join(lines)+checks],check=True,timeout=3,
+                       stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
 
     async def test_subject_followups_and_new_topic(self):
         voice = app.VoiceConnection(None, {}, None)

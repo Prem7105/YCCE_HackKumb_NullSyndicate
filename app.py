@@ -62,12 +62,13 @@ MATH_TIMEOUT = 2
 
 
 class ProviderFailure(Exception):
-    def __init__(self, code: str, *, fatal: bool = False, stage=None, status=None):
+    def __init__(self, code: str, *, fatal: bool = False, stage=None, status=None, error_type=None):
         super().__init__(code)
         self.code = code
         self.fatal = fatal
         self.stage = stage
         self.status = status
+        self.error_type = error_type
 
 
 class ReplacedStream(Exception):
@@ -162,6 +163,10 @@ def failure_code(error: Exception) -> str:
         return 'provider_configuration'
     if isinstance(error, ConnectionClosed):
         return 'provider_disconnected'
+    if isinstance(error, httpx.NetworkError):
+        return 'provider_connection_error'
+    if isinstance(error, (httpx.ProtocolError, WebSocketException)):
+        return 'provider_protocol_error'
     return "tutor_failed"
 
 
@@ -171,7 +176,12 @@ def provider_failure(error, stage):
         return provider_failure(error.exceptions[0], stage)
     status = getattr(error, 'status', None) or getattr(getattr(error, 'response', None), 'status_code', None)
     status = status if type(status) is int and 100 <= status <= 599 else None
-    return ProviderFailure(failure_code(error), stage=getattr(error, 'stage', None) or stage, status=status)
+    known_types = {'ReadTimeout','ConnectTimeout','TimeoutError','ReadError','ConnectError',
+                   'RemoteProtocolError','ConnectionClosedError','ConnectionClosedOK','InvalidStatus',
+                   'JSONDecodeError','ValidationError','ValueError','TypeError','KeyError','RuntimeError'}
+    error_type = getattr(error, 'error_type', None) or (type(error).__name__ if type(error).__name__ in known_types else None)
+    return ProviderFailure(failure_code(error), stage=getattr(error, 'stage', None) or stage, status=status,
+                           error_type=error_type)
 
 
 class ChatProvider(Protocol):
@@ -293,7 +303,11 @@ class StreamingChat:
                         continue
                     if body == "[DONE]":
                         break
-                    delta = self.read_delta(json.loads(body))
+                    try:
+                        parsed = json.loads(body)
+                    except (TypeError, ValueError):
+                        raise ProviderFailure('chat_malformed_response', stage='llm', error_type='JSONDecodeError') from None
+                    delta = self.read_delta(parsed)
                     if delta:
                         yield delta
         finally:
@@ -303,6 +317,8 @@ class StreamingChat:
         self.usage.update({key: value for key, value in counts.items() if type(value) is int and value >= 0})
 
     def read_delta(self, data):
+        if not isinstance(data, dict):
+            raise ProviderFailure('chat_malformed_response', stage='llm')
         if data.get("error"):
             raise ProviderFailure("chat_provider_error")
         if self.name == "gemini":
@@ -1335,6 +1351,8 @@ class VoiceConnection:
         instruction = (
             f"Teach STEM in {REPLY_LANGUAGES.get(lang, lang)}, with English technical terms. "
             "Use this requested reply language even if earlier answers used another language. "
+            "Do not announce language preferences or say you are ready to teach. "
+            "Previous language promises are obsolete: answer the actual STEM question directly in the requested language. "
             "Start with one direct short sentence answering the actual question. "
             "Then explain the reasoning in two to five concise sentences, with an example when useful. "
             "For a requested step-by-step explanation, give up to six short spoken steps. "
@@ -1984,12 +2002,15 @@ class VoiceConnection:
                 code = failure.code
                 self.emit("playback.cut", turn=turn, reason="provider_failure", code=code, stage=failure.stage)
                 self.mark('provider.failed', turn, code=code, stage=failure.stage, status=failure.status,
-                          output_queue=len(self.media), clause=state.clause or None)
+                          error_type=failure.error_type, output_queue=len(self.media), clause=state.clause or None)
                 message = {
                     "provider_credentials": "Check the active tutor and speech credentials.",
                     "provider_rate_limit": "The selected provider reached its rate limit. Please try again.",
                     "provider_timeout": "The tutor response timed out. Please repeat your question.",
                     "provider_disconnected": "The provider connection closed. You can ask again in this session.",
+                    "provider_connection_error": "The provider network connection failed. Please try again.",
+                    "provider_protocol_error": "The provider stream ended unexpectedly or used an invalid protocol. Please try again.",
+                    "chat_malformed_response": "The tutor provider returned malformed data. Please try again.",
                     "provider_configuration": "The provider rejected its model or request configuration. Check server settings.",
                     "tts_config": "Speech configuration was rejected. Check the selected model, voice and audio format.",
                     "tts_malformed_response": "The speech provider returned malformed data. Please try again.",

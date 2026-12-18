@@ -391,3 +391,40 @@ cutoff remain pending. Use Set-Location D:\Aaroh; .\run.ps1, enter the key in
 PowerShell, then Ctrl+F5 and Reply Auto. Repeat the supplied conversation,
 checking the code panel and exported redacted trace. No calibrated cutoff or
 token-savings target is claimed.
+
+
+### Ambiguous language and actual live-probe outcome
+
+Subsequent real-session text included the STT final "I don't Hindi". A focused
+regression reproduced that fragment overwriting the STEM request, causing the
+next Marathi command to re-explain a language statement. The Refine language
+commit asks for clarification for ambiguous negative-language fragments and
+preserves the prior question. The prompt forbids language promises/readiness
+preambles in place of the requested explanation. This is routing coverage,
+not a guarantee that a generative model answers accurately.
+
+A real-provider probe of the Repair code build did reach ready using generated
+16 kHz mono speech input. During its first utterance the client connection
+reset without a close frame (Windows network error 64), and the server process
+was then absent. No complete live turn result was recorded. The cause of that
+process exit is unknown without its terminal error/confirmation of a manual
+stop. The probe did not use or record a physical microphone and supplied no
+fake playback receipts. This is a failed/aborted live check, not a live pass.
+The original private session's tutor_failed cutoff likewise remains unknown
+without the redacted Details export; normal Interrupted markers before new
+transcripts cannot alone distinguish genuine speech from echo or false VAD.
+
+Network/protocol and malformed chat-data errors now have distinct safe codes
+instead of generic tutor_failed. Exports retain a whitelisted exception type,
+never its message, private URLs, credentials or private transcript payloads.
+Regression tests first failed for RemoteProtocolError classification and the
+ambiguous-language sequence, then passed after the changes.
+Core 109, speech 70, evidence 85 and routes 2 pass (266 Python tests); Chrome
+frontend 59 pass, 0 fail/skip, two grouped manual limitations remain. Audio
+entry and stress/interrupt/neural checks pass as recorded above. A trusted
+binary-search fixture is tested in Python -I -S against empty/single/duplicate/
+missing-target cases; this is not execution of untrusted provider code.
+Provider-generated code and spoken language/accuracy remain live-pending.
+Next action: restart run.ps1, use a headset, ask the question and stay silent
+for ten seconds. If a cutoff occurs without speaking, export the redacted
+trace and provide its path plus the safe server traceback. Do not share keys.

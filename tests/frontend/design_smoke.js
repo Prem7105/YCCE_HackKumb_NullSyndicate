@@ -374,12 +374,12 @@ async function browserChecks(opts) {
           const original=download;let exported
           try{
             download=(_name,text)=>{exported=JSON.parse(text)}
-            HUD.record('error',{code:'provider_timeout',stage:'tts',status:429,reason:'provider_failure',
+            HUD.record('error',{code:'provider_timeout',stage:'tts',status:429,reason:'provider_failure',error_type:'ReadTimeout',
                                 text:'private transcript',api_key:'private credential'})
             el('save').click()
           }finally{download=original}
           const row=exported.log.findLast(x=>x.event==='error' && x.code==='provider_timeout')
-          return !!row && row.stage==='tts' && row.status===429 && row.reason==='provider_failure' &&
+          return !!row && row.stage==='tts' && row.status===429 && row.reason==='provider_failure' && row.error_type==='ReadTimeout' &&
                  !JSON.stringify(exported).includes('private')
         }.toString()+')()')
         assert(r,'diagnostic lost or private content exported')

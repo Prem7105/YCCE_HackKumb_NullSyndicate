@@ -78,6 +78,10 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
     aliases.update(known)
     variable_names = "|".join(re.escape(name) for name in sorted(aliases, key=len, reverse=True))
     direct = text.rstrip(".")
+    if re.fullmatch(r"i (?:don't|do not)(?: (?:understand|speak|want))? (?:hindi|marathi|english)", direct):
+        return Intent('clarify', .5, {'reason':'language'})
+    if direct in {'tell','till','um','uh'}:
+        return Intent('clarify', .5, {'reason':'incomplete'})
     if mode == 'tutor':
         line = re.fullmatch(r'(?:what happens (?:on|at)|explain|show) line (\d+)', direct)
         if line:

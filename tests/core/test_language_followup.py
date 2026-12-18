@@ -6,6 +6,21 @@ from router import classify
 
 
 class LanguageFollowupTests(unittest.IsolatedAsyncioTestCase):
+    async def test_ambiguous_language_fragment_does_not_replace_kirchhoff(self):
+        voice=app.VoiceConnection(None,{},None)
+        state=voice.state
+        voice.stream_tutor=AsyncMock()
+        voice.speak_local=AsyncMock()
+        with patch.object(app,'USE_INDIC_ADAPTERS',False), patch.object(app,'TOKEN_EVAL_MODE','optimized'):
+            for turn,text in [(1,"Hello, explain me Kirchhoff's law."),(2,"I don't Hindi."),(3,'In Marathi.')]:
+                state.start_turn(turn)
+                state.question=text
+                await voice.respond(turn,'en-IN')
+            self.assertEqual(state.last_question,"Hello, explain me Kirchhoff's law.")
+            self.assertEqual(state.question,state.last_question)
+            self.assertEqual(voice.stream_tutor.await_count,2)
+            self.assertEqual(voice.stream_tutor.await_args.args[:2],(3,'mr-IN'))
+
     def test_example_followups_and_new_topics_in_three_languages(self):
         for phrase in ('Give me an example.', 'उदाहरण दो', 'उदाहरण द्या'):
             self.assertEqual(classify(phrase).intent, 'followup')

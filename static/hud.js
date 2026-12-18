@@ -44,7 +44,7 @@ const HUD = (() => {
     const row = {event,session,turn:d.turn ?? turn,ms:performance.now()}
     // Public diagnostics are bounded codes/status, never provider messages.
     if (Number.isInteger(d.status) && d.status >= 100 && d.status <= 599) row.status = d.status
-    for (const field of ['code','stage','reason']) {
+    for (const field of ['code','stage','reason','error_type']) {
       if (typeof d[field] === 'string' && /^[a-zA-Z0-9_.-]{1,64}$/.test(d[field])) row[field] = d[field]
     }
     for (const k of ['clause','frame','offset','revision','ttfa_ms','cutoff_ms','cut','commit','visible','audible','skew',

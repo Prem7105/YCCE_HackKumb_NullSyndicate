@@ -7,6 +7,13 @@ import app
 
 
 class FailureDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
+    def test_remote_protocol_and_bad_chat_shape_are_classified(self):
+        self.assertEqual(app.failure_code(httpx.RemoteProtocolError('private details')), 'provider_protocol_error')
+        chat=app.StreamingChat(None,{},('sarvam','fixture','',None))
+        with self.assertRaises(app.ProviderFailure) as raised:
+            chat.read_delta([])
+        self.assertEqual(raised.exception.code,'chat_malformed_response')
+
     async def test_speech_failure_does_not_retry_another_chat_model(self):
         voice = app.VoiceConnection(None, {}, None)
         voice.state.start_turn(1)
