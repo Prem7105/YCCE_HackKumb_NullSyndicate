@@ -288,3 +288,47 @@ were present; live speech, physical microphone, acoustic latency and token
 savings remain pending. Start a credentialed local session with run.ps1; use a
 headset and verify speech, interruption, vocabulary ACK, viva and note delivery
 before live sign-off. Keys belong only in the server environment.
+
+
+### Demo failure diagnostics and recovery
+
+Reviewed source 36cd7eb and pushed diagnostics at 4af3096. The subsequent
+Fix recovery commit prevents a TTS failure from triggering a different chat
+model. Reproductions failed before fixes: native TTS 429 lost its status,
+HTTPX read timeout became tutor_failed, and an early TTS failure invoked the
+configured alternate LLM twice. Regression cases now retain bounded error
+code, stage and status, distinguish TTS from user VAD, preserve partial audio
+as incomplete, and allow a later valid turn without resetting the session.
+
+Error and playback.cut contracts have optional safe diagnostic fields. HUD
+exports preserve code/stage/reason/status, not arbitrary provider messages,
+request URLs, keys or transcript text. The next provider interruption shows
+its public code in the transcript; Details -> Save redacted JSON trace is
+needed to diagnose the earlier real-session failure. Its historical cause
+is still unknown. No provider timeout durations, model selection, microphone
+format, VAD thresholds or physical-cutoff claims changed in this work.
+
+Sarvam official docs were checked for speech-to-text-realtime/ws, Saaras v4,
+Bulbul v4-flash WebSocket final-per-flush completion, linear16 audio/pcm at
+16 kHz, Sarvam-105b-conversations V2 chat and account-dependent rate limits.
+Existing native Sarvam defaults and opt-in Indic adapters remain; no provider
+or paid resources were added. Optional fallback remains explicit, uses its
+own credentials, and changing models invalidates paired token comparison.
+
+Final regression checks: core 99, speech 70, evidence 85, frontend routes 2
+pass, with no failures or skips. Frontend Chrome smoke: 58 pass, 0 fail/skip,
+2 grouped manual limitations. Audio entry, seven standalone audio scripts,
+Chromium neural smoke, pip check, compilation and check_core_export pass.
+Startup on a separate localhost port returned health=200, ready=503 without
+credentials and an explicit missing_credentials WebSocket error.
+
+The existing user server reported recent live STT/TTS/chat activity but was
+started before the last source edits. This is not a live pass of the final
+build. A secure restart was requested; final live language/topic/code and
+spoken output verification remain pending. Generated synthetic diagnostic
+speech is outside Git and has not been treated as a microphone measurement.
+Marathi/mixed questions and code scenes are covered by mocks; generated live
+code correctness, acoustic barge-in, echo behavior and unseen questions still
+need a headset session. Start with Set-Location D:\Aaroh followed by .\run.ps1,
+enter credentials privately, select Reply Auto and export a redacted trace
+if the provider interruption recurs.

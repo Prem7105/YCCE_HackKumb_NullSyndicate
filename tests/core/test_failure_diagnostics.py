@@ -7,6 +7,16 @@ import app
 
 
 class FailureDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
+    async def test_speech_failure_does_not_retry_another_chat_model(self):
+        voice = app.VoiceConnection(None, {}, None)
+        voice.state.start_turn(1)
+        reply = AsyncMock(side_effect=app.ProviderFailure('provider_rate_limit', stage='tts', status=429))
+        with patch.object(app, 'configured_chat', return_value=('gemini','fallback','',None)):
+            with self.assertRaises(app.ProviderFailure):
+                await voice.run_chat_reply(1, 'en-IN', ('sarvam','primary','',None), reply)
+        self.assertEqual(reply.await_count, 1)
+        self.assertEqual(voice.state.usage.retried, 0)
+
     async def test_native_tts_preserves_rate_limit_without_provider_message(self):
         speech = app.SarvamSpeech({})
         speech.socket = AsyncMock()

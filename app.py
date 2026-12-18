@@ -1788,6 +1788,10 @@ class VoiceConnection:
             async with asyncio.timeout(25):
                 await reply(turn, lang, config)
         except Exception as exc:
+            # Retrying a chat model cannot repair a speech transport/config
+            # failure and would create an unnecessary second LLM attempt.
+            if (provider_failure(exc, 'generation').stage or '').startswith('tts'):
+                raise
             if failure_code(exc) in {"tts_codec", "tts_provider_error", "empty_speech", "output_backpressure"}:
                 raise
             fallback = configured_chat(fallback=True)
