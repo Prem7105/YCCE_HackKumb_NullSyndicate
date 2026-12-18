@@ -355,17 +355,31 @@ class Duplex extends AudioWorkletProcessor {
   this.levelSamples = 0
   this.preCount = this.preWrite = 0
   this.rejectedPackets = 0
-  this.resetPlayback()
+  this.clearQueue()
+  this.resetTurnStats()
  }
 
- resetPlayback() {
+ clearQueue() {
   this.head = this.tail = null
   this.clauses = new Map()
   this.audibleClause = this.lastStream = null
-  this.entries = this.queueSamples = this.renderedSamples = 0
-  this.firstSample = this.lastNonSilentSample = null
+  this.entries = this.queueSamples = 0
   this.active = this.starved = false
+ }
+
+ resetTurnStats() {
+  this.cancelled = false
+  this.firstSample = this.lastNonSilentSample = null
+  this.renderedSamples = 0
   this.underruns = 0
+ }
+
+ cancelPlayback() {
+  if (this.cancelled) return
+  const audible = this.audibleClause
+  this.cancelled = true
+  this.clearQueue()
+  if (audible) this.emit('playback.cut', {clause:audible.id})
  }
 
  receive(d) {
@@ -390,8 +404,15 @@ class Duplex extends AudioWorkletProcessor {
    if (packet) this.rejectedPackets++
    return
   }
+  if (d.kind === 'playback.flush') {
+   // A barge_in acknowledgement carries the NEW turn. Only provider_failure
+   // names the current generation to cancel, and requires a bound session.
+   if (this.session !== null && this.turn > 0 && d.turn === this.turn &&
+       d.reason === 'provider_failure') this.cancelPlayback()
+   return
+  }
   if (packet) {
-   if (this.turn === 0 || d.turn !== this.turn || this.talking) {
+   if (this.turn === 0 || d.turn !== this.turn || this.talking || this.cancelled) {
     this.rejectedPackets++
     return
    }
@@ -558,9 +579,8 @@ class Duplex extends AudioWorkletProcessor {
   const cut = this.turn > 0
   const interrupted = cut ? {turn:this.turn, ...this.stats(),
                              firstSilentSample:outputLength ? currentFrame : null} : null
-  const audible = this.audibleClause
-  this.resetPlayback()
-  if (audible) this.emit('playback.cut', {clause:audible.id})
+  this.cancelPlayback()
+  this.resetTurnStats()
   this.turn++
   this.talking = true
   // Keep the candidate's first syllable even if a large triggering block spans
