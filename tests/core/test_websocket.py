@@ -437,3 +437,53 @@ class WebSocketTests(unittest.TestCase):
                 self.assertEqual(self.providers[-1].terms, ["flux"])
                 utterance(socket, 2)
                 self.assertEqual(until(socket, "transcript.final")["turn"], 2)
+
+
+class NativeVocabularyTests(unittest.IsolatedAsyncioTestCase):
+    """Core's native Saaras client sends bare keyterms and relies on config.updated.applied."""
+
+    async def update(self, event, *, stale=False):
+        connection = app.VoiceConnection(None, {}, None)
+        connection.state.terms, connection.state.terms_revision = ["old"], 1
+        revision = connection.state.begin_terms(["new"], 2)
+        provider = Recognition()
+        done = await connection.send_config(provider, ["new"], revision=revision)
+        self.assertEqual(provider.terms, ["new"])
+        provider.incoming.get_nowait()
+        epoch = connection.epoch
+        reader = asyncio.create_task(connection.recognition_output(provider, epoch, asyncio.Event(), {}))
+        await provider.incoming.put(event)
+        await asyncio.wait_for(asyncio.shield(done), 1)
+        if stale:
+            connection.epoch += 1
+        accepted = await connection.await_config(done, epoch, revision)
+        reader.cancel()
+        await asyncio.gather(reader, return_exceptions=True)
+        return connection, accepted, [e for e in connection.control if e["kind"] in {"ack", "error"}]
+
+    async def test_documented_key_value_ack_confirms_revision(self):
+        connection, accepted, events = await self.update(
+            {"event": "config.updated", "applied": ['keyterms=["new"]', "mode=codemix"]})
+        self.assertTrue(accepted)
+        self.assertEqual((connection.state.terms_revision, connection.state.terms), (2, ["new"]))
+        self.assertEqual([(e["kind"], e["revision"], e["terms"]) for e in events], [("ack", 2, ["new"])])
+        self.assertEqual(events[0]["session"], connection.state.id)
+
+    async def test_rejected_and_unacknowledged_updates_keep_confirmed_terms(self):
+        for event, code in (({"event": "error", "code": "invalid_config", "is_fatal": False}, "terms_rejected"),
+                            ({"event": "config.updated", "applied": []}, "terms_unsupported"),
+                            ({"event": "config.updated", "applied": ["keyterms_extra=1"]}, "terms_unsupported")):
+            with self.subTest(event=event):
+                connection, accepted, events = await self.update(event)
+                self.assertFalse(accepted)
+                self.assertEqual((connection.state.terms_revision, connection.state.terms), (1, ["old"]))
+                self.assertIsNone(connection.state.pending_terms)
+                self.assertEqual([e["kind"] for e in events], ["error"])
+                self.assertEqual(events[0]["code"], code)
+
+    async def test_ack_for_replaced_stream_is_ignored(self):
+        connection, accepted, events = await self.update(
+            {"event": "config.updated", "applied": ["keyterms"]}, stale=True)
+        self.assertFalse(accepted)
+        self.assertEqual((connection.state.terms_revision, connection.state.terms), (1, ["old"]))
+        self.assertEqual(events, [])

@@ -171,6 +171,23 @@ class SaarasTests(unittest.IsolatedAsyncioTestCase):
         self.socket.emit("config.updated", applied=["keyterms"])
         await subsequent
 
+    async def test_documented_key_value_ack_confirms_terms(self):
+        task = await self.start_update(("bandwidth",))
+        self.socket.emit("config.updated", applied=['keyterms=["bandwidth"]'])
+        await task
+        self.assertEqual(self.stt.confirmed_terms, ("bandwidth",))
+
+    async def test_other_applied_keys_do_not_confirm_terms(self):
+        for applied in (["mode=codemix"], ["keyterms_extra=1"]):
+            with self.subTest(applied=applied):
+                await self.stt.connect()
+                self.socket = self.connections[-1][1]
+                task = await self.start_update(("bandwidth",))
+                self.socket.emit("config.updated", applied=applied)
+                with self.assertRaisesRegex(STTError, "keyterms_not_acknowledged"):
+                    await task
+                self.assertEqual(self.stt.confirmed_terms, ())
+
     async def test_update_ack_must_list_keyterms(self):
         task = await self.start_update(("bandwidth",))
         self.socket.emit("config.updated", applied=[])

@@ -291,7 +291,11 @@ class SaarasSTT:
             self._transcript(stream, event)
         elif kind == "config.updated" and stream.pending is not None:
             applied = event.get("applied")
-            if isinstance(applied, list) and "keyterms" in applied:
+            # Sarvam documents entries as key=value; keep the bare key for older acks.
+            if isinstance(applied, list) and any(
+                item == "keyterms" or isinstance(item, str) and item.startswith("keyterms=")
+                for item in applied
+            ):
                 pending = stream.pending
                 stream.pending = None
                 self._confirmed_terms = pending.terms
