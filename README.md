@@ -31,3 +31,34 @@ Open http://127.0.0.1:8000 in desktop Chrome. Leave Benchmark empty. Click Start
 - Copy results.example.json to results.json. Enter exact raw final transcript strings under off and on. Enter the enabled run's measured ttfa_ms, interruption pass cut_ms (null only for no interruption) and measured stale_frames per trial. Exported event logs aid analysis. They are not completed trial rows. Use python bench.py score results.json. Store false triggers, missed starts, uncompleted trials and extra interruption attempts separately. Do not publish private data.
 - The starter provides an energy gate, a queue flush, turn filtering, STT config changes, spoken clauses, a turn-level card and rolling estimates. The cutoff display is only the browser's buffer delay estimate when queued playback is cut. It does not detect acoustic silence. Check time alignment externally. Implement actual loopback verification, robust noisy-room VAD, reconnect, local fallback and live vendor tests before treating this as a submission.
 - The current card may arrive after speech begins. Conversation history may contain interrupted content. Test short commands, delayed or missing finals, unexpected provider events and decimal numbers. Default auto reply falls back to Hindi for unrecognized languages. Manual language selection affects replies only.
+
+## Member 05 offline evaluation checks
+
+The evaluation tools do not call an LLM or collect microphone evidence. From the
+project root, with NumPy installed per requirements.txt:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests/eval -v
+node test_audio.js
+.\.venv\Scripts\python.exe bench.py template
+```
+
+See [evaluation/protocol.md](evaluation/protocol.md) and
+[evaluation/visuals.md](evaluation/visuals.md) for paired testing and timing
+calibration. Create private copies of the manifest and result template. Record
+all 20 consented clips and classroom noise, then run:
+
+```powershell
+.\.venv\Scripts\python.exe bench.py mix
+.\.venv\Scripts\python.exe bench.py score results.json --interruptions evaluation/private/interruptions.json --source live
+```
+
+Use the real benchmark streaming interface for each off/on trial, set status
+to ok only after successful measured completion, and record timeout/error
+otherwise. Preserve raw final transcripts. When a separate interruption log
+is used, keep legacy row cut_ms null. Do not copy illustrative values into any
+measurement. Scorer exit 0 = numerical checks complete, 1 = failed timing/stale
+gate, 2 = incomplete; this does not substitute for live stage proof.
+For the calibrated normalized visual trace, use
+`python -m evaluation.visual_sync evaluation/private/visual_trace.json`.
+The independent synthetic tests do not establish live voice or visual performance.
