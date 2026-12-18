@@ -58,6 +58,7 @@ function closeSession(s,message='Ended') {
   cancelAnimationFrame(s.meterFrame)
   clearTimeout(s.connectTimeout)
   s.worker?.terminate()
+  s.windows.clear()
   s.stream?.getTracks().forEach(t => t.stop())
   s.node?.disconnect()
   s.analyser?.disconnect()
@@ -69,6 +70,7 @@ function closeSession(s,message='Ended') {
   show('status','Offline')
   show('activity',message)
   show('vad','Off')
+  show('detector','Off')
   el('play').onclick = null
   show('notice','Starting sends speech and questions to Sarvam. Use a headset.')
   for (const id of ['go','clip']) el(id).disabled = false
@@ -97,7 +99,11 @@ function ready(s,d) {
   HUD.record('visuals',{mode:el('visual').checked ? 'enabled' : 'disabled'})
   s.clock = setInterval(() => show('timer',elapsed(s)),500)
   // Each connection owns a fresh worklet with no previous session.
-  if (s.strict) s.node.port.postMessage({kind:'session.init',session:s.id,previousSession:null})
+  if (s.strict) {
+    s.node.port.postMessage({kind:'session.init',session:s.id,previousSession:null})
+    show('detector','Detecting capabilities')
+    s.node.port.postMessage({kind:'vad.config',session:s.id,mode:'neural',neuralOn:0.6,neuralOff:0.35})
+  } else show('detector','Legacy energy')
   el('threshold').oninput()
   if (s.strict) s.statsClock = setInterval(() => s.node.port.postMessage({kind:'playback.stats',session:s.id}),1000)
   el('lang').onchange()
@@ -268,45 +274,99 @@ function clauseText(s,d) {
     }
   } else if (s.texts.size < 32) s.texts.set(d.clause,d.text)
 }
-function vadWindow(s,d) {
-  if (s.failed || !Number.isSafeInteger(d.sequence) || d.sequence <= s.sequence) return
-  function fail() {
-    if (current !== s) return
-    s.failed = true
-    s.worker?.terminate()
-    show('notice','Neural VAD unavailable · check energy fallback')
-    s.node.port.postMessage({kind:'vad.error'})
+function detectorMode(s,mode,message='') {
+  if (s !== current) return
+  if (['fixed','adaptive','neural'].includes(mode)) {
+    HUD.detail({detectorMode:mode})
+    show('detector',mode)
   }
+  if (message) show('notice',message)
+}
+function clearVadWindows(s,epoch) {
+  s.epoch = epoch
+  s.sequence = s.score = -1
+  s.windows.clear()
+}
+function failVad(s,message,original) {
+  if (s !== current) return
+  s.workerFailed = true
+  s.worker?.terminate()
+  s.worker = null
+  s.windows.clear()
+  const error = original || {kind:'vad.error',session:s.id,epoch:s.epoch,message}
+  // Keep the worklet informed before explicitly selecting its energy detector.
+  s.node.port.postMessage(error)
+  s.node.port.postMessage({kind:'vad.config',session:s.id,mode:'adaptive'})
+  detectorMode(s,'adaptive','Neural VAD unavailable · adaptive energy requested')
+}
+function createVadWorker(s) {
+  if (s.worker || s.workerFailed) return
   try {
-    if (!s.worker) {
-      s.worker = new Worker('vad-worker.js')
-      s.worker.onerror = fail
-      s.worker.onmessage = ({data:r}) => {
-        if (s !== current || s.failed || (r.session != null && r.session !== s.id)) return
-        if (r.kind === 'error' || r.kind === 'vad.error') return fail()
-        if (r.kind !== 'vad.score' || !s.windows.has(r.sequence) || r.sequence <= s.score ||
-            !Number.isFinite(r.probability) || r.probability < 0 || r.probability > 1) return
-        s.score = r.sequence
-        for (const seq of s.windows) if (seq <= r.sequence) s.windows.delete(seq)
+    const worker = s.worker = new Worker('vad-worker.js')
+    worker.onerror = () => { if (s.worker === worker) failVad(s,'VAD worker failed to load') }
+    worker.onmessageerror = () => { if (s.worker === worker) failVad(s,'VAD worker message failed') }
+    worker.onmessage = ({data:r}) => {
+      if (s !== current || s.worker !== worker || !r || r.session !== s.id ||
+          r.epoch !== s.epoch || s.vadStopped) return
+      if (r.kind === 'vad.error') return failVad(s,'VAD worker reported an error',r)
+      if (r.kind === 'vad.ready') {
         s.node.port.postMessage(r)
+        return
       }
+      if (r.kind !== 'vad.score' || !s.windows.has(r.sequence) || r.sequence <= s.score ||
+          !Number.isFinite(r.probability) || r.probability < 0 || r.probability > 1) return
+      s.score = r.sequence
+      for (const seq of s.windows) if (seq <= r.sequence) s.windows.delete(seq)
+      s.node.port.postMessage(r)
     }
-    if (s.windows.size >= 8) return fail()
+  } catch { failVad(s,'Unable to create VAD worker') }
+}
+function vadWindow(s,d) {
+  if (d.session !== s.id || !Number.isSafeInteger(d.epoch) || d.epoch < 0) return
+  if (d.kind === 'vad.init' || d.kind === 'vad.reset') {
+    if (s.epoch != null && d.epoch < s.epoch) return
+    if (d.epoch !== s.epoch || s.vadStopped) clearVadWindows(s,d.epoch)
+    s.vadStopped = false
+    createVadWorker(s)
+    if (!s.worker) {
+      s.node.port.postMessage({kind:'vad.error',session:s.id,epoch:d.epoch,message:'Worker unavailable'})
+      return
+    }
+  } else if (d.kind === 'vad.stop') {
+    if (s.epoch == null || d.epoch < s.epoch) return
+    if (d.epoch !== s.epoch) clearVadWindows(s,d.epoch)
+    s.vadStopped = true
+    s.windows.clear()
+  } else {
+    if (s.vadStopped || d.epoch !== s.epoch || !s.worker ||
+        !Number.isSafeInteger(d.sequence) || d.sequence <= s.sequence ||
+        !ArrayBuffer.isView(d.samples) || !(d.samples.buffer instanceof ArrayBuffer)) return
+    if (s.windows.size >= 8) return failVad(s,'VAD worker backlog')
     s.sequence = d.sequence
     s.windows.add(d.sequence)
-    s.worker.postMessage({...d,session:s.id})
-  } catch { fail() }
+  }
+  if (!s.worker) return
+  try {
+    // Only the inference window is transferred. Keep microphone PCM and metadata intact.
+    if (d.kind === 'vad.window') s.worker.postMessage(d,[d.samples.buffer])
+    else s.worker.postMessage(d)
+  } catch { failVad(s,'VAD worker forwarding failed') }
 }
 function worklet(s,d) {
   if (!s.ready || (d.session != null && d.session !== s.id)) return
   if (d.kind === 'level') { s.inputRms = d.rms; if (!s.analyser) HUD.level(d.outputRms || d.rms); return }
   if (d.kind === 'playback.stats') {
+    detectorMode(s,d.effectiveMode || d.mode)
     const fields = ['queueSamples','rejectedPackets','underruns','renderedSamples','noiseFloor','onsetThreshold','releaseThreshold']
     HUD.detail(Object.fromEntries(fields.filter(k => Number.isFinite(d[k])).map(k => [k,d[k]])))
     HUD.record(d.kind,d)
     return
   }
-  if (d.kind === 'vad.window') return vadWindow(s,d)
+  if (['vad.init','vad.reset','vad.stop','vad.window'].includes(d.kind)) return vadWindow(s,d)
+  if (d.kind === 'vad.fallback') {
+    detectorMode(s,d.effectiveMode || d.mode || 'adaptive','Neural VAD fallback · energy detection active')
+    return
+  }
   if (d.kind === 'speech_start') {
     if (!Number.isSafeInteger(d.turn) || d.turn <= s.turn) return
     const cut = s.playing || s.legacyStarted || (d.interrupted ? d.interrupted.queueSamples > 0 || (d.interrupted.lastNonSilentSample != null && d.frame-d.interrupted.lastNonSilentSample < 2400) : d.cut)
