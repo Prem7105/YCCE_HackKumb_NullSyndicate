@@ -157,7 +157,7 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
         line = re.fullmatch(r'(?:what happens (?:on|at)|explain|show) line (\d+)', direct)
         if line:
             return Intent('code_explain', values={'line': int(line[1])})
-        if direct in {'explain it line by line', 'explain line by line', 'can you explain me line to line', 'can you explain it line by line', 'explain it line to line'}:
+        if direct in {'explain it line by line', 'explain line by line', 'explain this code line by line', 'can you explain me line to line', 'can you explain it line by line', 'explain it line to line'}:
             return Intent('code_explain')
         code = re.fullmatch(r'(?:give|show|write|provide)(?: me)?(?: the)?(?: full)? code(?: in (python|javascript|java|c\+\+))?', direct)
         if code:
@@ -402,6 +402,20 @@ def localized(name: str, language: str) -> str:
 def numeric_candidate(text: str) -> bool:
     """Send explicit mathematical tasks to a structured request adapter."""
     text = normalize(text)
+    if re.search(r"\b(?:matrix|matrices)\b", text) and re.search(
+            r"\b(?:find|calculate|compute|transpose|add|multiply|inverse|product)\b", text):
+        return True
+    electrical_target = re.search(
+        r"\b(?:voltage|current|resistance|power)\b|\u0935\u094b\u0932\u094d\u091f\u0947\u091c|"
+        r"\u0935\u093f\u092d\u0935\u093e\u0902\u0924\u0930|\u0915\u0930\u0902\u091f|\u092a\u094d\u0930\u0935\u093e\u0939",
+        text,
+    )
+    electrical_values = re.findall(
+        r"\d+(?:\.\d+)?\s*(?:ohms?|amperes?|amps?|volts?|\u0913\u092e|"
+        r"\u090f\u092e\u094d\u092a\u093f\u092f\u0930|\u0905\u0901\u092a\u093f\u0905\u0930)", text,
+    )
+    if electrical_target and len(electrical_values) >= 2:
+        return True
     explicit = re.search(
         r"\b(?:calculate|compute|differentiate|integrate|convert|solve|determinant|kitna|kitni|kiti)\b"
         r"|कितना|किती|निकालो|मोजा|काढा", text,

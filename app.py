@@ -33,7 +33,7 @@ from contracts import (
 )
 from math_engine import (
     MathError, calculate, current_from_charge, describe_calculation_steps, describe_result, grade_quantity,
-    kirchhoff_example, lesson_calculation, lesson_quantities, modify,
+    kirchhoff_example, lesson_calculation, lesson_quantities, modify, spoken_ohm_voltage_request,
 )
 from router import (
     LOCAL_RECOVERY_CODES, Intent, classify, localized, new_academic_question, normalize, numeric_candidate,
@@ -113,11 +113,17 @@ def detected_language(value):
 
 
 def code_requested(text):
-    return bool(re.search(
-        r"\b(?:code|implementation|implement|(?:write|generate) (?:a |an )?"
-        r"(?:(?:python|javascript|java|c\+\+) )?(?:function|program))\b",
-        normalize(text),
-    ))
+    direct = normalize(text).split("follow-up:")[-1].strip().rstrip(".")
+    if re.match(r"^(?:explain|what|why|how)\b.*\b(?:code|implementation)\b", direct):
+        return bool(re.search(r"\bfull code\b", direct))
+    if re.search(r"\b(?:write|generate) (?:a |an )?(?:(?:python|javascript|java|c\+\+) )?(?:function|program)\b", direct):
+        return True
+    if re.search(r"\b(?:code|implementation|implement|program)\b", direct):
+        return True
+    if re.search(r"\b(?:write|show|give me|provide|generate)\b.*\b(?:in|into|to)\s+"
+                 r"(?:python|javascript|typescript|java|c\+\+|c#|c)\b", direct):
+        return True
+    return bool(re.search(r"\b(?:python|javascript|java|c\+\+|c#)\s+mein\b.*\blikho\b", direct))
 
 
 def validate_python_code(source):
@@ -746,12 +752,15 @@ def extract_clause(buffer):
             continue
         if re.search(r"\b(?:[A-Za-z]|e\.g|i\.e|Mr|Dr|Prof)\.$", first):
             continue
+        if re.search(r"(?:^|\s)\d+\.$", first):
+            continue
         if first:
             return first, buffer[end:].lstrip()
     return None, buffer
 
 
 def spoken_text(text):
+    text = re.sub(r"^\s*\d+[.)]\s*", "", text)
     text = re.sub(r"(?<!\w)_{1,2}(?=\w)|(?<=\w)_{1,2}(?!\w)", "", text)
     return " ".join(re.sub(r"[*#\x60]+", "", text).split())[:1024]
 
@@ -1754,6 +1763,7 @@ class VoiceConnection:
             "explicit quantities, units and a result; label any invented example assumptions. "
             "Do not call calculations verified unless the supplied trusted calculation result is verified. "
             "Use Devanagari for Hindi or Marathi. Speak quantities naturally. Avoid greetings, filler, markdown and derivation traces. "
+            "Never use rhymes, poetry or mnemonics unless asked. Do not speak numbered list markers. "
             "Clarify missing assumptions. After the spoken text, optionally append | and a plain-text formula or concept. "
             "In revision mode, prioritize topics the learner struggled with and ask one short check."
         )
@@ -2147,6 +2157,10 @@ class VoiceConnection:
             usage.record(provider.name, provider.get_usage())
 
     async def structured_reply(self, turn, lang, config):
+        if (re.search(r"\b(?:matrix|matrices)\b", normalize(self.state.question))
+                and not re.search(r"\d", self.state.question)):
+            await self.speak_local(turn, lang, localized("clarify_calculation", lang))
+            return
         if code_requested(self.state.question):
             instruction = (
                 'Return only JSON with title, lines and text. Provide one complete implementation '
@@ -2609,6 +2623,9 @@ class VoiceConnection:
         state = self.state
         query = normalize(state.question)
         matches = [name for name in ALGORITHM_CODE if re.search(rf"\b{re.escape(name)}\b", query)]
+        if not matches and code_requested(query) and re.search(r"\b(?:same thing|it)\b", query) and state.current_code:
+            title = normalize(state.current_code.get("title", ""))
+            matches = [name for name in ALGORITHM_CODE if re.search(rf"\b{re.escape(name)}\b", title)]
         if len(matches) != 1:
             return False
         name = matches[0]
@@ -2681,6 +2698,14 @@ class VoiceConnection:
                 state.ledger_route(turn, "math.exponent", local_bypass=True)
                 state.usage.bypass += 1
                 await self.speak_calculation(turn, lang, result, request,
+                                             topic=state.topic, lesson=True)
+                return True
+            voltage_request = spoken_ohm_voltage_request(query)
+            if voltage_request is not None:
+                result = await self.math_work(calculate, voltage_request)
+                state.ledger_route(turn, "math.spoken_ohm", local_bypass=True)
+                state.usage.bypass += 1
+                await self.speak_calculation(turn, lang, result, voltage_request,
                                              topic=state.topic, lesson=True)
                 return True
             thread = state.memory.active() or {}

@@ -435,6 +435,28 @@ def lesson_calculation(question, topic, givens, *, target=None):
     }
 
 
+def spoken_ohm_voltage_request(text):
+    """Use explicitly named resistance and current values for a voltage question."""
+    if not re.search(r"\bvoltage\b|\u0935\u094b\u0932\u094d\u091f\u0947\u091c|\u0935\u093f\u092d\u0935\u093e\u0902\u0924\u0930", text, re.IGNORECASE):
+        return None
+    patterns = {
+        "R": (r"\b(?:resistance|resistor)\b|\u092a\u094d\u0930\u0924\u093f\u0930\u094b\u0927|\u0930\u0947\u091c\u093f\u0938\u094d\u091f\u0947\u0902\u0938",
+              r"ohms?|\u0913\u092e", "ohm"),
+        "I": (r"\bcurrent\b|\u0915\u0930\u0902\u091f|\u0935\u093f\u0926\u094d\u092f\u0941\u0924\s+\u092a\u094d\u0930\u0935\u093e\u0939",
+              r"amperes?|amps?|\u090f\u092e\u094d\u092a\u093f\u092f\u0930|\u0905\u0901\u092a\u093f\u0905\u0930", "ampere"),
+    }
+    givens = {}
+    for symbol, (name, unit, canonical_unit) in patterns.items():
+        matches = re.findall(
+            rf"(?:{name})\s+(\d+(?:\.\d+)?)\s*(?:{unit})(?!\w)",
+            text, re.IGNORECASE,
+        )
+        if len(matches) != 1:
+            return None
+        givens[symbol] = {"value": float(matches[0]), "unit": canonical_unit}
+    return lesson_calculation(text, "circuits", givens, target="V")
+
+
 def current_from_charge(text):
     """Recognize a current request with an explicitly stated charge and interval."""
     if not re.search(r"\b(?:current|amperage)\b", text, re.IGNORECASE):
@@ -489,6 +511,18 @@ def grade_quantity(answer: str, expected: dict) -> str:
 
 def describe_result(result: dict, language: str) -> str:
     value = result["value"]
+    if isinstance(value, list) and value and all(isinstance(row, list) for row in value):
+        row_names = {
+            "en-IN": ("first", "second", "third", "fourth"),
+            "hi-IN": ("पहली", "दूसरी", "तीसरी", "चौथी"),
+            "mr-IN": ("पहिली", "दुसरी", "तिसरी", "चौथी"),
+        }.get(language, ("first", "second", "third", "fourth"))
+        row_word = {"hi-IN": "पंक्ति", "mr-IN": "ओळ"}.get(language, "row")
+        rows = [f"{row_names[index]} {row_word} " + " and ".join(row)
+                for index, row in enumerate(value)]
+        lead = {"hi-IN": "परिणामी मैट्रिक्स में ",
+                "mr-IN": "परिणामी मॅट्रिक्समध्ये "}.get(language, "The resulting matrix has ")
+        return lead + ", and ".join(rows) + "."
     if type(value) in (int, float):
         unit = " " + result["unit"] if result["unit"] not in {"", "dimensionless"} else ""
         text = display(value) + unit
