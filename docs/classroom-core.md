@@ -40,6 +40,10 @@ adapter sends no user ID, session ID or transcript history to retrieval. Reviewe
 references appear with their delivered clause. Calculations use the verified math
 engine. Code from providers is checked and displayed as text.
 
+All three classroom settings can also be read from the project-root \`.env\`
+at startup. Process settings take precedence. Restart to pick up file changes.
+The launcher still handles provider credentials.
+
 Roll back retrieval by setting `AAROH_RAG_MODE=off` and restarting. Roll back
 topic memory by setting `AAROH_CONTEXT_V1=0` and restarting.
 
@@ -57,6 +61,40 @@ Apply the returned snapshot, including the restored visible scene and notes.
 `context_busy` means a capture, generation or playback is in progress.
 `context_stale` means the selection revision, turn or thread is obsolete. Both
 return a fresh snapshot. The server keeps the same speech turn during a selection.
+
+## Provider recovery and timing
+
+The server reuses a bounded HTTP connection pool across voice sessions. Each
+session still owns its recognition stream, playback queue, and conversation
+state. Chat fallback can run once before PCM has been queued. TTS failure,
+cancellation, and a rate limit on the same provider block a second chat attempt.
+Provider usage is recorded per attempt and unreported counts remain null.
+
+Use these events for backend timing.
+
+| Event | Measurement |
+| --- | --- |
+| \`stt.final\` | Server speech-end dispatch to accepted final transcript |
+| \`intent.classified\` | Local classification and context resolution, each reported separately |
+| \`retrieval.finished\` | Optional retrieval wall time, method and status |
+| \`llm.first_token\`, \`llm.first_clause\` | Native and Indic chat time to first content delta and first speakable clause |
+| \`tts.first_pcm\` | Clause submission to first accepted PCM, excluding speech connection setup |
+| \`pcm.transmitted\` | First PCM sent by the server, relative to the speech-end event |
+| \`cancellation.settled\` | Backend task cancellation and cleanup |
+| \`playback.start\` | Browser-reported render TTFA when the browser sample clocks are available |
+
+The acoustic targets remain audible TTFA P50 below 900 ms and P95 below
+1,500 ms, cutoff below 300 ms, and zero stale rendered audio. Evaluate those
+targets with recordings and aligned clocks. The supplied pipeline fixture
+uses artificial provider delays and a synthetic playback receipt.
+
+The deterministic lesson path covers named, explicit quantities for Ohm's law,
+electrical power, Newton's second law, average speed, and acceleration from
+velocity change. The verified engine also supports dimension-checked supplied
+relations, equally likely probability, polynomial algebra and calculus,
+bounded matrices, and unit conversions. The deterministic programming path
+supports Python and C++ examples for search, sorting, fixed windows, two
+pointers, factorial, Fibonacci, and basic recursion.
 
 ## Live smoke
 

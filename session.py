@@ -4,7 +4,7 @@ from copy import deepcopy
 import logging
 from collections import deque
 from dataclasses import dataclass, field
-from time import monotonic
+from time import monotonic, perf_counter
 from uuid import uuid4
 
 from contracts import PlaybackReceipt
@@ -35,6 +35,7 @@ class ClauseState:
     status: str = "pending"
     thread_id: str | None = None
     sources: tuple[dict, ...] = ()
+    lesson_calculation: bool = False
 
 @dataclass
 class Usage:
@@ -108,7 +109,7 @@ LESSON_FIELDS = (
     "mode", "topic", "topics", "completed", "visible", "completed_scene",
     "last_visible_step", "last_completed_step", "visual_cursor", "visible_clause",
     "completed_visual_clause", "search_visible_clause", "search_completed_clause",
-    "calculation", "formula", "variables", "viva", "learning", "misconceptions",
+    "calculation", "formula", "variables", "known_quantities", "viva", "learning", "misconceptions",
     "mistake_rows", "bookmarks", "doubts", "last_question", "user_requests",
     "current_code", "previous_code", "code_version", "code_versions", "code_failed",
     "programming_language", "pending_clarification",
@@ -121,7 +122,8 @@ class Session:
         self.memory = memory
         self.id = uuid4().hex
         self.turn = 0
-        self.started = self.last_activity = monotonic()
+        self.started = perf_counter()
+        self.last_activity = monotonic()
         self.idle_seconds = idle_seconds
         self.recent_turns = min(4, max(0, recent_turns))
         self.closed = False
@@ -185,6 +187,7 @@ class Session:
         self.calculation = None
         self.formula = None
         self.variables = {}
+        self.known_quantities = {}
         self.viva = None
         self.learning = deque(maxlen=32)
         self.misconceptions = {}
@@ -609,6 +612,8 @@ class Session:
         if clause.calculation:
             self.calculation = clause.calculation
             self.variables = clause.calculation.get("variables", {})
+            if clause.lesson_calculation:
+                self.known_quantities.update(deepcopy(clause.calculation["request"]["variables"]))
         self.save_lesson()
         return True
 

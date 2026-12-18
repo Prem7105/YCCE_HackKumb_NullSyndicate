@@ -91,6 +91,185 @@ BINARY_SEARCH_CODE = {
 }
 
 
+# Reviewed examples use inclusive bounds for search and zero-based indices.
+ALGORITHM_CODE = {
+    "binary search": BINARY_SEARCH_CODE,
+    "linear search": {
+        "python": """def linear_search(values, target):
+    for index, value in enumerate(values):
+        if value == target:
+            return index
+    return -1""".splitlines(),
+        "c++": """#include <vector>
+int linear_search(const std::vector<int>& values, int target) {
+    for (int index = 0; index < static_cast<int>(values.size()); ++index) {
+        if (values[index] == target) return index;
+    }
+    return -1;
+}""".splitlines(),
+    },
+    "bubble sort": {
+        "python": """def bubble_sort(values):
+    for stop in range(len(values) - 1, 0, -1):
+        swapped = False
+        for index in range(stop):
+            if values[index] > values[index + 1]:
+                values[index], values[index + 1] = values[index + 1], values[index]
+                swapped = True
+        if not swapped:
+            break
+    return values""".splitlines(),
+        "c++": """#include <utility>
+#include <vector>
+void bubble_sort(std::vector<int>& values) {
+    for (int stop = static_cast<int>(values.size()) - 1; stop > 0; --stop) {
+        bool swapped = false;
+        for (int index = 0; index < stop; ++index) {
+            if (values[index] > values[index + 1]) {
+                std::swap(values[index], values[index + 1]);
+                swapped = true;
+            }
+        }
+        if (!swapped) break;
+    }
+}""".splitlines(),
+    },
+    "insertion sort": {
+        "python": """def insertion_sort(values):
+    for index in range(1, len(values)):
+        item = values[index]
+        position = index
+        while position > 0 and values[position - 1] > item:
+            values[position] = values[position - 1]
+            position -= 1
+        values[position] = item
+    return values""".splitlines(),
+        "c++": """#include <vector>
+void insertion_sort(std::vector<int>& values) {
+    for (int index = 1; index < static_cast<int>(values.size()); ++index) {
+        int item = values[index], position = index;
+        while (position > 0 && values[position - 1] > item) {
+            values[position] = values[position - 1];
+            --position;
+        }
+        values[position] = item;
+    }
+}""".splitlines(),
+    },
+    "sliding window": {
+        "python": """def max_window_sum(values, width):
+    if not 1 <= width <= len(values):
+        raise ValueError("width must fit the list")
+    total = sum(values[index] for index in range(width))
+    best = total
+    for index in range(width, len(values)):
+        total += values[index] - values[index - width]
+        best = max(best, total)
+    return best""".splitlines(),
+        "c++": """#include <algorithm>
+#include <stdexcept>
+#include <vector>
+long long max_window_sum(const std::vector<int>& values, int width) {
+    const int size = static_cast<int>(values.size());
+    if (width < 1 || width > size) throw std::invalid_argument("invalid width");
+    long long total = 0;
+    for (int index = 0; index < width; ++index) total += values[index];
+    long long best = total;
+    for (int index = width; index < size; ++index) {
+        total += static_cast<long long>(values[index]) - values[index - width];
+        best = std::max(best, total);
+    }
+    return best;
+}""".splitlines(),
+    },
+    "two pointers": {
+        "python": """def sorted_pair_sum(values, target):
+    left, right = 0, len(values) - 1
+    while left < right:
+        total = values[left] + values[right]
+        if total == target:
+            return left, right
+        if total < target:
+            left += 1
+        else:
+            right -= 1
+    return None""".splitlines(),
+        "c++": """#include <utility>
+#include <vector>
+std::pair<int, int> sorted_pair_sum(const std::vector<int>& values, long long target) {
+    int left = 0, right = static_cast<int>(values.size()) - 1;
+    while (left < right) {
+        const long long total = static_cast<long long>(values[left]) + values[right];
+        if (total == target) return {left, right};
+        if (total < target) ++left;
+        else --right;
+    }
+    return {-1, -1};
+}""".splitlines(),
+    },
+    "factorial": {
+        "python": """def factorial(number):
+    if number < 0:
+        raise ValueError("factorial requires a nonnegative integer")
+    result = 1
+    for factor in range(2, number + 1):
+        result *= factor
+    return result""".splitlines(),
+        "c++": """#include <stdexcept>
+unsigned long long factorial(int number) {
+    if (number < 0 || number > 20) throw std::out_of_range("use 0 to 20");
+    unsigned long long result = 1;
+    for (int factor = 2; factor <= number; ++factor) result *= factor;
+    return result;
+}""".splitlines(),
+    },
+    "fibonacci": {
+        "python": """def fibonacci(index):
+    if index < 0:
+        raise ValueError("index must be nonnegative")
+    previous, current = 0, 1
+    for _ in range(index):
+        previous, current = current, previous + current
+    return previous""".splitlines(),
+        "c++": """#include <stdexcept>
+unsigned long long fibonacci(int index) {
+    if (index < 0 || index > 93) throw std::out_of_range("use 0 to 93");
+    if (index == 0) return 0;
+    unsigned long long previous = 0, current = 1;
+    for (int step = 1; step < index; ++step) {
+        const auto next = previous + current;
+        previous = current;
+        current = next;
+    }
+    return current;
+}""".splitlines(),
+    },
+    "basic recursion": {
+        "python": """def sum_prefix(values, count=None):
+    if count is None:
+        count = len(values)
+    if not 0 <= count <= len(values):
+        raise ValueError("count must fit the list")
+    if count == 0:
+        return 0
+    return values[count - 1] + sum_prefix(values, count - 1)""".splitlines(),
+        "c++": """#include <vector>
+#include <stdexcept>
+long long sum_prefix(const std::vector<int>& values, std::size_t count) {
+    if (count > values.size()) throw std::out_of_range("invalid prefix length");
+    if (count == 0) return 0;
+    return static_cast<long long>(values[count - 1]) + sum_prefix(values, count - 1);
+}""".splitlines(),
+    },
+}
+ALGORITHM_COMPLEXITY = {
+    "binary search": ("O(log n)", "O(1)"), "linear search": ("O(n)", "O(1)"),
+    "bubble sort": ("O(n^2)", "O(1)"), "insertion sort": ("O(n^2)", "O(1)"),
+    "sliding window": ("O(n)", "O(1)"), "two pointers": ("O(n)", "O(1)"),
+    "factorial": ("O(n)", "O(1)"), "fibonacci": ("O(n)", "O(1)"), "basic recursion": ("O(n)", "O(n)"),
+}
+
+
 def validate_scene(scene: dict) -> dict:
     return SCENE.validate_python(scene).model_dump(exclude_none=True)
 

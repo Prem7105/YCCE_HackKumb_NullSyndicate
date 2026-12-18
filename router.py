@@ -106,16 +106,21 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
                        if "numerical" in direct or "\u0938\u093e\u0902\u0916\u094d\u092f\u093f\u0915" in direct
                        else "Give a concrete example")
             return Intent("followup", values={"request": request, "language": language})
-        implementation = re.fullmatch(r"(?:write it in|change it to|convert it to) (python|javascript|java|c\+\+)", direct)
+        implementation = re.fullmatch(
+            r"(?:write it in|change it to|convert it (?:to|into)|(?:give|show|write)(?: me)?(?: the)?) "
+            r"(python|javascript|java|c\+\+)(?: code)?", direct,
+        )
         if implementation:
             return Intent("followup", values={"request": f"Show the full code in {implementation[1]}"})
         if direct in {"show its implementation", "show me its implementation"}:
             return Intent("followup", values={"request": "Show the full implementation"})
-        complexity = re.fullmatch(r"(?:give|explain|what is)(?: me)?(?: the)? (time|space) complexity", direct)
+        complexity = re.fullmatch(r"(?:give|explain|what is)(?: me)?(?: the| its)? (time|space) complexity", direct)
         if complexity:
-            return Intent("followup", values={"request": f"Explain its {complexity[1]} complexity", "prose": True})
-        if direct in {"dry run this", "dry run it"}:
-            return Intent("followup", values={"request": "Dry run the displayed algorithm with a concrete example", "prose": True})
+            return Intent("followup", values={"request": f"Explain its {complexity[1]} complexity",
+                                              "prose": True, "code_detail": complexity[1]})
+        if direct in {"dry run this", "dry run it", "dry run the algorithm", "dry run the same algorithm"}:
+            return Intent("followup", values={"request": "Dry run the displayed algorithm with a concrete example",
+                                              "prose": True, "code_detail": "dry_run"})
         line = re.fullmatch(r'(?:what happens (?:on|at)|explain|show) line (\d+)', direct)
         if line:
             return Intent('code_explain', values={'line': int(line[1])})
@@ -124,12 +129,25 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
         code = re.fullmatch(r'(?:give|show|write|provide)(?: me)?(?: the)?(?: full)? code(?: in (python|javascript|java|c\+\+))?', direct)
         if code:
             return Intent('followup', values={'request': original})
-        example = re.fullmatch(r'(?:now )?(?:give|show|view)(?: me)?(?: a| an)? (numerical )?example(?: in (english|hindi|marathi))?', direct)
+        example = re.fullmatch(
+            r"(?:now )?(?:give|show|view)(?: me)?(?: a| an| another)? "
+            r"(?:(numerical|practical) )?example(?: in (english|hindi|marathi))?", direct,
+        )
         if example:
-            values = {'request': 'Give a concrete numerical example with quantities and result' if example[1] else 'Give a concrete example, not just a definition'}
+            request = {"numerical": "Give a concrete numerical example with quantities and result",
+                       "practical": "Give a practical example grounded in a real application"}.get(
+                           example[1], "Give a concrete example, not just a definition")
+            values = {"request": request}
             if example[2]:
-                values['language'] = LANGUAGES[example[2]]
-            return Intent('followup', values=values)
+                values["language"] = LANGUAGES[example[2]]
+            return Intent("followup", values=values)
+        steps = re.fullmatch(r"(?:explain|show) (?:the )?(?:calculation|answer)"
+                             r"(?: step by step)?(?: in (english|hindi|marathi))?", direct)
+        if steps:
+            return Intent("calculation_steps", values={"language": LANGUAGES.get(steps[1])})
+        simple = re.fullmatch(r"(?:explain (?:it|that)|say it) in simple (english|hindi|marathi)", direct)
+        if simple:
+            return Intent("language", values={"value": LANGUAGES[simple[1]], "explain": True, "simple": True})
     if mode == 'tutor' and direct in {'in python', 'python में', 'python मध्ये'}:
         return Intent('followup', values={'request': 'Show the full Python code for this topic'})
     if direct in {"and", "आणि", "और", "tell me about", "what is", "explain me", "click"}:
@@ -233,6 +251,23 @@ MESSAGES = {
     'code_failed': ('The code response was incomplete or invalid for the requested task. Please ask for the code again.',
                     'Code का जवाब अधूरा था। कृपया code फिर से माँगें।',
                     'Code चे उत्तर अपूर्ण होते। कृपया code पुन्हा मागा।'),
+    "code_time": ("The worst-case running time is {cost}.",
+                  "Worst case \u092e\u0947\u0902 time complexity {cost} \u0939\u0948\u0964",
+                  "Worst case \u092e\u0927\u094d\u092f\u0947 time complexity {cost} \u0906\u0939\u0947."),
+    "code_space": ("The auxiliary space is {cost}.", "Extra space {cost} \u0939\u0948\u0964",
+                   "Extra space {cost} \u0906\u0939\u0947."),
+    "code_search_values": ("Search the sorted list 1, 3, 5, 7, 9 for target 7. ",
+                           "Sorted list 1, 3, 5, 7, 9 \u092e\u0947\u0902 target 7 \u0916\u094b\u091c\u094b\u0964 ",
+                           "Sorted list 1, 3, 5, 7, 9 \u092e\u0927\u094d\u092f\u0947 target 7 \u0936\u094b\u0927\u093e. "),
+    "code_window": ("This example finds the largest sum of a fixed-width window.",
+                    "\u092f\u0939 code fixed-width window \u0915\u093e \u0938\u092c\u0938\u0947 \u092c\u0921\u093c\u093e sum \u0928\u093f\u0915\u093e\u0932\u0924\u093e \u0939\u0948\u0964",
+                    "\u0939\u093e code fixed-width window \u091a\u0940 \u0938\u0930\u094d\u0935\u093e\u0924 \u092e\u094b\u0920\u0940 \u092c\u0947\u0930\u0940\u091c \u0915\u093e\u0922\u0924\u094b."),
+    "code_pair": ("This example finds two indices with the requested sum in a sorted list.",
+                  "\u092f\u0939 code sorted list \u092e\u0947\u0902 target sum \u0935\u093e\u0932\u0947 \u0926\u094b indices \u0916\u094b\u091c\u0924\u093e \u0939\u0948\u0964",
+                  "\u0939\u093e code sorted list \u092e\u0927\u094d\u092f\u0947 target sum \u091a\u0947 \u0926\u094b\u0928 indices \u0936\u094b\u0927\u0924\u094b."),
+    "code_recursion": ("This example sums a prefix by reducing its length on each call.",
+                       "\u0939\u0930 recursive call \u092e\u0947\u0902 prefix \u091b\u094b\u091f\u093e \u0939\u094b\u0924\u093e \u0939\u0948\u0964",
+                       "\u092a\u094d\u0930\u0924\u094d\u092f\u0947\u0915 recursive call \u092e\u0927\u094d\u092f\u0947 prefix \u0932\u0939\u093e\u0928 \u0939\u094b\u0924\u094b."),
     'code_ready': ('The requested code is on the lesson panel. You can copy it or ask about a line.',
                    'माँगा गया code lesson panel पर है। इसे copy करें या किसी line के बारे में पूछें।',
                    'मागितलेला code lesson panel वर आहे। तो copy करा किंवा एखाद्या line बद्दल विचारा।'),
@@ -269,12 +304,58 @@ MESSAGES = {
     "clarify_language": ("Choose Hindi, Marathi, or English.", "हिंदी, मराठी या English चुनो।", "हिंदी, मराठी किंवा English निवडा।"),
     "clarify_incomplete": ("Please finish your question.", "कृपया अपना सवाल पूरा बताइए।", "कृपया तुमचा प्रश्न पूर्ण सांगा।"),
     "clarify_variable": ("Which independent quantity and unit should I change?", "कौन सी दी हुई राशि और unit बदलनी है?", "कोणते दिलेले परिमाण आणि unit बदलायचे?"),
+    "math_givens": ("I have the given quantities. What should we calculate?",
+                    "\u0926\u0940 \u0917\u0908 \u0930\u093e\u0936\u093f\u092f\u093e\u0901 \u092e\u093f\u0932 \u0917\u0908\u0902\u0964 \u0915\u094d\u092f\u093e \u0928\u093f\u0915\u093e\u0932\u0947\u0902?",
+                    "\u0926\u093f\u0932\u0947\u0932\u0940 \u092a\u0930\u093f\u092e\u093e\u0923\u0947 \u092e\u093f\u0933\u093e\u0932\u0940. \u0915\u093e\u092f \u0915\u093e\u0922\u0942\u092f\u093e?"),
     "clarify_calculation": ("Please provide the quantities, units, and what I should calculate.", "दी हुई राशियाँ, units और क्या निकालना है, बताओ।", "दिलेली परिमाणे, units आणि काय काढायचे ते सांगा।"),
     "missing_calculation": ("Tell me the formula or quantities first.", "पहले formula या राशियाँ बताओ।", "आधी formula किंवा परिमाणे सांगा।"),
     "missing_array": ("Give me a sorted array and a target to search for.", "एक sorted array और target बताओ।", "एक sorted array आणि target सांगा।"),
     "unsorted_array": ("Give me one to sixteen values sorted in ascending order and a target.", "एक से सोलह values बढ़ते क्रम में और एक target बताओ।", "एक ते सोळा values चढत्या क्रमात आणि target सांगा।"),
     "missing_repeat": ("Which explanation should I repeat?", "कौन सा explanation दोहराऊँ?", "कोणते explanation पुन्हा सांगू?"),
 }
+
+
+LOCAL_RECOVERY_CODES = {
+    "provider_rate_limit", "provider_timeout", "provider_disconnected", "empty_speech",
+    "invalid_structured_output", "chat_truncated", "chat_blocked",
+}
+MESSAGES.update({
+    "provider_rate_limit": (
+        "The provider reached its rate limit. Wait briefly, then ask again.",
+        "\u0938\u0947\u0935\u093e \u0915\u0940 \u0938\u0940\u092e\u093e \u092a\u0942\u0930\u0940 \u0939\u094b \u0917\u0908\u0964 \u0925\u094b\u0921\u093c\u0940 \u0926\u0947\u0930 \u092c\u093e\u0926 \u092b\u093f\u0930 \u092a\u0942\u091b\u094b\u0964",
+        "\u0938\u0947\u0935\u0947\u091a\u0940 \u092e\u0930\u094d\u092f\u093e\u0926\u093e \u0938\u0902\u092a\u0932\u0940. \u0925\u094b\u0921\u094d\u092f\u093e \u0935\u0947\u0933\u093e\u0928\u0947 \u092a\u0941\u0928\u094d\u0939\u093e \u0935\u093f\u091a\u093e\u0930\u093e.",
+    ),
+    "provider_timeout": (
+        "The response timed out. Ask again to continue.",
+        "\u091c\u0935\u093e\u092c \u0938\u092e\u092f \u092a\u0930 \u0928\u0939\u0940\u0902 \u0906\u092f\u093e\u0964 \u092b\u093f\u0930 \u092a\u0942\u091b\u094b\u0964",
+        "\u0909\u0924\u094d\u0924\u0930 \u0935\u0947\u0933\u0947\u0924 \u0906\u0932\u0947 \u0928\u093e\u0939\u0940. \u092a\u0941\u0928\u094d\u0939\u093e \u0935\u093f\u091a\u093e\u0930\u093e.",
+    ),
+    "provider_disconnected": (
+        "The provider connection closed. You can ask again in this session.",
+        "\u0938\u0947\u0935\u093e \u0915\u093e \u0938\u0902\u092a\u0930\u094d\u0915 \u091f\u0942\u091f \u0917\u092f\u093e\u0964 \u0907\u0938\u0940 session \u092e\u0947\u0902 \u092b\u093f\u0930 \u092a\u0942\u091b\u094b\u0964",
+        "\u0938\u0947\u0935\u0947\u091a\u0940 \u091c\u094b\u0921\u0923\u0940 \u0924\u0941\u091f\u0932\u0940. \u092f\u093e\u091a session \u092e\u0927\u094d\u092f\u0947 \u092a\u0941\u0928\u094d\u0939\u093e \u0935\u093f\u091a\u093e\u0930\u093e.",
+    ),
+    "empty_speech": (
+        "The speech provider returned no audio. Ask again to continue.",
+        "\u0906\u0935\u093e\u091c\u093c \u0928\u0939\u0940\u0902 \u092c\u0928 \u092a\u093e\u0908\u0964 \u092b\u093f\u0930 \u092a\u0942\u091b\u094b\u0964",
+        "\u0906\u0935\u093e\u091c \u0924\u092f\u093e\u0930 \u091d\u093e\u0932\u093e \u0928\u093e\u0939\u0940. \u092a\u0941\u0928\u094d\u0939\u093e \u0935\u093f\u091a\u093e\u0930\u093e.",
+    ),
+    "invalid_structured_output": (
+        "The tutor returned incomplete or invalid structured output. Ask again.",
+        "\u091c\u0935\u093e\u092c \u0905\u0927\u0942\u0930\u093e \u092f\u093e \u0917\u0932\u0924 \u0925\u093e\u0964 \u092b\u093f\u0930 \u092a\u0942\u091b\u094b\u0964",
+        "\u0909\u0924\u094d\u0924\u0930 \u0905\u092a\u0942\u0930\u0947 \u0915\u093f\u0902\u0935\u093e \u091a\u0941\u0915\u0940\u091a\u0947 \u0939\u094b\u0924\u0947. \u092a\u0941\u0928\u094d\u0939\u093e \u0935\u093f\u091a\u093e\u0930\u093e.",
+    ),
+    "chat_truncated": (
+        "The tutor reached its response limit. Ask for the remaining step.",
+        "\u091c\u0935\u093e\u092c \u0915\u0940 \u0938\u0940\u092e\u093e \u092a\u0942\u0930\u0940 \u0939\u094b \u0917\u0908\u0964 \u092c\u091a\u093e \u0939\u0941\u0906 step \u092a\u0942\u091b\u094b\u0964",
+        "\u0909\u0924\u094d\u0924\u0930\u093e\u091a\u0940 \u092e\u0930\u094d\u092f\u093e\u0926\u093e \u0938\u0902\u092a\u0932\u0940. \u0909\u0930\u0932\u0947\u0932\u0940 \u092a\u093e\u092f\u0930\u0940 \u0935\u093f\u091a\u093e\u0930\u093e.",
+    ),
+    "chat_blocked": (
+        "The provider filtered the reply. Try rephrasing the question.",
+        "\u0938\u0947\u0935\u093e \u0928\u0947 \u091c\u0935\u093e\u092c \u0930\u094b\u0915 \u0926\u093f\u092f\u093e\u0964 \u0938\u0935\u093e\u0932 \u092b\u093f\u0930 \u0938\u0947 \u092c\u0924\u093e\u0913\u0964",
+        "\u0938\u0947\u0935\u0947\u0928\u0947 \u0909\u0924\u094d\u0924\u0930 \u0925\u093e\u0902\u092c\u0935\u0932\u0947. \u092a\u094d\u0930\u0936\u094d\u0928 \u0926\u0941\u0938\u0931\u094d\u092f\u093e \u0936\u092c\u094d\u0926\u093e\u0902\u0924 \u0935\u093f\u091a\u093e\u0930\u093e.",
+    ),
+})
 
 
 def localized(name: str, language: str) -> str:
