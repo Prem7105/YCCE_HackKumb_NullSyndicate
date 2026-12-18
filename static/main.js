@@ -57,6 +57,7 @@ function closeSession(s,message='Ended') {
   clearInterval(s.statsClock)
   cancelAnimationFrame(s.meterFrame)
   clearTimeout(s.connectTimeout)
+  clearTimeout(s.hintTimer)
   s.worker?.terminate()
   s.windows.clear()
   s.stream?.getTracks().forEach(t => t.stop())
@@ -77,6 +78,7 @@ function closeSession(s,message='Ended') {
   el('go').hidden = false
   el('stop').hidden = el('mute').hidden = true
   for (const id of ['apply','play','hint','mode']) el(id).disabled = true
+  show('modeStatus','Start a session to enable available learning modes.')
   el('clip').value = ''
   el('clip').onchange()
   if (s.pending) show('ack','Update unconfirmed')
@@ -136,9 +138,13 @@ function ready(s,d) {
   el('mute').hidden = s.replay
   el('play').disabled = !s.replay
   el('apply').disabled = false
-  el('practice').hidden = !d.features?.modes
+  s.modes = d.features?.modes === true
   s.hints = d.features?.hints === true
-  el('mode').disabled = false
+  s.mode = 'tutor'
+  el('practice').hidden = false
+  el('mode').disabled = !s.modes
+  show('modeStatus',s.modes ? 'Choose a mode. Ask for a topic or say next question in Viva.' : 'Learning modes unavailable on this server.')
+  if (s.strict) send(s,'snapshot')
   const settings = track?.getSettings()
   const device = settings ? 'Echo cancellation '+(settings.echoCancellation ?? 'unknown')+' · Noise suppression '+(settings.noiseSuppression ?? 'unknown') : 'Replay · no microphone'
   show('device',device)
@@ -186,6 +192,9 @@ function receive(s,d) {
   switch (d.kind) {
     case 'error':
       show('activity',d.text || 'Provider error')
+      if (s.hintPending && /hint/.test(d.code || '')) {
+        clearHint(s,d.text || 'Hint failed'); send(s,'snapshot')
+      }
       if (s.pending && (d.revision == null || s.pending.revision === d.revision)) {
         show('ack','Update failed')
         s.pending = null
@@ -196,7 +205,8 @@ function receive(s,d) {
     case 'ack':
       if (!s.pending || (d.revision != null && d.revision !== s.pending.revision) || (d.event && d.event !== 'terms')) break
       if (d.ok !== false) {
-        const {topic,terms} = s.pending
+        const topic = typeof d.topic === 'string' ? d.topic : s.pending.topic
+        const terms = Array.isArray(d.terms) && d.terms.every(t=>typeof t==='string') ? d.terms : s.pending.terms
         if (el('topic').textContent !== topic) invalidate(s)
         show('topic',topic)
         s.terms = terms
@@ -223,12 +233,12 @@ function receive(s,d) {
       if (d.confirmed === true && d.corrected) Visuals.clear()
       if (d.state && typeof d.state === 'object') {
         Notes.confirmed(d.state)
-        if (d.state.mode) el('mode').value = d.state.mode === 'teach_back' ? 'teach-back' : d.state.mode
+        updateLearning(s,d.state)
         if (d.state.usage) {
           const usage = Object.fromEntries(Object.entries(d.state.usage).filter(([key,value]) => Number.isFinite(value)))
           HUD.detail(usage)
         }
-        for (const row of d.state.completed || []) {
+        for (const row of Array.isArray(d.state.completed) ? d.state.completed : []) {
           if (row.turn === s.turn && row.text && !s.reported.has(row.clause)) {
             logLine(s,'Aaroh (completed)',row.text)
             s.reported.add(row.clause)
@@ -253,7 +263,8 @@ function receive(s,d) {
       }
       break
     case 'mode':
-      el('mode').value = d.value === 'teach_back' ? 'teach-back' : d.value
+      confirmMode(s,d.value)
+      send(s,'snapshot')
       break
     case 'usage':
     case 'metrics':
@@ -271,6 +282,7 @@ function clauseText(s,d) {
     if (!s.playing.text) {
       s.playing.text = d.text
       logLine(s,'Aaroh',d.text)
+      s.reported.add(d.clause)
     }
   } else if (s.texts.size < 32) s.texts.set(d.clause,d.text)
 }
@@ -371,6 +383,9 @@ function worklet(s,d) {
     if (!Number.isSafeInteger(d.turn) || d.turn <= s.turn) return
     const cut = s.playing || s.legacyStarted || (d.interrupted ? d.interrupted.queueSamples > 0 || (d.interrupted.lastNonSilentSample != null && d.frame-d.interrupted.lastNonSilentSample < 2400) : d.cut)
     send(s,'speech_start',{turn:d.turn,frame:d.frame,offset:d.offset})
+    s.busy = true
+    clearHint(s,'')
+    el('hint').disabled = true
     interrupt(s)
     if (!s.final) s.partial?.remove()
     Object.assign(s,{turn:d.turn,partial:null,final:false,end:null,pcm:false,invalid:false})
@@ -420,6 +435,8 @@ function worklet(s,d) {
       return
     }
     if (s.playing?.clause === d.clause) return HUD.record('packet.drop',d)
+    s.busy = true
+    el('hint').disabled = true
     Visuals.onPlaybackStart(d,audible)
     forward(s,d)
     const text = s.texts.get(d.clause) || d.text
@@ -432,6 +449,7 @@ function worklet(s,d) {
     const caption = Visuals.complete(d)
     Notes.add({...s.playing,turn:s.turn,caption})
     s.playing = null
+    s.busy = false
     if (s.strict) send(s,'snapshot')
     show('activity','Listening')
   } else if (d.kind === 'playback.cut') {
@@ -558,11 +576,67 @@ el('visual').onchange = () => {
     HUD.record('visuals',{mode:el('visual').checked ? 'enabled' : 'disabled'})
   }
 }
-el('mode').onchange = () => send(current,'mode',{value:el('mode').value === 'teach-back' ? 'teach_back' : el('mode').value})
+function clearHint(s,message='') {
+  clearTimeout(s.hintTimer)
+  s.hintPending = null
+  if (message) show('feedback',message)
+}
+function confirmMode(s,mode) {
+  if (!['tutor','viva','teach_back','revision'].includes(mode)) return
+  if (s.mode !== mode) {
+    clearHint(s)
+    s.questionId = null
+    s.hintAvailable = false
+    show('question','')
+    el('question').hidden = true
+    el('hint').disabled = true
+    show('feedback','')
+  }
+  s.mode = mode
+  el('mode').value = mode === 'teach_back' ? 'teach-back' : mode
+  show('modeStatus',mode === 'viva' ? 'Viva active · ask for a topic or say next question. Select Tutor to end Viva.' : 'Confirmed mode · '+el('mode').selectedOptions[0].textContent)
+}
+function updateLearning(s,state) {
+  if (state.mode) confirmMode(s,state.mode)
+  const v = state.viva
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return
+  const id = typeof v.active_question === 'string' && /^\d+:\d+$/.test(v.active_question) ? v.active_question : null
+  const prompt = id && typeof v.prompt === 'string' ? v.prompt : ''
+  if (id !== s.questionId || v.hint_used === true) clearHint(s)
+  s.questionId = id
+  s.hintAvailable = v.hint_available === true
+  show('question',prompt)
+  el('question').hidden = !prompt
+  const groups = ['independent','assisted','unresolved','ungraded']
+  const c = v.counts
+  if (c && groups.every(k=>Number.isSafeInteger(c[k]) && c[k]>=0)) {
+    show('score','Independent '+c.independent+' · Assisted '+c.assisted+' · Unresolved '+c.unresolved+' · Ungraded '+c.ungraded)
+  } else show('score','Viva counts unavailable')
+  const item = Array.isArray(v.history) ? v.history.find(r=>r?.id===id) || v.history.at(-1) : null
+  const attempt = Array.isArray(item?.attempts) ? item.attempts.at(-1) : null
+  if (!s.hintPending) show('feedback',[v.hint_used ? 'Hint used' : '',attempt?.status && groups.includes(attempt.status) ? attempt.status : '',typeof item?.feedback === 'string' ? item.feedback : ''].filter(Boolean).join(' · '))
+  el('hint').disabled = !s.hints || s.mode !== 'viva' || !id || !s.hintAvailable || !!s.hintPending || s.busy || !s.turn
+}
+el('mode').onchange = () => {
+  const s = current
+  if (!s?.ready || !s.modes) return
+  const value = el('mode').value === 'teach-back' ? 'teach_back' : el('mode').value
+  el('mode').value = s.mode === 'teach_back' ? 'teach-back' : s.mode
+  send(s,'mode',{value})
+  show('modeStatus','Mode change requested…')
+}
 el('hint').onclick = () => {
-  if (!current?.hints) return
-  send(current,'hint',{turn:current.turn})
+  const s = current
+  if (!s?.ready || !s.hints || s.mode !== 'viva' || !s.questionId || !s.hintAvailable || s.hintPending || s.busy || !s.turn) return
+  s.hintPending = s.questionId
   el('hint').disabled = true
+  show('feedback','Requesting hint…')
+  send(s,'hint',{turn:s.turn,question_id:s.questionId})
+  s.hintTimer = setTimeout(() => {
+    if (current !== s || !s.hintPending) return
+    clearHint(s,'Hint confirmation timed out; checking question state.')
+    send(s,'snapshot')
+  },20000)
 }
 for (const id of ['settings','topicButton','details']) el(id).onclick = () => {
   el('panel').showModal()

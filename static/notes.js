@@ -14,7 +14,11 @@ const Notes = (() => {
     topic = 'Open lesson'; duration = '00:00'
     snapshot = {}
     language = 'en'
-    el('practice').hidden = true
+    el('practice').hidden = false
+    el('mode').disabled = true
+    show('modeStatus','Start a session to enable available learning modes.')
+    el('question').hidden = true
+    show('feedback','')
     show('question','')
     show('score','')
     el('hint').disabled = true
@@ -40,16 +44,23 @@ const Notes = (() => {
       if (existing && typeof row.text === 'string') {
         existing.text ||= row.text
         if (typeof row.formula === 'string') existing.caption ||= row.formula
+        if (row.calculation && Number.isFinite(row.calculation.value) && typeof row.calculation.unit === 'string') {
+          existing.verified = [row.calculation.value+' '+row.calculation.unit,...(Array.isArray(row.calculation.steps) ? row.calculation.steps.filter(x=>typeof x==='string') : [])].join(' · ')
+        }
       }
     }
     for (const [target,source] of [['bookmarks','bookmarks'],['doubts','pending_doubts'],['mistakes','learning']]) {
       if (Array.isArray(state[source])) snapshot[target] = state[source].filter(item => Number.isInteger(item?.turn))
     }
-    if (Array.isArray(state.viva)) snapshot.viva = state.viva
+    if (state.viva && typeof state.viva === 'object') snapshot.viva = Array.isArray(state.viva) ? state.viva : state.viva.history
+    snapshot.counts = state.viva?.counts
+    snapshot.mode = state.mode
+    snapshot.misconceptions = state.misconceptions
+    snapshot.revisionTopics = state.revision_topics
     if (el('preview').open) render()
   }
   function results() {
-    return Array.isArray(snapshot.viva) ? snapshot.viva.filter(r => r && grades.includes(r.status)) : []
+    return Array.isArray(snapshot.viva) ? [...new Map(snapshot.viva.filter(r=>r && grades.includes(r.status)).map(r=>[r.id ?? JSON.stringify([r.turn,r.question]),r])).values()] : []
   }
   function build() {
     const titles = labels[el('locale').value].split('|')
@@ -66,6 +77,7 @@ const Notes = (() => {
       else {
         add(1,row,row.text)
         add(2,row,row.caption)
+        if(row.verified) add(3,row,'Verified calculation · '+row.verified)
       }
     }
     // Confirmed snapshot lists contain delivered material only. Never read answer keys.
@@ -78,8 +90,15 @@ const Notes = (() => {
       }
     }
     for (const r of results()) {
-      add(6,r,[titles[10+grades.indexOf(r.status)],r.question,r.original,r.correction].filter(Boolean).join(' · '))
+      add(6,r,[titles[10+grades.indexOf(r.status)],r.question || r.prompt,r.original,r.feedback,r.correction,r.used_hint ? 'Hint used' : null].filter(Boolean).join(' · '))
     }
+    const confirmedState = []
+    if (snapshot.misconceptions && typeof snapshot.misconceptions === 'object') for (const [concept,corrected] of Object.entries(snapshot.misconceptions)) {
+      if (typeof corrected === 'boolean') confirmedState.push('- '+concept.replace(/[<>]/g,'')+' · '+(corrected ? 'Corrected' : 'Unresolved'))
+    }
+    sections[5].push(...confirmedState)
+    if (Array.isArray(snapshot.revisionTopics)) sections[8].push(...snapshot.revisionTopics.filter(t=>typeof t==='string').map(t=>'- '+t.replace(/[<>]/g,'')))
+    if (snapshot.counts && grades.every(g=>Number.isSafeInteger(snapshot.counts[g]) && snapshot.counts[g]>=0)) sections[6].unshift('- '+grades.map((g,i)=>titles[10+i]+': '+snapshot.counts[g]).join(' · '))
     return '# Aaroh — '+topic+'\n\n'+duration+'\n\n'+sections.map((list,i) => list.length ?
       '## '+titles[i]+'\n'+[...new Set(list)].join('\n') : '').filter(Boolean).join('\n\n')+'\n'
   }

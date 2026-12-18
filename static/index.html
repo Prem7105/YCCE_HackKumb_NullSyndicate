@@ -16,14 +16,17 @@
 </header>
 <main>
   <section id="lesson" aria-label="Lesson">
+    <section id="practice" aria-label="Learning mode"><div class="row">
+      <label>Mode <select id="mode" disabled><option value="tutor">Tutor</option><option value="viva">Viva</option><option value="teach-back">Teach-back</option><option value="revision">Revision</option></select></label>
+      <button id="hint" disabled>Ask for a hint</button></div>
+      <small id="modeStatus" role="status">Start a session to enable available learning modes.</small>
+      <p id="question" aria-live="polite" hidden></p><small id="score" aria-live="polite"></small>
+      <small id="feedback" aria-live="polite"></small>
+    </section>
     <div class="row"><strong id="step">VOICE LESSON</strong><b id="paused" hidden>Ⅱ Paused</b></div>
     <h1 id="title">What would you like to learn?</h1>
     <div id="card"><p>Ask in Hindi, Marathi or a mix of English and either language. Interrupt anytime to ask about a step.</p></div>
-    <section id="practice" hidden><div class="row">
-      <label>Mode <select id="mode"><option value="tutor">Tutor</option><option value="viva">Viva</option><option value="teach-back">Teach-back</option><option value="revision">Revision</option></select></label>
-      <button id="hint" disabled>Ask for a hint</button></div>
-      <p id="question"></p><small id="score"></small>
-    </section>
+
   </section>
   <details id="transcript" open>
     <summary><i class="wave"></i>Live transcript</summary>

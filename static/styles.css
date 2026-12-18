@@ -106,4 +106,4 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
 }
 .code .keyword{color:#c5a5ff}.code .number{color:#f4d995}.code .comment{color:#b6d08b} #latest{align-self:flex-end;margin-bottom:.5em;font-size:.8em}
 
-@media(min-width:801px) and (max-height:850px){#lesson h1{margin:.2em 0 .38em;font-size:clamp(34px,3.6vw,62px)}#lesson{padding-top:1.4vw;padding-bottom:1vw}.code{margin-top:.65em}.codeTop{padding:.25em .8em}.code code{font-size:.85em;line-height:1.35}.cell b{padding:.35em .15em}}
+@media(min-width:801px) and (max-height:850px){#lesson h1{margin:.2em 0 .38em;font-size:clamp(34px,3.6vw,62px)}#lesson{padding-top:1.4vw;padding-bottom:1vw}.code{margin-top:.65em}.codeTop{padding:.25em .8em}.code code{font-size:.85em;line-height:1.35}.cell b{padding:.35em .15em}}#practice{padding:.45em 0;margin:0 0 .65em;border-top:0;border-bottom:var(--rule);font-size:.88em}#practice p{margin:.35em 0}#practice small{margin:.2em 0}#practice button,#practice select{padding:.3em .55em}
