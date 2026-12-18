@@ -78,6 +78,7 @@ function closeSession(s,message='Ended',recovering=false) {
   show('activity',message)
   show('vad','Off')
   show('detector','Off')
+  show('detectorHud','Off')
   el('retryVad').disabled = true
   el('play').onclick = null
   show('notice','Starting sends speech and questions to Sarvam. Use a headset.')
@@ -138,8 +139,9 @@ function ready(s,d) {
   if (s.strict) {
     s.node.port.postMessage({kind:'session.init',session:s.id,previousSession:null})
     show('detector','Detecting capabilities')
+    show('detectorHud','Checking')
     s.node.port.postMessage({kind:'vad.config',session:s.id,mode:'neural',neuralOn:0.6,neuralOff:0.35})
-  } else show('detector','Legacy energy')
+  } else { show('detector','Legacy energy'); show('detectorHud','Energy') }
   el('threshold').oninput()
   if (s.strict) s.statsClock = setInterval(() => s.node.port.postMessage({kind:'playback.stats',session:s.id}),1000)
   el('lang').onchange()
@@ -345,6 +347,7 @@ function detectorMode(s,mode,message='') {
   if (['fixed','adaptive','neural'].includes(mode)) {
     HUD.detail({detectorMode:mode})
     show('detector',mode)
+    show('detectorHud',mode)
     if (mode === 'neural') el('retryVad').disabled = true
     else if (s.strict && s.retryAfterEpoch == null && !s.worker) el('retryVad').disabled = false
   }
@@ -382,12 +385,13 @@ function failVad(s,message,original) {
   s.worker?.terminate()
   s.worker = null
   s.windows.clear()
-  const error = original || {kind:'vad.error',session:s.id,epoch:s.epoch,message}
+  const error = original || {kind:'vad.error',session:s.id,epoch:s.epoch,code:'bridge_error',message}
   // Keep the worklet informed before explicitly selecting its energy detector.
   s.node.port.postMessage(error)
   s.node.port.postMessage({kind:'vad.config',session:s.id,mode:'adaptive'})
   el('retryVad').disabled = false
   show('detector','Adaptive requested')
+  show('detectorHud','Fallback')
   show('notice','Neural VAD unavailable · adaptive energy requested')
 }
 function createVadWorker(s) {
@@ -451,9 +455,12 @@ function worklet(s,d) {
   if (!s.ready || (d.session != null && d.session !== s.id)) return
   if (d.kind === 'level') { s.inputRms = d.rms; if (!s.analyser) HUD.level(d.outputRms || d.rms); return }
   if (d.kind === 'playback.stats') {
-    detectorMode(s,d.effectiveMode || d.mode)
-    const fields = ['queueSamples','rejectedPackets','underruns','renderedSamples','noiseFloor','onsetThreshold','releaseThreshold']
-    HUD.detail(Object.fromEntries(fields.filter(k => Number.isFinite(d[k])).map(k => [k,d[k]])))
+    const effective = d.effectiveMode || d.mode
+    detectorMode(s,effective === 'neural' && d.modelReady !== true ? 'adaptive' : effective)
+    const fields = ['queueSamples','rejectedPackets','underruns','renderedSamples','noiseFloor','onsetThreshold','releaseThreshold','probability','inferenceMs','scoreAgeSamples','pendingWindows','droppedWindows','rejectedScores','referenceMatchBlocks','rejectedImpulses','echoGuard','modelReady','playbackActive']
+    HUD.detail(Object.fromEntries(fields.filter(k => Number.isFinite(d[k]) || typeof d[k] === 'boolean').map(k => [k,d[k]])))
+    if (['neural','adaptive','fixed'].includes(d.requestedMode)) HUD.detail({requestedVadMode:d.requestedMode})
+    if (d.fallbackReason === null || typeof d.fallbackReason === 'string' && /^[\w-]{1,64}$/.test(d.fallbackReason)) HUD.detail({fallbackReason:d.fallbackReason})
     HUD.record(d.kind,d)
     return
   }
