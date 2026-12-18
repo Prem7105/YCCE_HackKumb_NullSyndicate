@@ -39,9 +39,9 @@ class EnergyDetector {
   return Math.min(1, this.threshold * gain)
  }
 
- decide(rms, count, talking, playback, matched, peakPower) {
+ decide(rms, count, talking, playback, matched, peakPower, onset) {
   this.rms = rms
-  const onset = this.onsetThreshold, release = onset * .7
+  const release = onset * .7
   if (talking) {
    this.low = rms < release ? this.low + count : 0
    return this.low >= Math.ceil(sampleRate * this.silenceMs / 1000) ? 'end' : null
@@ -150,13 +150,13 @@ class PlaybackReference {
   return residual < .1*energy && residual < Math.min(.008,onset)**2*x.length
  }
 
- likelyLeakage(x, energy, onset) {
+ likelyLeakage(x, energy, onset, search) {
   const min = Math.max(x.length, Math.round(sampleRate*.008))
   if (!this.enabled || !this.recent() || x.length < 32 || min > this.maxDelay) return false
   if (this.delay === null || this.delay < min || !this.matchesLag(x, energy, this.delay, onset)) {
    // A quiet syllable can still match an established path. Require more
    // signal only when searching for a new delay.
-   if (energy < .003**2*x.length) return false
+   if (!search || energy < .003**2*x.length) return false
    const step = Math.ceil(sampleRate/4000)
    const coarse = this.bestLag(x, min, this.maxDelay, step)
    if (coarse === null) return false
@@ -551,10 +551,14 @@ class Duplex extends AudioWorkletProcessor {
    this.levelSamples %= levelPeriod
    this.emit('level', {rms})
   }
-  const matched = !this.talking && this.reference.likelyLeakage(x, sum, this.detector.onsetThreshold)
+  // Below the energy gate a new lag search cannot change the decision.
+  // Still check established paths and search at all levels for neural VAD.
+  const onset = this.detector.onsetThreshold
+  const search = rms > onset || this.neural.phase === 'ready'
+  const matched = !this.talking && this.reference.likelyLeakage(x, sum, onset, search)
   const neuralDecision = this.neural.tick(x, this.talking, this.detector, matched)
   const energyDecision = this.detector.decide(rms, x.length, this.talking,
-                                              this.reference.recent(), matched, peakPower)
+                                              this.reference.recent(), matched, peakPower, onset)
   const neural = this.neural.phase === 'ready'
   const decision = neural ? neuralDecision : energyDecision
   const candidate = neural ? this.neural.candidate : this.detector.candidateFrame

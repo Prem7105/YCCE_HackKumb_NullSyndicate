@@ -452,6 +452,30 @@ function echoTrials(enabled) {
  return falseStarts.length
 }
 
+function quietBackground() {
+ for(const mode of ['adaptive','fixed','neural']) {
+  const f = fixture()
+  begin(f)
+  f.send({kind:'vad.config',mode})
+  if(mode==='neural') f.ready()
+  reply(f,tutor(4096))
+  const ref = f.work.reference
+  const probe = ref.bestLag
+  let searches = 0
+  ref.bestLag = function(...args) {
+   searches++
+   return probe.apply(this,args)
+  }
+  const random = noise(531)
+  f.run(4,()=>.015*random())
+  assert.equal(searches>0,mode==='neural')
+  const previous = searches
+  f.block(student)
+  assert(searches>previous)
+  assert.equal(f.stats().renderedSamples,5*blockSize)
+ }
+}
+
 function longSession() {
  const f = fixture()
  const w = f.work
@@ -608,6 +632,7 @@ loadingTimeout()
 stalledInference()
 fallbackEvidence()
 saturation()
+quietBackground()
 longSession()
 const off = echoTrials(false)
 assert(echoTrials(true)<off)
