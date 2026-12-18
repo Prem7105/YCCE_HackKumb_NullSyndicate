@@ -123,6 +123,32 @@ class EvidenceCompatibility(unittest.IsolatedAsyncioTestCase):
             topics = {row["topic"] for row in csv.DictReader(source, delimiter="\t")}
         self.assertEqual(set(glossary), topics)
 
+    @unittest.skipUnless(Path("evaluation/attempt_import.py").exists(), "requires the evidence ledger importer")
+    async def test_evidence_importer_links_adapter_attempt_by_runtime_ids(self):
+        from evaluation.attempt_import import join_attempts
+        from evaluation.token_eval import MATCH_FIELDS, read_workload, template
+
+        http = FakeHTTP()
+        http.packet({"choices": [], "usage": {"prompt_tokens": 10, "total_tokens": 13}})
+        http.finish()
+        records = []
+        provider = CoreChat(http, {"Api-Subscription-Key": "test-key"},
+                            ("sarvam", "sarvam-105b-conversations", "", None),
+                            session_id="runtime-session", turn_id=4, on_attempt=records.append)
+        await collect(provider.stream_response([], 32))
+
+        workload, sha = read_workload(Path("evaluation/token_workload.example.json"))
+        run = template(workload, sha, "optimized")
+        run.update({key: "test" for key in MATCH_FIELDS})
+        run.update(source="synthetic", provider="sarvam", model="sarvam-105b-conversations")
+        run["turns"][0]["status"] = "ok"
+        mapping = [{"workload_id": workload[0]["id"], "session_id": "runtime-session",
+                    "turn_id": 4, "complete": True}]
+        joined, diagnostics = join_attempts(workload, sha, run, mapping, records)
+        self.assertEqual(joined["turns"][0]["attempts"], records)
+        self.assertIsNone(joined["turns"][0]["attempts"][0]["usage"]["output_tokens"])
+        self.assertFalse(diagnostics["complete_attempt_log"])
+
     async def test_evidence_scorer_accepts_records_and_keeps_unknown_totals_unknown(self):
         from evaluation.token_eval import MATCH_FIELDS, aggregate, read_workload, template
 
