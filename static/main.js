@@ -1,91 +1,452 @@
-const el=id=>document.getElementById(id), show=(id,v)=>el(id).textContent=v
-const samples=[]
-let ctx,stream,node,ws,turn=0,end,first,card='',log=[]
-const record=d=>log.push({...d,ms:performance.now()})
-function closeSession(){
- stream?.getTracks().forEach(t=>t.stop());node?.disconnect();ws?.close()
- if(ctx&&ctx.state!=='closed')ctx.close()
- el('play').disabled=true;el('apply').disabled=true;show('vad','Offline')
+'use strict'
+let current
+const presets = {
+  'Binary search':'binary search, sorted array, midpoint, low, high',
+  Electricity:'current, resistance, voltage, Ohm, ampere',
+  Mechanics:'velocity, acceleration, force, momentum'
 }
-el('stop').onclick=()=>{closeSession();show('status','Stopped · reload to restart')}
-el('save').onclick=()=>{
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(log,null,2)]))
- a.download='session.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+function elapsed(s) {
+  const n = s.start == null ? 0 : Math.floor((performance.now()-s.start)/1000)
+  return [Math.floor(n/60),n%60].map(v => String(v).padStart(2,'0')).join(':')
 }
-const send=d=>ws.send(JSON.stringify(d))
-el('go').onclick=async()=>{
- el('go').disabled=true
- try{
-  ctx=new AudioContext({sampleRate:16000,latencyHint:'interactive'});await ctx.resume()
-  if(ctx.sampleRate!==16000)throw Error('16 kHz unavailable')
-  await ctx.audioWorklet.addModule('audio.js')
-  const replay=!!el("clip").files.length
-  if(!replay)stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false,channelCount:1}})
-  node=new AudioWorkletNode(ctx,'duplex',{outputChannelCount:[1]})
-  const source=replay?ctx.createGain():ctx.createMediaStreamSource(stream)
-  if(replay){
-   const silent=ctx.createConstantSource();silent.offset.value=0;silent.connect(source);silent.start()
-   el('play').onclick=async()=>{
-    const file=el('clip').files[0];if(!file)return
-    const clip=ctx.createBufferSource()
-    clip.buffer=await ctx.decodeAudioData(await file.arrayBuffer());clip.connect(source)
-    record({file:file.name});clip.start()
-   }
-  }else el('clip').disabled=true
-  show('status','Connecting…')
-  ws=new WebSocket('ws://'+location.host+'/voice')
-  ws.onclose=()=>{closeSession();show('status',el('status').textContent+' · closed, reload')}
-  el('threshold').oninput=()=>node.port.postMessage({threshold:+el('threshold').value})
-  el('threshold').oninput()
-  el('apply').onclick=()=>{
-   const terms=el('terms').value.split(',').map(s=>s.trim()).filter(Boolean)
-   record({terms});send({event:'terms',terms});show('ack','Pending')
-  }
-  node.port.onmessage=({data:d})=>{
-   if(ws.readyState!==1)return
-   if(d.kind==='level'){el('meter').value=d.rms;return}
-   if(d.kind==='mic'){ws.send(d.a.buffer);return}
-   const sec=(d.frame+(d.offset||0))/16000, ts=ctx.getOutputTimestamp?.()
-   const output=ts?.performanceTime?ts.performanceTime+1000*(sec-ts.contextTime):null
-   record({...d,output})
-   if(d.kind==='speech_start'){
-    turn=d.turn;first=false;end=null;card='';show('card','');show('ttfa','—');show('vad','Speaking')
-    if(d.cut){
-     const ms=Math.round((ctx.baseLatency+(ctx.outputLatency||0))*1000)
-     record({turn,cut_buffer_estimate_ms:ms});show('cut','~'+ms+' ms')
+function send(s,event,fields={}) {
+  if (s === current && s.ws?.readyState === 1)
+    s.ws.send(JSON.stringify({event,...(s.strict ? {session:s.id} : {}),...fields}))
+}
+function logLine(s,who,text,kind='',replace=null) {
+  const log = el('log')
+  const follow = log.scrollHeight-log.scrollTop-log.clientHeight < 45
+  const article = replace || element('article')
+  const head = element('div')
+  head.append(element('b',who),element('time',elapsed(s)))
+  article.className = kind
+  article.replaceChildren(head)
+  let rest = String(text)
+  // Match literal terms without interpreting transcript text as HTML or a regex.
+  while (rest) {
+    const lower = rest.toLowerCase()
+    let index = rest.length, size = 0
+    for (const term of s.terms) {
+      const at = lower.indexOf(term.toLowerCase())
+      if (at >= 0 && at < index) { index = at; size = term.length }
     }
-    send({event:d.kind,turn})
-   }else if(d.kind==='speech_end'){
-    end=sec;show('vad','Listening');send({event:d.kind,turn})
-   }else if(d.kind==='first'&&turn===d.turn&&end!==null){
-    const ms=Math.round(1000*(sec-end+ctx.baseLatency+(ctx.outputLatency||0)))
-    samples.push(ms);if(samples.length>20)samples.shift()
-    const sorted=samples.slice().sort((a,b)=>a-b)
-    const quantile=p=>{
-     const i=p*(sorted.length-1),j=Math.floor(i)
-     return Math.round(sorted[j]+(i-j)*(sorted[Math.ceil(i)]-sorted[j]))
-    }
-    show('summary','Recent replies · '+samples.length+' / 20 · estimated p50 '+quantile(.5)+' ms · p95 '+quantile(.95)+' ms')
-    record({turn,ttfa_ms:ms});show('ttfa',ms+' ms');first=true;show('card',card)
-   }
+    article.append(rest.slice(0,index))
+    if (size) article.append(element('mark',rest.slice(index,index+size)))
+    rest = rest.slice(index+size)
   }
-  ws.onmessage=({data})=>{
-   const d=JSON.parse(data)
-   if(d.kind!=='pcm')record(d)
-   if(d.turn!==undefined&&d.turn!==turn)return
-   if(d.kind==='ready'){
-    el('play').disabled=!replay;show('status',replay?'Benchmark · no microphone':'Connected');show('vad','Listening');el('apply').disabled=false
-    el('lang').onchange=()=>send({event:'language',value:el('lang').value})
-    el('lang').onchange();source.connect(node);node.connect(ctx.destination)
-   }else if(d.kind==='error')show('status',d.text)
-   else if(d.kind==='ack')show('ack','Applied')
-   else if(d.kind.startsWith('transcript.')){
-    show('words',d.text);show('stage',d.kind+' · '+(d.detected||'unknown'));show('language',d.lang)
-   }else if(d.kind==='card'){card=d.text;if(first)show('card',card)}
-   else if(d.kind==='pcm'){
-    const bytes=Uint8Array.from(atob(d.audio),c=>c.charCodeAt(0))
-    node.port.postMessage({turn,audio:new Int16Array(bytes.buffer)})
-   }
+  if (!replace) {
+    el('empty')?.remove()
+    log.append(article)
   }
- }catch(e){show('status',e.message);closeSession()}
+  if (follow) log.scrollTop = log.scrollHeight
+  return article
 }
+function interrupt(s) {
+  if (s.playing || s.legacyStarted) Notes.add({turn:s.turn,clause:s.playing?.clause,incomplete:true})
+  s.legacyStarted = false
+  s.playing = null
+  Visuals.onPlaybackCut()
+}
+function closeSession(s,message='Ended') {
+  if (!s || current !== s) return
+  current = null
+  interrupt(s)
+  clearInterval(s.clock)
+  clearTimeout(s.connectTimeout)
+  s.worker?.terminate()
+  s.stream?.getTracks().forEach(t => t.stop())
+  s.node?.disconnect()
+  s.ws?.close()
+  if (s.ctx?.state && s.ctx.state !== 'closed') s.ctx.close()
+  HUD.stop()
+  HUD.record('session.close')
+  el('status').className = ''
+  show('status','Offline')
+  show('activity',message)
+  show('vad','Off')
+  el('play').onclick = null
+  show('notice','Starting sends speech and questions to Sarvam. Use a headset.')
+  for (const id of ['go','clip']) el(id).disabled = false
+  el('go').hidden = false
+  el('stop').hidden = el('mute').hidden = true
+  for (const id of ['apply','play','hint','mode']) el(id).disabled = true
+  el('clip').value = ''
+  el('clip').onchange()
+  if (s.pending) show('ack','Update unconfirmed')
+}
+function ready(s,d) {
+  if (s.ready) return
+  clearTimeout(s.connectTimeout)
+  if (d.session != null) {
+    s.id = d.session
+    s.strict = true
+    HUD.reset(s.id,s.replay)
+    Visuals.reset(s.id,0)
+  }
+  const track = s.stream?.getAudioTracks()[0]
+  if (track && track.readyState !== 'live') return closeSession(s,'Microphone disconnected')
+  if (s.ctx.state !== 'running') return closeSession(s,'Audio suspended. Start again.')
+  s.ready = true
+  s.start = performance.now()
+  HUD.record('ready',{provider:d.provider})
+  HUD.record('visuals',{mode:el('visual').checked ? 'enabled' : 'disabled'})
+  s.clock = setInterval(() => show('timer',elapsed(s)),500)
+  // Each connection owns a fresh worklet with no previous session.
+  s.node.port.postMessage({kind:'session.init',session:s.id,previousSession:null})
+  s.node.port.postMessage({kind:'config',session:s.id,threshold:+el('threshold').value})
+  el('lang').onchange()
+  s.source.connect(s.node)
+  s.node.connect(s.ctx.destination)
+  show('status',s.replay ? 'Replay' : 'Live')
+  el('status').className = s.replay ? '' : 'live'
+  show('activity',s.replay ? 'WAV replay' : 'Listening')
+  show('notice',s.replay ? 'No microphone · Run clip in Settings' : 'Interrupt anytime · Alt + M to mute')
+  show('vad','Listening')
+  el('mute').hidden = s.replay
+  el('play').disabled = !s.replay
+  el('apply').disabled = false
+  el('practice').hidden = !d.features?.modes
+  el('mode').disabled = false
+  const settings = track?.getSettings()
+  const device = settings ? 'Echo cancellation '+(settings.echoCancellation ?? 'unknown')+' · Noise suppression '+(settings.noiseSuppression ?? 'unknown') : 'Replay · no microphone'
+  show('device',device)
+  HUD.detail({device})
+  if (el('terms').value.trim() || el('subject').value !== 'Open lesson') applyTerms()
+}
+function applyTerms() {
+  const s = current
+  if (!s?.ready || s.pending) return
+  const raw = el('terms').value.trim()
+  const terms = raw ? raw.split(',').map(x => x.trim()) : []
+  if (terms.length > 50 || terms.some(t => !t || [...t].length > 64)) return show('ack','Use up to 50 nonempty terms of 1–64 characters.')
+  if (new Set(terms.map(t => t.toLowerCase())).size !== terms.length) return show('ack','Remove duplicate terms.')
+  const topic = el('subject').value
+  s.pending = {terms,topic,revision:++s.revision}
+  el('apply').disabled = true
+  show('ack','Pending · '+(terms.join(', ') || 'clear vocabulary'))
+  HUD.record('terms',s.pending)
+  send(s,'terms',s.pending)
+}
+function receive(s,d) {
+  if (typeof d?.kind !== 'string') return
+  if (d.kind === 'ready') return ready(s,d)
+  if (!s.ready && d.kind === 'error') return closeSession(s,d.text || 'Connection failed')
+  const answer = ['visual','card','pcm','transcript.partial','transcript.final','snapshot','clause','correction'].includes(d.kind)
+  if (!s.ready || ((d.session != null || s.strict) && d.session !== s.id) ||
+      ((answer || d.turn != null) && d.turn !== s.turn)) return HUD.record('packet.drop',d)
+  if (d.kind === 'pcm') {
+    if (s.strict && (!Number.isSafeInteger(d.clause) || d.clause < 0 || (d.end != null && typeof d.end !== 'boolean'))) return HUD.record('packet.drop',d)
+    const bytes = Uint8Array.from(atob(d.audio ?? ''),c => c.charCodeAt(0))
+    const pcm = new Int16Array(bytes.buffer)
+    const packet = {kind:'pcm',turn:d.turn,audio:pcm}
+    if (d.session != null) packet.session = d.session
+    if (d.clause != null) Object.assign(packet,{clause:d.clause,end:d.end === true})
+    s.node.port.postMessage(packet,[pcm.buffer])
+    if (!s.pcm) {
+      s.pcm = true
+      HUD.record('pcm.first',d)
+      if (s.end != null) HUD.detail({firstPcmAfterVadMs:Math.round(performance.now()-s.end)})
+    }
+    if (d.text && d.clause != null) clauseText(s,d)
+    return
+  }
+  HUD.record(d.kind,d)
+  switch (d.kind) {
+    case 'error':
+      show('activity',d.text || 'Provider error')
+      if (s.pending && (d.revision == null || s.pending.revision === d.revision)) {
+        show('ack','Update failed')
+        s.pending = null
+        el('apply').disabled = false
+      }
+      if (d.fatal) closeSession(s,d.text)
+      break
+    case 'ack':
+      if (!s.pending || (d.revision != null && d.revision !== s.pending.revision) || (d.event && d.event !== 'terms')) break
+      if (d.ok !== false) {
+        const {topic,terms} = s.pending
+        if (el('topic').textContent !== topic) invalidate(s)
+        show('topic',topic)
+        s.terms = terms
+        show('confirmed','Confirmed · '+(terms.join(', ') || 'none'))
+        show('count',terms.length+'/50')
+      }
+      show('ack',d.ok === false ? 'Update rejected' : 'Applied')
+      s.pending = null
+      el('apply').disabled = false
+      break
+    case 'transcript.partial':
+    case 'transcript.final':
+      if (s.final || typeof d.text !== 'string') break
+      s.final = d.kind === 'transcript.final'
+      s.partial = logLine(s,'You',d.text,s.final ? '' : 'partial',s.partial)
+      show('detected',d.detected || 'Unknown')
+      if (d.lang) { show('language',d.lang); Notes.lang(d.lang) }
+      if (s.final && d.text.trim()) Notes.add({turn:s.turn,prompt:d.text})
+      if (s.final && s.end != null) HUD.detail({finalDelayMs:Math.round(performance.now()-s.end)})
+      break
+    case 'clause': clauseText(s,d); break
+    case 'correction': Visuals.clear(); break
+    case 'snapshot':
+      if (d.confirmed === true && d.corrected) Visuals.clear()
+      Notes.update(d)
+      break
+    case 'card':
+    case 'visual':
+      if (d.clause == null && d.kind === 'card' && !s.strict) {
+        if (!s.invalid) Visuals.queueScene({...d,session:s.id,clause:0})
+      } else if (!s.invalid) {
+        if (d.spoken) clauseText(s,{...d,text:d.spoken})
+        Visuals.queueScene(d)
+      }
+      break
+    case 'usage':
+    case 'metrics':
+      HUD.detail(Object.fromEntries(['input_tokens','output_tokens','cost','stt_ms','llm_ms','tts_ms','queueDepth','staleSamples']
+        .filter(k => Number.isFinite(d[k])).map(k => [k,d[k]])))
+  }
+}
+function invalidate(s) {
+  Visuals.reset(s.id,s.turn)
+  s.invalid = true
+}
+function clauseText(s,d) {
+  if (!Number.isSafeInteger(d.clause) || typeof d.text !== 'string') return
+  if (s.playing?.clause === d.clause) {
+    if (!s.playing.text) {
+      s.playing.text = d.text
+      logLine(s,'Aaroh',d.text)
+    }
+  } else if (s.texts.size < 32) s.texts.set(d.clause,d.text)
+}
+function vadWindow(s,d) {
+  if (s.failed || !Number.isSafeInteger(d.sequence) || d.sequence <= s.sequence) return
+  function fail() {
+    if (current !== s) return
+    s.failed = true
+    s.worker?.terminate()
+    show('notice','Neural VAD unavailable · check energy fallback')
+    s.node.port.postMessage({kind:'vad.error'})
+  }
+  try {
+    if (!s.worker) {
+      s.worker = new Worker('vad-worker.js')
+      s.worker.onerror = fail
+      s.worker.onmessage = ({data:r}) => {
+        if (s !== current || s.failed || (r.session != null && r.session !== s.id)) return
+        if (r.kind === 'error' || r.kind === 'vad.error') return fail()
+        if (r.kind !== 'vad.score' || !s.windows.has(r.sequence) || r.sequence <= s.score ||
+            !Number.isFinite(r.probability) || r.probability < 0 || r.probability > 1) return
+        s.score = r.sequence
+        for (const seq of s.windows) if (seq <= r.sequence) s.windows.delete(seq)
+        s.node.port.postMessage(r)
+      }
+    }
+    if (s.windows.size >= 8) return fail()
+    s.sequence = d.sequence
+    s.windows.add(d.sequence)
+    s.worker.postMessage({...d,session:s.id})
+  } catch { fail() }
+}
+function worklet(s,d) {
+  if (!s.ready || (d.session != null && d.session !== s.id)) return
+  if (d.kind === 'level') return HUD.level(d.outputRms || d.rms)
+  if (d.kind === 'vad.window') return vadWindow(s,d)
+  if (d.kind === 'speech_start') {
+    if (!Number.isSafeInteger(d.turn) || d.turn <= s.turn) return
+    const cut = d.cut || (s.playing && s.strict)
+    interrupt(s)
+    if (!s.final) s.partial?.remove()
+    Object.assign(s,{turn:d.turn,partial:null,final:false,end:null,pcm:false,invalid:false})
+    s.texts.clear()
+    send(s,'speech_start',{turn:s.turn})
+    HUD.begin(s.turn)
+    HUD.record('vad.speech_start',d)
+    Visuals.reset(s.id,s.turn,true)
+    if (cut) {
+      if (s.lastCut !== s.turn-1) HUD.cutoff(d)
+      logLine(s,'Ⅱ Interrupted','','interruption')
+    }
+    show('activity',cut ? 'Interrupted' : 'Listening')
+    show('vad','Speech')
+    return
+  }
+  const receipt = ['playback.start','playback.complete','playback.cut'].includes(d.kind)
+  if (receipt && (d.session !== s.id || !Number.isSafeInteger(d.clause) || d.clause < 0 ||
+      !Number.isSafeInteger(d.frame) || d.frame < 0 || !Number.isSafeInteger(d.offset ?? 0) || d.offset < 0)) return HUD.record('packet.drop',d)
+  if (d.turn !== s.turn) {
+    if (d.kind === 'playback.cut' && d.turn === s.turn-1 && s.lastCut !== d.turn) {
+      forward(s,d)
+      HUD.cutoff(d)
+    } else HUD.record('packet.drop',d)
+    return
+  }
+  if (d.kind === 'mic') {
+    if (s.ws.readyState === 1) s.ws.send(d.a.buffer)
+    return
+  }
+  if (d.kind === 'speech_end') {
+    send(s,'speech_end',{turn:s.turn})
+    s.end = performance.now()
+    HUD.speechEnd(s.ctx,d)
+    HUD.record('vad.speech_end',d)
+    show('vad','Listening')
+    show('activity','Thinking…')
+  } else if (d.kind === 'first' || d.kind === 'playback.start') {
+    if (s.lastCut === s.turn) return HUD.record('packet.drop',d)
+    const audible = HUD.first(s.ctx,d)
+    show('activity',s.strict ? 'Speaking' : 'Reply started')
+    if (d.kind === 'first') {
+      if (!s.strict && !s.invalid) {
+        s.legacyStarted = true
+        Visuals.onPlaybackStart({...d,session:s.id,clause:0},audible)
+      }
+      return
+    }
+    if (!Visuals.onPlaybackStart(d,audible)) return HUD.record('packet.drop',d)
+    forward(s,d)
+    const text = s.texts.get(d.clause) || d.text
+    s.texts.delete(d.clause)
+    s.playing = {clause:d.clause,text}
+    if (text) logLine(s,'Aaroh',text)
+  } else if (d.kind === 'playback.complete') {
+    if (s.playing?.clause !== d.clause) return HUD.record('packet.drop',d)
+    forward(s,d)
+    const caption = Visuals.complete(d)
+    Notes.add({...s.playing,turn:s.turn,caption})
+    s.playing = null
+    show('activity','Listening')
+  } else if (d.kind === 'playback.cut') {
+    if (s.lastCut === d.turn || (s.playing && s.playing.clause !== d.clause)) return HUD.record('packet.drop',d)
+    forward(s,d)
+    HUD.cutoff(d)
+    interrupt(s)
+    show('activity','Interrupted')
+  } else if (d.kind === 'metrics') receive(s,d)
+}
+function forward(s,d) {
+  const {turn,clause,frame,offset=0} = d
+  if (d.kind === 'playback.cut') s.lastCut = turn
+  // Start and cut are telemetry. Only completion acknowledges delivered content.
+  send(s,d.kind,{session:d.session,turn,clause,frame,offset})
+  HUD.record(d.kind,d)
+}
+async function start() {
+  if (current) return
+  if (!window.isSecureContext) return show('activity','Use localhost or HTTPS for audio')
+  const replay = !!el('clip').files.length
+  const s = current = {replay,id:crypto.randomUUID(),turn:0,terms:[],revision:0,texts:new Map(),windows:new Set(),sequence:-1,score:-1}
+  HUD.reset(s.id,replay)
+  Notes.reset()
+  Visuals.reset(s.id,0)
+  el('log').replaceChildren()
+  el('clip').disabled = el('go').hidden = true
+  el('stop').hidden = false
+  show('mute','Mute mic')
+  show('topic','Open lesson')
+  show('count','—/50')
+  show('ack','')
+  show('confirmed','No confirmed terms')
+  show('device','')
+  show('timer','00:00')
+  show('detected','—')
+  show('status',replay ? 'Replay' : 'Connecting…')
+  show('activity',replay ? 'Preparing replay' : 'Allow microphone access')
+  try {
+    const ctx = s.ctx = new AudioContext({sampleRate:16000,latencyHint:'interactive'})
+    await ctx.resume()
+    if (current !== s) return
+    if (ctx.sampleRate !== 16000 || ctx.state !== 'running') throw Error('16 kHz audio unavailable')
+    ctx.onstatechange = () => {
+      if (ctx.state !== 'running') closeSession(s,'Audio suspended. Start again.')
+    }
+    await ctx.audioWorklet.addModule('audio.js')
+    if (current !== s) return
+    if (!replay) {
+      const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false,channelCount:1}})
+      if (current !== s) return stream.getTracks().forEach(t => t.stop())
+      s.stream = stream
+      stream.getAudioTracks()[0].onended = () => closeSession(s,'Microphone disconnected')
+      s.source = ctx.createMediaStreamSource(stream)
+    } else {
+      s.source = ctx.createGain()
+      const silent = ctx.createConstantSource()
+      silent.offset.value = 0
+      silent.connect(s.source)
+      silent.start()
+      el('play').onclick = async () => {
+        el('play').disabled = true
+        try {
+          const clip = ctx.createBufferSource()
+          clip.buffer = await ctx.decodeAudioData(await el('clip').files[0].arrayBuffer())
+          if (current !== s) return
+          clip.connect(s.source)
+          clip.onended = () => { if (current === s) el('play').disabled = false }
+          HUD.record('replay.start')
+          clip.start()
+        } catch { closeSession(s,'Unable to decode WAV') }
+      }
+    }
+    const node = s.node = new AudioWorkletNode(ctx,'duplex',{outputChannelCount:[1]})
+    node.onprocessorerror = () => closeSession(s,'Audio processor failed')
+    node.port.onmessage = ({data}) => { if (current === s) worklet(s,data) }
+    const ws = s.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://')+location.host+'/voice')
+    s.connectTimeout = setTimeout(() => closeSession(s,'Provider connection timed out'),20000)
+    ws.onclose = () => closeSession(s,'Connection closed. Start again.')
+    ws.onmessage = ({data}) => {
+      if (current !== s) return
+      try { receive(s,JSON.parse(data)) }
+      catch { HUD.record('error'); show('notice','Invalid server message') }
+    }
+  } catch (e) {
+    closeSession(s,({NotAllowedError:'Microphone permission denied',NotFoundError:'No microphone found'})[e.name] || e.message)
+  }
+}
+el('go').onclick = start
+el('stop').onclick = () => closeSession(current)
+window.addEventListener('pagehide',() => closeSession(current))
+el('mute').onclick = () => {
+  const track = current?.stream?.getAudioTracks()[0]
+  if (!track) return
+  track.enabled = !track.enabled
+  show('mute',track.enabled ? 'Mute mic' : 'Unmute mic')
+  show('status',track.enabled ? 'Live' : 'Muted')
+  el('status').className = track.enabled ? 'live' : ''
+}
+el('lang').onchange = () => {
+  const value = el('lang').value
+  show('language',value === 'auto' ? 'Auto' : value)
+  if (current?.ready) {
+    send(current,'language',{value})
+    HUD.record('language',{lang:value})
+    Notes.lang(value)
+  }
+}
+el('threshold').oninput = () => current?.node?.port.postMessage({threshold:+el('threshold').value})
+el('clip').onchange = () => {
+  const replay = el('clip').files.length
+  show('go',replay ? 'Start replay' : 'Start live session')
+  show('status',replay ? 'Replay selected' : 'Offline')
+}
+el('subject').onchange = () => { el('terms').value = presets[el('subject').value] || '' }
+el('apply').onclick = applyTerms
+el('visual').onchange = () => {
+  if (current) {
+    Visuals.clear()
+    HUD.record('visuals',{mode:el('visual').checked ? 'enabled' : 'disabled'})
+  }
+}
+el('mode').onchange = () => send(current,'mode',{value:el('mode').value})
+el('hint').onclick = () => {
+  send(current,'hint',{turn:current.turn})
+  el('hint').disabled = true
+}
+for (const id of ['settings','topicButton','details']) el(id).onclick = () => {
+  el('panel').showModal()
+  el(id === 'details' ? 'summary' : 'subject').scrollIntoView({block:'nearest'})
+}
+document.addEventListener('keydown',e => {
+  if (!e.altKey || e.repeat) return
+  const id = {KeyM:'mute',KeyE:'stop',KeyS:'go'}[e.code]
+  if (id && !el(id).hidden) { e.preventDefault(); el(id).click() }
+})
