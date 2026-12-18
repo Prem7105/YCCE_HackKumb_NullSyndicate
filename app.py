@@ -21,7 +21,7 @@ from urllib.parse import urlparse
 import httpx
 from dotenv import dotenv_values
 import websockets
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketException
@@ -43,6 +43,7 @@ from session import Session
 from visual_state import (
     ALGORITHM_CODE, ALGORITHM_COMPLEXITY, SceneError, SearchCursor, build_scene, describe_scene, validate_scene,
 )
+from storage import SessionStore, TTLCache, configured_db_path, rag_cache_key, sqlite_enabled
 from tutor import tutor
 
 LOG = logging.getLogger(__name__)
@@ -86,6 +87,16 @@ async def lifespan(application):
             os.environ[name] = value
             temporary.append(name)
     warmup = None
+    session_store = None
+    ttl_cache = TTLCache(max_items=256, default_ttl=300.0)
+    application.state.cache = ttl_cache
+    if sqlite_enabled():
+        try:
+            session_store = SessionStore(configured_db_path())
+        except Exception as exc:
+            LOG.warning("SQLite session store unavailable (%s)", type(exc).__name__)
+            session_store = None
+    application.state.session_store = session_store
     try:
         async with chat_http_client() as http:
             application.state.chat_http = http
@@ -98,6 +109,9 @@ async def lifespan(application):
                     await stop_tasks([warmup])
                 del application.state.chat_http
     finally:
+        if session_store is not None:
+            session_store.close()
+        application.state.session_store = None
         for name in temporary:
             os.environ.pop(name, None)
 
@@ -834,11 +848,13 @@ def context_services():
 
 
 class VoiceConnection:
-    def __init__(self, ui, headers, http, make_recognition=None, *, context_api=None):
+    def __init__(self, ui, headers, http, make_recognition=None, *, context_api=None, store=None, cache=None):
         self.ui = ui
         self.headers = headers
         self.http = http
         self.make_recognition = make_recognition or recognition_factory
+        self.store = store
+        self.cache = cache
         services = context_api if context_api is not None else context_services()
         self.resolve_context = self.build_context = None
         memory = None
@@ -2550,8 +2566,13 @@ class VoiceConnection:
                 "recent_concepts": list(state.recent_concepts)[-4:], "limit": 2,
             }
             started = perf_counter()
+            cache_key = rag_cache_key(request) if self.cache is not None else None
             try:
-                result = await bounded_work(RAG_POOL, RAG_SLOTS, RAG_TIMEOUT, retrieve_optional, request)
+                result = self.cache.get(cache_key) if cache_key is not None else None
+                if result is None:
+                    result = await bounded_work(RAG_POOL, RAG_SLOTS, RAG_TIMEOUT, retrieve_optional, request)
+                    if result is not None and cache_key is not None:
+                        self.cache.set(cache_key, result)
                 if result is not None:
                     retrieval = RetrievalResult.model_validate(result).model_dump()
             except (TimeoutError, ProviderFailure):
@@ -2999,20 +3020,83 @@ class VoiceConnection:
             raise
         finally:
             state.finish_ledger(turn, completion_status)
+            self._persist_turn(turn, completion_status)
             if state.usage is usage:
                 self.mark("usage.updated", turn, usage=usage.snapshot())
 
+    def _persist_start(self):
+        if self.store is None:
+            return
+        try:
+            self.store.start_session(self.state.id, language=self.state.language)
+            self.store.record_event(self.state.id, "session.start", turn=0, payload={"language": self.state.language})
+        except Exception as exc:
+            LOG.warning("SQLite start_session failed (%s)", type(exc).__name__)
+
+    def _persist_turn(self, turn, completion_status):
+        if self.store is None:
+            return
+        try:
+            snapshot = self.state.memory.public_snapshot() if self.state.memory is not None else None
+            self.store.update_session(
+                self.state.id,
+                language=self.state.language,
+                turns=self.state.turn,
+                input_bytes=self.input_bytes,
+                output_samples=self.audio_out_samples,
+                stale_drops=self.stale,
+                active_topic=self.state.topic or None,
+                snapshot=snapshot,
+            )
+            self.store.record_event(
+                self.state.id,
+                "turn.done",
+                turn=turn,
+                payload={"status": completion_status, "language": self.state.language},
+            )
+        except Exception as exc:
+            LOG.warning("SQLite turn persist failed (%s)", type(exc).__name__)
+
+    def _persist_end(self, status="closed"):
+        if self.store is None:
+            return
+        try:
+            snapshot = self.state.memory.public_snapshot() if self.state.memory is not None else None
+            self.store.update_session(
+                self.state.id,
+                status=status,
+                language=self.state.language,
+                turns=self.state.turn,
+                input_bytes=self.input_bytes,
+                output_samples=self.audio_out_samples,
+                stale_drops=self.stale,
+                active_topic=self.state.topic or None,
+                snapshot=snapshot,
+                ended=True,
+            )
+            self.store.record_event(
+                self.state.id,
+                "session.end",
+                turn=self.state.turn,
+                payload={"status": status, "turns": self.state.turn, "language": self.state.language},
+            )
+        except Exception as exc:
+            LOG.warning("SQLite end_session failed (%s)", type(exc).__name__)
+
     async def run(self):
+        self._persist_start()
+        end_status = "closed"
         jobs = [asyncio.create_task(operation()) for operation in (self.reader, self.writer, self.recognition)]
         try:
             done, _ = await asyncio.wait(jobs, return_when=asyncio.FIRST_COMPLETED)
             for job in done:
                 job.result()
         except (WebSocketDisconnect, RuntimeError, TimeoutError, ProviderFailure, OSError):
-            pass
+            end_status = "error"
         finally:
             self.state.closed = True
             await stop_tasks(jobs)
+            self._persist_end(end_status)
             await self.state.close()
 
 
@@ -3091,8 +3175,12 @@ async def session(ui: WebSocket):
         await ui.close(code=1011)
         return
     pooled = getattr(ui.app.state, "chat_http", None)
+    store = getattr(ui.app.state, "session_store", None)
+    cache = getattr(ui.app.state, "cache", None)
     async with (nullcontext(pooled) if pooled is not None else chat_http_client()) as http:
         connection = VoiceConnection(ui, {"Api-Subscription-Key": key}, http)
+        connection.store = store
+        connection.cache = cache
         connection.mark("session.start")
         await connection.run()
     try:
@@ -3123,6 +3211,81 @@ async def readiness():
         "status": "ready" if live else "configured", "checks": observed,
         "stt": "sarvam", "tts": "sarvam", "chat": chat[0], "live_provider_verified": live,
     })
+
+
+def _is_local_admin_request(request: Request) -> bool:
+    """Allow local loopback calls (with or without Origin) and reject foreign origins."""
+    raw_origin = request.headers.get("origin", "").strip()
+    if raw_origin:
+        try:
+            origin = urlparse(raw_origin)
+        except ValueError:
+            return False
+        local = (
+            origin.scheme in {"http", "https"}
+            and origin.hostname in {"localhost", "127.0.0.1"}
+            and origin.netloc == request.headers.get("host")
+            and not origin.path and not origin.query and not origin.fragment
+        )
+        return local or _https_origin_key(raw_origin) in deployed_origins()
+    client_host = request.client.host if request.client else ""
+    return client_host in {"127.0.0.1", "::1", "localhost", "testclient"}
+
+
+def _require_store(request: Request) -> SessionStore:
+    if not _is_local_admin_request(request):
+        raise HTTPException(status_code=403, detail="Forbidden origin")
+    store = getattr(request.app.state, "session_store", None)
+    if store is None:
+        raise HTTPException(status_code=503, detail="SQLite session store is disabled")
+    return store
+
+
+def _require_cache(request: Request) -> TTLCache:
+    if not _is_local_admin_request(request):
+        raise HTTPException(status_code=403, detail="Forbidden origin")
+    cache = getattr(request.app.state, "cache", None)
+    if cache is None:
+        raise HTTPException(status_code=503, detail="Cache is unavailable")
+    return cache
+
+
+@app.get("/api/sessions", tags=["sessions"])
+async def list_sessions(request: Request, limit: int = 25, offset: int = 0):
+    store = _require_store(request)
+    return {
+        "sessions": store.list_sessions(limit=limit, offset=offset),
+        "stats": store.stats(),
+    }
+
+
+@app.get("/api/sessions/{session_id}", tags=["sessions"])
+async def get_session_detail(session_id: str, request: Request, event_limit: int = 100):
+    store = _require_store(request)
+    item = store.get_session(session_id, event_limit=event_limit)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return item
+
+
+@app.delete("/api/sessions/{session_id}", tags=["sessions"])
+async def delete_session(session_id: str, request: Request):
+    store = _require_store(request)
+    if not store.delete_session(session_id):
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"deleted": True, "id": session_id}
+
+
+@app.get("/api/cache/stats", tags=["cache"])
+async def cache_stats(request: Request):
+    return _require_cache(request).stats()
+
+
+@app.post("/api/cache/clear", tags=["cache"])
+async def cache_clear(request: Request):
+    cache = _require_cache(request)
+    cleared = cache.clear()
+    return {"cleared": cleared, "stats": cache.stats()}
 
 
 app.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True))

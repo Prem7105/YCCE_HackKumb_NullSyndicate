@@ -15,3 +15,7 @@ evaluation/private/
 *.gguf
 *.safetensors
 .vscode/
+*.db
+*.db-wal
+*.db-shm
+data/
