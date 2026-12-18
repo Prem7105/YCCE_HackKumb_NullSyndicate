@@ -225,6 +225,20 @@ function receive(s,d) {
   }
   HUD.record(d.kind,d)
   switch (d.kind) {
+    case 'playback.cut':
+      if (d.reason === 'provider_failure' && d.turn === s.turn) {
+        // No worklet command can flush a server-cancelled turn while retaining its session.
+        s.invalid = true
+        s.texts.clear()
+        if (!s.final) s.partial?.remove()
+        s.partial = null
+        clearHint(s,'Reply interrupted by provider failure')
+        logLine(s,'Ⅱ Provider interrupted playback','','interruption')
+        HUD.record('server.playback.cut',{...d,source:'provider_failure'})
+        closeSession(s,'Provider interrupted playback · start a fresh session')
+      }
+      // A barge-in notification acknowledges the old turn already cut by the worklet.
+      break
     case 'error':
       show('activity',d.text || 'Provider error')
       if (s.hintPending && /hint/.test(d.code || '')) {
