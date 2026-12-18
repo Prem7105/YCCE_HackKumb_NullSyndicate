@@ -67,7 +67,7 @@ from a merged live test:
    and playback; correction attempted/missed counts. All required measurements
    stay pending until actually completed.
 8. Run:
-   
+
        python -m evaluation.release_check evaluation/private/release.json
 
    Exit 2 means incomplete/failed evidence; exit 0 only means complete for

@@ -61,4 +61,3 @@ class VocabularyTimeoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(event['revision'], 2)
         self.assertIsNone(event.get('turn'))
         self.assertEqual(connection.state.terms, ['old'])
-
