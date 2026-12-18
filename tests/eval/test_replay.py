@@ -8,7 +8,7 @@ import wave
 from pathlib import Path
 
 import bench
-from run_eval import CHUNK_FRAMES, digest, load_workload, local_endpoint, pace_pcm, run_trial, score_rows
+from run_eval import CHUNK_FRAMES, digest, load_workload, local_endpoint, pace_pcm, phase_deadline, run_trial, score_rows
 
 
 class Socket:
@@ -16,6 +16,8 @@ class Socket:
         self.q = asyncio.Queue()
         self.q.put_nowait(json.dumps({"kind": "ready", "session": "s1", "sample_rate": 16000}))
         self.sent = []
+        self.final_received = False
+        self.after_final = asyncio.Event()
         self.ack, self.final, self.pcm, self.stale, self.error = ack, final, pcm, stale, error
 
     async def send(self, data):
@@ -32,7 +34,7 @@ class Socket:
             await self.q.put(json.dumps(payload))
         elif event["event"] == "speech_end":
             if self.error:
-                await self.q.put(json.dumps({"kind": "error", "code": "provider_timeout"}))
+                await self.q.put(json.dumps({"kind": "error", "session": "s1", "code": "provider_timeout"}))
                 return
             if self.stale:
                 await self.q.put(json.dumps({"kind": "pcm", "session": "old", "turn": 1, "audio": "AQI="}))
@@ -44,7 +46,12 @@ class Socket:
                                              "audio": base64.b64encode(b"\x01\x02").decode()}))
 
     async def recv(self):
-        return await self.q.get()
+        if self.final_received:
+            self.after_final.set()
+        raw = await self.q.get()
+        if json.loads(raw)["kind"] == "transcript.final":
+            self.final_received = True
+        return raw
 
 
 def job():
@@ -93,11 +100,62 @@ class ReplayTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(score_rows([r])[0]["on"])
 
     async def test_timeout_preserves_transcript(self):
-        r = await run_trial(Socket(pcm=False), job(), timeout=0.02)
+        ws = Socket(pcm=False)
+        async def deadline(awaitable, timeout, phase):
+            if phase != "final_and_pcm":
+                return await awaitable
+            # No tiny real wall-clock deadline on ready / ack / pacing.
+            # Observe consumer requesting the next message after parsing final,
+            # then simulate only the final/PCM deadline. The watchdog is for
+            # a broken test synchronization, not the measured replay deadline.
+            await asyncio.wait_for(ws.after_final.wait(), 1)
+            return await phase_deadline(awaitable, timeout, phase)
+        before = asyncio.all_tasks()
+        r = await run_trial(ws, job(), timeout=0.02, deadline=deadline)
+        self.assertEqual(asyncio.all_tasks(), before)
         self.assertEqual(r["status"], "timeout")
+        self.assertEqual(r["timeout_phase"], "final_and_pcm")
         self.assertEqual(r["transcript"], "Dijkstra algorithm")
         self.assertIsNone(r["ttfa_ms"])
         self.assertEqual(score_rows([r])[0]["status"], "timeout")
+
+    async def test_pacing_timeout_does_not_invent_transcript(self):
+        ws = Socket(pcm=False)
+        async def stalled_sleep(_):
+            await asyncio.Event().wait()
+        async def deadline(awaitable, timeout, phase):
+            if phase == "audio_pacing":
+                return await phase_deadline(awaitable, timeout, phase)
+            return await awaitable
+        before = asyncio.all_tasks()
+        r = await run_trial(ws, job(), timeout=0.02, deadline=deadline, sleep=stalled_sleep)
+        self.assertEqual(r["status"], "timeout")
+        self.assertEqual(r["timeout_phase"], "audio_pacing")
+        self.assertIsNone(r["transcript"])
+        self.assertNotIn("speech_end", [json.loads(x)["event"] for x in ws.sent if isinstance(x, str)])
+        self.assertEqual(asyncio.all_tasks(), before)
+
+    async def test_revision_required_for_verified_ack(self):
+        class NoRevision(Socket):
+            async def recv(self):
+                data = json.loads(await super().recv())
+                if data["kind"] == "ack":
+                    data.pop("revision")
+                return json.dumps(data)
+        r = await run_trial(NoRevision(), job(), timeout=0.1)
+        self.assertFalse(r["ack_verified"])
+        self.assertEqual(r["status"], "error")
+
+    async def test_unscoped_ack_cannot_verify_vocabulary(self):
+        class NoSession(Socket):
+            async def recv(self):
+                data = json.loads(await super().recv())
+                if data["kind"] == "ack":
+                    data.pop("session")
+                return json.dumps(data)
+        r = await run_trial(NoSession(), job(), timeout=0.02)
+        self.assertFalse(r["ack_verified"])
+        self.assertEqual(r["timeout_phase"], "vocabulary_ack")
 
     async def test_error(self):
         r = await run_trial(Socket(error=True), job(), timeout=0.1)

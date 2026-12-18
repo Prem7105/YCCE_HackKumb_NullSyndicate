@@ -107,3 +107,22 @@ matched experiment with one provider/model to establish the same-model
 comparison. Use the existing compare command with the two -joined files
 only when both linkage reports are ready. Unknown provider totals remain
 null; a ready linkage is not proof of complete usage. No schema change.
+
+### Direct Core snapshot validation (integrated candidate)
+
+Supply an array with the latest snapshot state for each of the three runtime
+sessions, retaining only session, revision, evaluation_mode, token_ledger and
+token_attempts. Export after each session's final turn settles. Core ledger is
+bounded, so do not wait across unrelated sessions or overwrite earlier captures.
+Use the explicit workload mapping and arm template with actual status and
+route from Core; keep independent quality review and elapsed metadata.
+Replace --ledger with --core-snapshots in the command above:
+
+    python -m evaluation.attempt_import --workload evaluation/token_workload.example.json --run evaluation/private/baseline.json --mapping evaluation/private/baseline-map.json --core-snapshots evaluation/private/baseline-snapshots.json --output evaluation/private/baseline-joined.json --report evaluation/private/baseline-import-report.json
+
+The importer checks evaluation_mode, per-turn and flat attempts including
+all usage/status fields, and rejects a successful zero-request turn without
+local_bypass=true. Complete claims require a finalized per-turn ledger.
+Repeat for optimized. Missing fields or mismatches are blockers, not zero
+usage. To exercise actual Core Session code with synthetic counts only, run
+`python -m evaluation.check_core_export` in the integrated checkout.

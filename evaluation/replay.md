@@ -1,7 +1,8 @@
 # Real-time evaluation replay
 
-The runner targets the local Aaroh WebSocket /voice wire protocol from the
-starter and core branch (inspected df0874411e409b488fed3d7ed3e3ea33acfb6ef0).
+The runner targets the integrated local Aaroh WebSocket /voice wire protocol
+(Core d2a5eeefd23112562b35c4736943c34df6472b26). The unscoped starter
+protocol is no longer accepted for verified evidence.
 It is a headless transport diagnostic, not a browser/audio device or VAD test.
 Recheck the finalized integrated contract before a paid/live run.
 
@@ -56,3 +57,11 @@ used in the synthetic unit tests.
 Exit codes: 0 if all diagnostic trials succeeded and vocabulary was confirmed;
 2 if any failed, timed out or acknowledgement was unverified. A corrupt or
 missing input fails before any live connection.
+
+Updated Core d2a5eee compatibility: ready requires a session ID, subsequent
+events must match it, and vocabulary revision must equal the requested
+revision, not null. An unconfirmed acknowledgement cannot prove paired recall.
+A timeout reports timeout_phase (ready, vocabulary_ack, audio_pacing or
+final_and_pcm) so earlier scheduling/transport failures are not confused with
+a missing reply after a final transcript. See candidate_handoff.md for the
+regression investigation and exact candidate procedure.

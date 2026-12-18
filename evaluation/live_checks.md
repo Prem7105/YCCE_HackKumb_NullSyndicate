@@ -1,6 +1,10 @@
 # Integrated candidate checklist and evidence consolidation
 
-## Current pre-integration status (18 Dec 2026)
+## Earlier pre-integration snapshot (18 Dec 2026)
+
+Superseded source observations: see candidate_handoff.md for the latest
+immutable branch heads, timeout investigation and specific contract gaps.
+The execution checklist below still applies.
 No locked integrated candidate or real audio recordings were available at the
 time of this preparation. Main was still on 74515fbd60e32651e174ced5537e69fb3ba907d1
 when inspected. The following are READ-ONLY branch observations, not failures

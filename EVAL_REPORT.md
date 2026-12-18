@@ -25,8 +25,14 @@ may be nondeterministic.
 | Network recovery / offline capability | Tested modes only | Pending |
 
 ## Offline verification — synthetic fixtures only
-73/73 Python tests passed (21 scorer/mixer, 15 visual, 7 dataset,
-8 replay, 12 token, 10 readiness). Starter Node worklet regression passed.
+85/85 Python evidence tests passed on the evidence snapshot and the
+read-only source overlay; starter Node worklet regression passed. Actual
+Core Session export smoke passed with synthetic counts. The initial 79-test
+suite passed 30 times; a controlled 40 ms pacing delay reproduced the
+reported timeout/null-transcript symptom. The new phase-aware test isolates
+the post-final deadline and checks early-timeout cleanup. See
+evaluation/candidate_handoff.md for exact source SHAs and compatibility
+limitations; full Core/Speech app import tests are blocked here by missing Pint.
 Strict thresholds, missing evidence, duplicate IDs, noisy audio math, paired
 byte identity, vocabulary ack, retry accounting and stale visual events were
 checked. None proves live speech accuracy, physical playback, real API cost
@@ -36,9 +42,9 @@ audible TTFA or synthetic playback receipts.
 ## Blockers and release limitations
 No integrated candidate, real recordings, paired provider traces, calibrated
 audible timings or token ablation received in this pre-integration run.
-Speech glossary currently lacks exact coverage of suite topics; request
-owner-approved extension/mapping. See evaluation/live_checks.md for read-only
-branch observations and remaining live checks. Final hardware, browser,
+Latest Indic glossary covers all eight suite topic keys. Console full token
+snapshot export and independent calibrated output/VAD timing remain pending;
+see evaluation/candidate_handoff.md for owner requests and exact commands. Final hardware, browser,
 provider versions, cold starts, memory, failure cases, source traces and
 actual performance must be filled after testing the locked candidate.
 

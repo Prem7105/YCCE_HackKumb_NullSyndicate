@@ -2,7 +2,7 @@
 import unittest
 from pathlib import Path
 
-from evaluation.attempt_import import join_attempts
+from evaluation.attempt_import import core_snapshot_ledger, join_attempts
 from evaluation.token_eval import aggregate, compare, read_workload, template
 
 W, SHA = read_workload(Path(__file__).resolve().parents[2] / "evaluation/token_workload.example.json")
@@ -100,3 +100,49 @@ class AttemptImportTests(unittest.TestCase):
         result = compare(W, SHA, b, o)
         self.assertEqual(result["token_saving_percent"], 50)
         self.assertTrue(result["quality_non_regression"])
+
+
+class CoreSnapshotTests(unittest.TestCase):
+    def snapshot(self):
+        run, mapping = fixture("optimized")
+        entry = mapping[0]
+        run["turns"][0]["route"] = "repeat"
+        row = dict(session_id=entry["session_id"], turn_id=entry["turn_id"],
+                   status="ok", local_bypass=True, route="repeat", attempts=[])
+        snapshot = dict(session=entry["session_id"], evaluation_mode="optimized",
+                        token_ledger=[row], token_attempts=[])
+        return run, mapping[:1], snapshot, row
+
+    def test_core_zero_and_missing_log_distinction(self):
+        run, mapping, snapshot, row = self.snapshot()
+        flat = core_snapshot_ledger(run, mapping, [snapshot])
+        result, report = join_attempts(W, SHA, run, mapping, flat)
+        self.assertEqual(result["turns"][0]["attempts"], [])
+        self.assertIsNone(result["turns"][1]["attempts"])
+        self.assertFalse(report["complete_attempt_log"])
+        row["attempts"] = None
+        with self.assertRaisesRegex(ValueError, "finalized"):
+            core_snapshot_ledger(run, mapping, [snapshot])
+        mapping[0]["complete"] = False
+        self.assertEqual(core_snapshot_ledger(run, mapping, [snapshot]), [])
+
+    def test_reject_unverified_zero_request_and_wrong_arm(self):
+        run, mapping, snapshot, row = self.snapshot()
+        row["local_bypass"] = False
+        with self.assertRaisesRegex(ValueError, "verified local bypass"):
+            core_snapshot_ledger(run, mapping, [snapshot])
+        row["local_bypass"] = True
+        snapshot["evaluation_mode"] = "baseline"
+        with self.assertRaisesRegex(ValueError, "evaluation_mode"):
+            core_snapshot_ledger(run, mapping, [snapshot])
+
+    def test_flat_row_exact_match_with_missing_counts(self):
+        run, mapping, snapshot, row = self.snapshot()
+        record = attempt(mapping[0], status="error", usage={"total_tokens": None})
+        row.update(local_bypass=False, attempts=[{k:v for k,v in record.items()
+                   if k not in ("session_id","turn_id")}])
+        snapshot["token_attempts"] = [record]
+        self.assertEqual(core_snapshot_ledger(run, mapping, [snapshot]), [record])
+        snapshot["token_attempts"] = [dict(record, status="ok")]
+        with self.assertRaisesRegex(ValueError, "exports disagree"):
+            core_snapshot_ledger(run, mapping, [snapshot])

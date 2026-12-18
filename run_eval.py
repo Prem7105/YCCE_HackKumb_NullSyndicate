@@ -115,7 +115,13 @@ class ReplayFailure(Exception):
     pass
 
 
-async def run_trial(ws, job, *, timeout=12, clock=time.monotonic, sleep=asyncio.sleep):
+async def phase_deadline(awaitable, timeout, phase):
+    """A separate wall-clock deadline for each replay phase."""
+    return await asyncio.wait_for(awaitable, timeout)
+
+
+async def run_trial(ws, job, *, timeout=12, clock=time.monotonic, sleep=asyncio.sleep,
+                    deadline=phase_deadline):
     """One fresh session/utterance; observations only, no playback acknowledgments."""
     result = {"id": job["id"], "condition": job["condition"], "status": "pending",
               "transcript": None, "detected": None, "speech_end_to_pcm_arrival_ms": None,
@@ -127,6 +133,7 @@ async def run_trial(ws, job, *, timeout=12, clock=time.monotonic, sleep=asyncio.
     seen_pcm = None
     stale_packets = 0
     turn = 1
+    phase = "ready"
 
     async def send(event, **fields):
         payload = {"event": event, **fields}
@@ -143,7 +150,7 @@ async def run_trial(ws, job, *, timeout=12, clock=time.monotonic, sleep=asyncio.
         if not isinstance(event, dict) or not isinstance(event.get("kind"), str):
             raise ReplayFailure("invalid server event")
         kind = event["kind"]
-        if session is not None and event.get("session", session) != session:
+        if session is not None and event.get("session") != session:
             stale_packets += 1
             return None
         if event.get("turn", turn) not in (None, 0, turn):
@@ -162,7 +169,7 @@ async def run_trial(ws, job, *, timeout=12, clock=time.monotonic, sleep=asyncio.
                 event = await recv()
                 if event and event["kind"] == kind:
                     return event
-        return await asyncio.wait_for(wait(), timeout)
+        return await deadline(wait(), timeout, kind)
 
     async def consume():
         nonlocal seen_pcm
@@ -196,13 +203,16 @@ async def run_trial(ws, job, *, timeout=12, clock=time.monotonic, sleep=asyncio.
     try:
         ready = await until("ready")
         session = ready.get("session")
+        if not isinstance(session, str) or not session.strip():
+            raise ReplayFailure("ready lacks session identity")
         if ready.get("sample_rate", RATE) != RATE:
             raise ReplayFailure("unsupported sample rate")
         result["session"] = session
         await send("language", value="auto")
         await send("terms", terms=job["terms"], revision=1)
+        phase = "vocabulary_ack"
         ack = await until("ack")
-        if ack.get("revision") not in (None, 1):
+        if ack.get("revision") != 1:
             raise ReplayFailure("unexpected vocabulary revision")
         result["ack_terms"] = ack.get("terms")
         if ack.get("terms") is not None:
@@ -211,18 +221,20 @@ async def run_trial(ws, job, *, timeout=12, clock=time.monotonic, sleep=asyncio.
             result["ack_verified"] = True
         await send("speech_start", turn=turn)
         consumer = asyncio.create_task(consume())
-        result["stream_duration_ms"] = await asyncio.wait_for(
+        phase = "audio_pacing"
+        result["stream_duration_ms"] = await deadline(
             pace_pcm(ws, job["pcm"], clock=clock, sleep=sleep),
-            len(job["pcm"]) / (RATE * 2) + timeout)
+            len(job["pcm"]) / (RATE * 2) + timeout, phase)
         ended = clock()
         await send("speech_end", turn=turn)
-        await asyncio.wait_for(consumer, timeout)
+        phase = "final_and_pcm"
+        await deadline(consumer, timeout, phase)
         if seen_pcm < ended:
             raise ReplayFailure("PCM arrived before speech_end")
         result["speech_end_to_pcm_arrival_ms"] = (seen_pcm - ended) * 1000
         result["status"] = "ok" if result["ack_verified"] else "unverified_ack"
     except asyncio.TimeoutError:
-        result.update(status="timeout", error="deadline exceeded")
+        result.update(status="timeout", error="deadline exceeded", timeout_phase=phase)
     except Exception as exc:
         # Do not persist URLs, credentials or potentially sensitive provider error bodies.
         result.update(status="error", error=type(exc).__name__)

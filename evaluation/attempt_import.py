@@ -122,10 +122,77 @@ def join_attempts(workload, sha, run, mapping, ledger):
     return result, diagnostics
 
 
+def core_snapshot_ledger(run, mapping, snapshots):
+    """Validate Core's latest snapshot per session; return flat finalized attempts.
+
+    The operator still supplies workload IDs and asserts complete only after
+    session closure or a final per-turn snapshot. Compare both Core exports
+    to avoid treating an incomplete ledger as a confirmed local bypass.
+    """
+    if not isinstance(snapshots, list) or not isinstance(mapping, list):
+        raise ValueError("Snapshots and mapping must be arrays")
+    by_session, ledger_rows, flat = {}, {}, []
+    for snapshot in snapshots:
+        session = snapshot.get("session")
+        if not isinstance(session, str) or not session or session in by_session:
+            raise ValueError("Supply exactly one latest snapshot per runtime session")
+        if snapshot.get("evaluation_mode") != run.get("arm"):
+            raise ValueError("Core evaluation_mode differs from requested arm")
+        by_session[session] = snapshot
+        rows, records = snapshot.get("token_ledger"), snapshot.get("token_attempts")
+        if not isinstance(rows, list) or not isinstance(records, list):
+            raise ValueError("Core snapshot lacks token_ledger or token_attempts arrays")
+        for row in rows:
+            key = identity(row)
+            if key[0] != session or key in ledger_rows:
+                raise ValueError("Ledger contains duplicate or foreign runtime turn")
+            ledger_rows[key] = row
+        for record in records:
+            key = identity(record)
+            if key[0] != session or key not in ledger_rows:
+                raise ValueError("Flat attempt has no matching Core ledger row")
+            flat.append(record)
+    grouped = defaultdict(list)
+    for record in flat:
+        grouped[identity(record)].append(record)
+    for key, row in ledger_rows.items():
+        attempts = row.get("attempts")
+        if attempts is None:
+            continue
+        if not isinstance(attempts, list):
+            raise ValueError("Core attempts must be an array or null")
+        expected = [{**a, "session_id": key[0], "turn_id": key[1]} for a in attempts]
+        # JSON canonicalization compares all counts and statuses, not just IDs.
+        canonical = lambda records: sorted(json.dumps(a, sort_keys=True) for a in records)
+        if canonical(expected) != canonical(grouped[key]):
+            raise ValueError("Core flat and per-turn attempt exports disagree")
+        if row.get("status") == "pending":
+            raise ValueError("Pending Core row cannot have finalized attempts")
+        if row.get("local_bypass") is True and attempts:
+            raise ValueError("Local bypass row includes provider requests")
+        if row.get("status") == "ok" and not attempts and row.get("local_bypass") is not True:
+            raise ValueError("Successful zero-request row lacks verified local bypass")
+    run_rows = {row["id"]: row for row in run["turns"]}
+    for entry in mapping:
+        key = identity(entry)
+        row = ledger_rows.get(key)
+        if entry.get("complete") is True:
+            if row is None or row.get("attempts") is None:
+                raise ValueError("Complete mapping requires finalized Core per-turn ledger")
+            if run_rows[entry["workload_id"]]["status"] != row.get("status"):
+                raise ValueError("Run turn status differs from Core ledger")
+            if run_rows[entry["workload_id"]].get("route") != row.get("route"):
+                raise ValueError("Run route differs from Core ledger")
+    return flat
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    for flag in ("workload", "run", "mapping", "ledger", "output", "report"):
+    for flag in ("workload", "run", "mapping", "output", "report"):
         p.add_argument("--" + flag, required=True, type=Path)
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--ledger", type=Path)
+    source.add_argument("--core-snapshots", type=Path)
     args = p.parse_args()
     def read(path):
         return json.loads(path.read_text(encoding="utf-8-sig"))
@@ -134,7 +201,9 @@ def main():
     ):
         p.error("Output and report must be distinct new files")
     w, sha = read_workload(args.workload)
-    run, diag = join_attempts(w, sha, read(args.run), read(args.mapping), read(args.ledger))
+    arm, mapping = read(args.run), read(args.mapping)
+    ledger = read(args.ledger) if args.ledger else core_snapshot_ledger(arm, mapping, read(args.core_snapshots))
+    run, diag = join_attempts(w, sha, arm, mapping, ledger)
     for path, value in ((args.output, run), (args.report, diag)):
         with path.open("x", encoding="utf-8") as f:
             json.dump(value, f, indent=2, ensure_ascii=False)
