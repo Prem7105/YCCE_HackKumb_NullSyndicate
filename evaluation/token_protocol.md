@@ -66,3 +66,44 @@ do not produce a savings percentage. Partial quality review cannot establish
 non-regression. Team aspirations are >=50% total savings, >=60% repeated context
 reduction, >=25% bypass, without material quality loss. They are not measured
 results or official ED-02 thresholds.
+
+## Import Core's finalized provider-attempt ledger
+
+Speech adapter contract verified against feature/indic commit
+`7e5607abf197404de86589c324d0031b2c065ce4`, providers/INTEGRATION.md.
+Core owns the actual ledger export; the evaluator does not call providers.
+Export the finalized Core attempts as one JSON array per arm (including
+failures, timeouts, retries and cancelled requests). Do not append the
+get_attempt() record again if the on_attempt sink already received it.
+Every record must include session_id and integer turn_id, as well as the
+existing attempt fields. Keep native Groq/Ollama attempts in the ledger
+if used; missing native capture means the log is incomplete.
+
+Create a private mapping from the frozen workload ID to the **actual**
+runtime session and turn, not the workload's A/B/C labels or guessed order:
+
+    [{"workload_id":"A01","session_id":"actual-runtime-id","turn_id":1,"complete":true},
+     {"workload_id":"A02","session_id":"actual-runtime-id","turn_id":2,"complete":false}]
+
+These are illustrative, not observed IDs. Update the arm template with
+actual metadata, status, route, elapsed time and quality review, leaving
+all attempts null. Keep complete=false unless the entire request log for
+that turn is finalized and independently reconciled; complete=true with
+no records means verified zero requests. Unmapped workload turns remain
+unknown. Unmapped ledger records, duplicated attempt IDs, and nonunique
+mapping entries are rejected rather than silently discarded.
+
+    python -m evaluation.attempt_import --workload evaluation/token_workload.example.json --run evaluation/private/baseline.json --mapping evaluation/private/baseline-map.json --ledger evaluation/private/baseline-ledger.json --output evaluation/private/baseline-joined.json --report evaluation/private/baseline-import-report.json
+
+Repeat for optimized. Use new output paths. Exit 0 means linkage and
+declared log completeness for a single configured provider/model; it does
+not certify measured usage or reviewed quality. Exit 2 preserves the
+joined run and diagnostic but indicates partial logs or model/provider
+changes. Partial attempts remain in the diagnostic, with null attempts
+in the scoring run. Mixed-model fallback records remain linked and are
+reported separately by provider/model with observed sums and missing-value
+counts; never trim them to obtain a token saving percentage. Re-run the
+matched experiment with one provider/model to establish the same-model
+comparison. Use the existing compare command with the two -joined files
+only when both linkage reports are ready. Unknown provider totals remain
+null; a ready linkage is not proof of complete usage. No schema change.
