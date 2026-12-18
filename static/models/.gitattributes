@@ -1,0 +1,8 @@
+# Keep the pinned runtime distribution byte-identical to manifest.json on checkout.
+ort.wasm.min.mjs binary
+ort-wasm-simd-threaded.mjs binary
+ort-wasm-simd-threaded.wasm binary
+silero_vad.onnx binary
+LICENSE-ORT.txt -text
+LICENSE-Silero.txt -text
+ThirdPartyNotices.txt -text
