@@ -21,6 +21,8 @@ class Duplex extends AudioWorkletProcessor {
 
  resetPlayback() {
   this.head = this.tail = null
+  this.clauses = new Map()
+  this.audibleClause = this.lastStream = null
   this.entries = this.queueSamples = this.renderedSamples = 0
   this.firstSample = this.lastNonSilentSample = null
   this.active = this.starved = false
@@ -60,21 +62,60 @@ class Duplex extends AudioWorkletProcessor {
  enqueue(d) {
   const audio = d.audio
   const end = d.end === true
-  if (audio !== undefined && !(audio instanceof Int16Array)) return
+  if ((audio !== undefined && !(audio instanceof Int16Array)) ||
+      (d.end !== undefined && typeof d.end !== 'boolean')) return
+  if (d.clause !== undefined && (this.session === null ||
+      !Number.isSafeInteger(d.clause) || d.clause < 0)) return
   const length = audio?.length || 0
   if (!length && !end) return
+  let state = null
+  if (d.clause !== undefined) {
+   state = this.clauses.get(d.clause)
+   if (state?.closed) {
+    this.rejectedPackets++
+    return
+   }
+   if (!state) {
+    // Keep closed IDs as tombstones until turn invalidation. Never evict and reopen one.
+    if (this.clauses.size >= 8192) {
+     this.emit('playback.overflow', {clause:d.clause, refusedSamples:length, queueSamples:this.queueSamples})
+     return
+    }
+    state = {id:d.clause, started:false, closed:false, truncated:false,
+             pending:0, lastFrame:0, lastOffset:0}
+    this.clauses.set(d.clause, state)
+   }
+   if (end) state.closed = true
+   if (!length) {
+    if (state.pending === 0) this.finishClause(state)
+    return
+   }
+  }
   // Bound both PCM duration and the overhead of tiny chunks and markers.
   if (this.entries >= 8192 || this.queueSamples + length > sampleRate * 60) {
-   this.emit('playback.overflow', {queueSamples:this.queueSamples, refusedSamples:length})
+   if (state) {
+    state.closed = state.truncated = true
+    if (state.pending === 0) this.finishClause(state)
+   }
+   this.emit('playback.overflow', {clause:d.clause, queueSamples:this.queueSamples, refusedSamples:length})
    return
   }
+  if (state) state.pending += length
   const entry = {session:this.session, turn:d.turn, clause:d.clause ?? null,
-                 audio, end, offset:0, next:null}
+                 state, audio, end, offset:0, next:null}
   if (this.tail) this.tail.next = entry
   else this.head = entry
   this.tail = entry
   this.entries++
   this.queueSamples += length
+ }
+
+ finishClause(state) {
+  if (state === this.lastStream) this.active = false
+  if (this.audibleClause === state) this.audibleClause = null
+  if (state.started && !state.truncated) {
+   this.emit('playback.complete', {clause:state.id, frame:state.lastFrame, offset:state.lastOffset})
+  }
  }
 
  stats() {
@@ -119,7 +160,9 @@ class Duplex extends AudioWorkletProcessor {
   const cut = this.turn > 0
   const interrupted = cut ? {turn:this.turn, ...this.stats(),
                              firstSilentSample:outputLength ? currentFrame : null} : null
+  const audible = this.audibleClause
   this.resetPlayback()
+  if (audible) this.emit('playback.cut', {clause:audible.id})
   this.turn++
   this.talking = true
   this.low = 0
@@ -137,6 +180,7 @@ class Duplex extends AudioWorkletProcessor {
   let i = 0
   while (this.head) {
    const entry = this.head
+   const state = entry.state
    const length = entry.audio?.length || 0
    if (entry.offset < length) {
     if (i === y.length) break
@@ -144,17 +188,31 @@ class Duplex extends AudioWorkletProcessor {
     const stop = i + count
     this.active = true
     this.starved = false
+    this.lastStream = state
     for (; i < stop; i++) {
      const value = entry.audio[entry.offset++] / 32768
      y[i] = value
      if (value !== 0) this.lastNonSilentSample = currentFrame + i
-     if (this.firstSample === null && Math.abs(value) > .003) {
-      this.firstSample = currentFrame + i
-      this.emit('first', {offset:i, clause:entry.clause})
+     if ((this.firstSample === null || this.audibleClause !== state) && Math.abs(value) > .003) {
+      if (this.firstSample === null) {
+       this.firstSample = currentFrame + i
+       this.emit('first', {offset:i, clause:entry.clause})
+      }
+      this.audibleClause = state
+      if (state && !state.started) {
+       state.started = true
+       this.emit('playback.start', {clause:state.id, offset:i})
+      }
      }
     }
     this.renderedSamples += count
     this.queueSamples -= count
+    if (state) {
+     state.pending -= count
+     state.lastFrame = currentFrame
+     state.lastOffset = stop - 1
+     if (state.closed && state.pending === 0) this.finishClause(state)
+    }
     if (entry.offset < length) break
    }
    if (entry.end) this.active = false

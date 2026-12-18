@@ -27,8 +27,8 @@ function speak() {
  for (let i = 0; i < 5; i++) silent(.1)
  for (let i = 0; i < 30; i++) silent()
 }
-function packet(session, samples, end = false) {
- send({kind:'pcm', session, turn:1, clause:7, audio:Int16Array.from(samples), end})
+function packet(session, samples, end = false, clause = 7) {
+ send({kind:'pcm', session, turn:1, clause, audio:Int16Array.from(samples), end})
 }
 
 // Binding is explicit, even when a tagged packet has the same turn number.
@@ -62,14 +62,14 @@ packet('A', [-300, 0], true)
 block(0, [-300, 0, 0, 0])
 silent()
 assert.equal(stats('A').underruns, 1)
-packet('A', [600, 0])
-send({kind:'pcm', session:'A', turn:1, clause:7, end:true})
+packet('A', [600, 0], false, 8)
+send({kind:'pcm', session:'A', turn:1, clause:8, end:true})
 block(0, [600, 0])
 silent()
 assert.equal(stats('A').underruns, 1)
 
 // Replace a partially drained reply during onset confirmation.
-packet('A', Array(20).fill(400))
+packet('A', Array(20).fill(400), false, 9)
 for (let i = 0; i < 4; i++) block(.1, [400, 400])
 init('B', 'A')
 init('A', null) // delayed first bind
