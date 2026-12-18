@@ -1,0 +1,21 @@
+id	lang	topic	terms	script
+01	hi	graph	Dijkstra	Dijkstra में सबसे छोटी दूरी वाला node पहले क्यों लेते हैं?
+02	mr	graph	BFS	BFS मध्ये आपण एका पातळीवरचे सगळे बिंदू आधी का बघतो?
+03	hi	graph	DFS;stack	DFS में stack किस काम आता है?
+04	mr	complexity	Big-O	Big-O मध्ये स्थिर गुणक का सोडतात?
+05	hi	complexity	binary search	binary search के लिए सूची क्रम में क्यों चाहिए?
+06	mr	circuits	Kirchhoff	Kirchhoff चा प्रवाहाचा नियम उदाहरणाने सांग.
+07	hi	circuits	resistance;voltage	resistance दोगुना हो और voltage वही रहे तो धारा कितनी होगी?
+08	mr	circuits	capacitor	capacitor मध्ये ऊर्जा कुठे साठते?
+09	hi	circuits	impedance	impedance आवृत्ति के साथ कैसे बदल सकता है?
+10	mr	circuits	inductor	inductor मधला प्रवाह अचानक का बदलत नाही?
+11	hi	algebra	eigenvalue;eigenvector	eigenvalue शून्य हो तो eigenvector का क्या होता है?
+12	mr	algebra	determinant	determinant शून्य असेल तर उलट मॅट्रिक्स मिळेल का?
+13	hi	calculus	gradient	gradient किस दिशा में इशारा करता है?
+14	mr	calculus	derivative	derivative चा उताराशी काय संबंध आहे?
+15	hi	calculus	integral	integral से तय दूरी कैसे निकालेंगे अगर चाल बदलती है?
+16	mr	signals	Fourier transform;frequency	Fourier transform वापरून आवाजातली प्रमुख frequency कशी शोधायची?
+17	hi	signals	aliasing	कम नमूने लेने से aliasing क्यों होती है?
+18	mr	probability	variance	variance मोठा असल्यास आकडे कसे पसरलेले असतात?
+19	hi	ml	overfitting;dropout	overfitting घटाने में dropout कैसे मदद करता है?
+20	mr	ml	learning rate	learning rate खूप जास्त असेल तर काय होईल?

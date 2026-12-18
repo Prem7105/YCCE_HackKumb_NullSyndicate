@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aaroh · Voice lab</title>
+<style>
+body{margin:5vh auto;padding:0 5vw;max-width:970px;background:#0c1d25;color:#f0faf9;font:17px/1.5 system-ui}header,section,nav{display:flex;flex-wrap:wrap;gap:12px;align-items:center}header{justify-content:space-between}
+small,label{font-size:14px;color:#aad0d6}b{display:block;font-size:24px;color:#74edc6}article,main{background:#16313c;border-radius:16px;padding:20px;margin:12px 0;flex:1;min-width:140px}button,select,input{border:none;padding:12px;border-radius:9px;font:inherit;background:#254751;color:white}button{background:#74edc6;color:#10282d;font-weight:650;cursor:pointer}button:disabled{opacity:.5}#terms{flex:1}pre{white-space:pre-wrap;color:#ffe396;font-size:22px}h1{letter-spacing:-1px}#status{color:#ffe396}
+</style>
+<header><h1>Aaroh <small> / ED-02 VOICE LAB</small></h1><span id="status">Microphone off</span></header>
+<nav><button id="go">Start live session</button><button id="stop">Stop</button>
+<select id="lang"><option value="auto">Auto reply</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option></select>
+<label>Mic <meter id="meter" max=".15"></meter></label><label>VAD threshold <input id="threshold" type="range" min=".004" max=".14" step=".001" value=".025"></label></nav>
+<section><article>Voice activity<b id="vad">Idle</b></article><article>Reply language<b id="language">—</b></article><article>TTFA estimate<b id="ttfa">—</b></article><article>Cut buffer estimate<b id="cut">—</b></article></section><small id="summary"></small>
+<main><small id="stage">LIVE TRANSCRIPT</small><h2 id="words">Ask a STEM question in Hindi or Marathi.</h2><pre id="card"></pre></main>
+<nav><input id="terms" aria-label="Keyterms" placeholder="Topic terms, separated by commas"><button id="apply" disabled>Update STT</button><span id="ack"></span></nav>
+<p><small>Use a wired headset. Audio and questions go to Sarvam. Estimates use browser output timing. Verify acoustically before reporting.</small></p>
+<button id="save">Export session log</button>
+<details><summary>Benchmark only · local WAV replay</summary>
+<p>Select one 16 kHz mono clip before starting a fresh session. Replay replaces microphone input until reload. Keep disabled on stage.</p>
+<input id="clip" type="file" accept=".wav"><button id="play" disabled>Run clip</button></details>
+<script src="main.js"></script></html>
