@@ -144,10 +144,20 @@ class Session:
         self.generation = self.tts = None
         return jobs
 
-    def register(self, coro, *, tts: bool = False) -> asyncio.Task:
+    def register_background(self, coro) -> asyncio.Task:
         task = asyncio.create_task(coro)
         self.tasks.add(task)
-        task.add_done_callback(self.tasks.discard)
+
+        def forget(done):
+            self.tasks.discard(done)
+            if not done.cancelled():
+                done.exception()
+
+        task.add_done_callback(forget)
+        return task
+
+    def register(self, coro, *, tts: bool = False) -> asyncio.Task:
+        task = self.register_background(coro)
         if tts:
             self.tts = task
         else:

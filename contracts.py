@@ -239,6 +239,7 @@ class Playback(ServerEvent):
     frame: Turn | None = None
     offset: Annotated[int, Field(ge=0, le=4095)] | None = None
     samples: Turn | None = None
+    cancelled_turn: Turn | None = None
     reason: Title | None = None
 
 
