@@ -45,6 +45,7 @@ MEDIA_QUEUE = 48
 MAX_RETRIES = 3
 MATH_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="aaroh-math")
 MATH_SLOTS = BoundedSemaphore(4)
+MATH_TIMEOUT = 2
 
 
 class ProviderFailure(Exception):
@@ -1111,7 +1112,7 @@ class VoiceConnection:
             MATH_SLOTS.release()
             raise
         future.add_done_callback(lambda _: MATH_SLOTS.release())
-        async with asyncio.timeout(2):
+        async with asyncio.timeout(MATH_TIMEOUT):
             return await asyncio.wrap_future(future)
 
     async def speak_calculation(self, turn, lang, result, request):

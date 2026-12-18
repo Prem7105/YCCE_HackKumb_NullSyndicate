@@ -13,6 +13,8 @@ UNITS = {
     "": "dimensionless", "dimensionless": "dimensionless", "%": "percent", "percent": "percent",
     "a": "ampere", "amp": "ampere", "ampere": "ampere", "amperes": "ampere",
     "एम्पियर": "ampere", "अँपिअर": "ampere", "अॅम्पिअर": "ampere",
+    "ua": "microampere", "µa": "microampere", "μa": "microampere", "microampere": "microampere",
+    "ka": "kiloampere", "kiloampere": "kiloampere",
     "ma": "milliampere", "milliamp": "milliampere", "milliampere": "milliampere", "milliamperes": "milliampere",
     "v": "volt", "volt": "volt", "volts": "volt", "mv": "millivolt", "millivolt": "millivolt",
     "वोल्ट": "volt", "व्होल्ट": "volt", "मिलीएम्पियर": "milliampere",
@@ -25,6 +27,8 @@ UNITS = {
     "cm": "centimeter", "centimeter": "centimeter", "mm": "millimeter", "millimeter": "millimeter",
     "g": "gram", "gram": "gram", "kg": "kilogram", "kilogram": "kilogram",
     "hz": "hertz", "hertz": "hertz", "khz": "kilohertz", "kilohertz": "kilohertz",
+    "µf": "microfarad", "μf": "microfarad", "uf": "microfarad", "microfarad": "microfarad",
+    "µs": "microsecond", "μs": "microsecond", "us": "microsecond", "microsecond": "microsecond",
     "n": "newton", "newton": "newton", "j": "joule", "joule": "joule", "pa": "pascal", "pascal": "pascal",
     "f": "farad", "farad": "farad", "henry": "henry", "coulomb": "coulomb",
     "m/s": "meter / second", "meter / second": "meter / second",
@@ -50,7 +54,8 @@ def number(value):
 
 
 def quantity(value, name):
-    if not isinstance(name, str) or len(name) > 64 or name.strip().casefold() not in UNITS:
+    if (not isinstance(name, str) or len(name) > 64 or name.strip().casefold() not in UNITS
+            or name.strip() in {"MA", "MV", "MS", "MM"}):
         raise MathError("Unknown or unsupported unit.")
     return REGISTRY.Quantity(number(value), UNITS[name.strip().casefold()])
 
@@ -164,7 +169,10 @@ def numeric(request):
             raise MathError("Invalid variable declaration.")
         values[name] = quantity(spec.get("value"), spec.get("unit", ""))
     relation, label = Expression(values).build(request.get("relation"))
-    output_unit = request.get("output_unit", TARGET_UNITS.get(target))
+    expected_unit = TARGET_UNITS.get(target)
+    if expected_unit is not None:
+        relation.to(expected_unit)
+    output_unit = request.get("output_unit") or expected_unit
     result = relation.to(quantity(1, output_unit).units) if output_unit is not None else relation.to_base_units()
     formula = f"{target} = {label.removeprefix('(').removesuffix(')')}" if isinstance(request.get("relation"), dict) else f"{target} = {label}"
     substitutions = ", ".join(
@@ -276,6 +284,8 @@ def calculate(request: dict) -> dict:
     """Evaluate allowlisted operations without parsing model-generated expressions."""
     if not isinstance(request, dict) or len(request) > 14:
         raise MathError("Invalid mathematical request.")
+    if request.get("constraints"):
+        raise MathError("Additional constraints must be resolved before calculation.")
     operation = request.get("operation")
     try:
         if operation in ("calculate", "convert", "percentage"):

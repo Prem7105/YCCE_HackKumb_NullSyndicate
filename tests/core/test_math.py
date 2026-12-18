@@ -67,6 +67,26 @@ class MathTests(unittest.TestCase):
         self.assertEqual(grade_quantity("500", expected), "ungraded")
         self.assertEqual(grade_quantity("unclear", expected), "ungraded")
 
+    def test_decimal_signed_and_scaled_quantities(self):
+        for value, source, target, expected in (
+            (-2.5, "mA", "ampere", -0.0025), (250.5, "µA", "mA", 0.2505),
+            (1.25, "kΩ", "ohm", 1250), (4.2, "μF", "farad", 0.0000042),
+        ):
+            with self.subTest(source=source, target=target):
+                result = calculate({"operation": "convert", "value": value, "from_unit": source, "to_unit": target})
+                self.assertAlmostEqual(result["value"], expected)
+
+    def test_invalid_constraints_and_dimensions_cannot_be_verified(self):
+        for request in (
+            {**OHM_LAW, "constraints": ["I = 99"]},
+            {**OHM_LAW, "variables": {"I": {"value": 2, "unit": "meter"}}, "relation": "I", "output_unit": "meter"},
+            {**OHM_LAW, "variables": {"I": {"value": 2, "unit": "meter"}}, "relation": "I", "output_unit": None},
+            {**OHM_LAW, "variables": {"I": {"value": 2, "unit": "ampere"}}},
+            {"operation": "convert", "value": 12, "from_unit": "MA", "to_unit": "ampere"},
+        ):
+            with self.subTest(request=request), self.assertRaises(MathError):
+                calculate(request)
+
     def test_rejects_complexity(self):
         node = 1
         for _ in range(10):
