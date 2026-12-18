@@ -1,5 +1,6 @@
 """Aaroh's local FastAPI voice transport and provider orchestration."""
 import asyncio
+import ast
 import json
 import inspect
 import os
@@ -37,8 +38,12 @@ REPLY_LANGUAGES = {'en-IN': 'English', 'hi-IN': 'Hindi in Devanagari (not Marath
                    'mr-IN': 'Marathi in Devanagari (not Hindi)'}
 
 
+def code_requested(text):
+    return bool(re.search(r'\b(?:code|implementation|implement|write a function|write a program)\b', normalize(text)))
+
+
 def needs_structured_reply(text):
-    return bool(numeric_candidate(text) or re.search(r'\b(?:code|python|javascript|implementation)\b', normalize(text))
+    return bool(numeric_candidate(text) or code_requested(text)
                 or re.search(r'\bbinary search\b.*\d', normalize(text)))
 LIVE_CHECKS = {}
 STT = (
@@ -1336,6 +1341,9 @@ class VoiceConnection:
             "Do not omit essential reasoning just to shorten the answer. "
             "Answer the latest learner question. Older topics or variables in session state must not replace it. "
             "Follow-up examples must stay on the learner's current subject; never switch to an unrelated law. "
+            "An example request needs a concrete case, not another definition. A numerical example needs "
+            "explicit quantities, units and a result; label any invented example assumptions. "
+            "Do not call calculations verified unless the supplied trusted calculation result is verified. "
             f"Recent learner requests (not delivered answers): {json.dumps(list(state.user_requests), ensure_ascii=False)}. "
             "Use Devanagari for Hindi or Marathi. Speak quantities naturally. Avoid greetings, filler, markdown and derivation traces. "
             "Clarify missing assumptions. After the spoken text, optionally append | and a plain-text formula or concept. "
@@ -1446,6 +1454,9 @@ class VoiceConnection:
         state = self.state
         name = intent.intent
         options = intent.values
+        if name == 'code_explain':
+            await self.explain_code(turn, lang, options.get('line'))
+            return
         if name in {"stop", "reset"}:
             if name == "reset":
                 self.control_event(SessionControl(event="reset"))
@@ -1454,8 +1465,9 @@ class VoiceConnection:
             await self.speak_local(turn, lang, localized('missing_repeat', lang))
             return
         if name == "language":
-            state.preference = options["value"]
-            state.preference_source = 'voice'
+            if state.preference_source != 'manual' or state.preference == 'auto':
+                state.preference = options["value"]
+                state.preference_source = 'voice'
             if state.preference != "auto":
                 state.language = lang = state.preference
             self.mark("language.changed", turn, preference=state.preference)
@@ -1540,6 +1552,43 @@ class VoiceConnection:
             else:
                 await self.speak_local(turn, lang, localized("missing_calculation", lang))
 
+    async def explain_code(self, turn, lang, requested_line=None):
+        scene = self.state.current_code
+        if scene is None:
+            await self.speak_local(turn, lang, localized('code_missing', lang))
+            return
+        if requested_line is not None and not 1 <= requested_line <= len(scene['lines']):
+            await self.speak_local(turn, lang, localized('code_line_missing', lang))
+            return
+        instruction = (
+            f'Explain the supplied displayed code in {REPLY_LANGUAGES.get(lang, lang)}. '
+            'Return only JSON {"steps":[{"line":1,"text":"short explanation"}]}. '
+            'Use at most eight short steps, grouping adjacent lines if necessary. '
+            'Each text must be at most 240 characters. line is the one-based line to highlight. '
+            'If requested_line is specified, explain only that line. Do not ask to paste code, '
+            'invent replacement code, execute code, or claim a runtime verification.'
+        )
+        output = await self.request_json(turn, configured_chat(), instruction,
+                                         json.dumps({'lines': scene['lines'], 'requested_line': requested_line}),
+                                         'code.explain', max_tokens=1000)
+        steps = output.get('steps')
+        if not isinstance(steps, list) or not 1 <= len(steps) <= 8 or any(
+            not isinstance(step, dict) or type(step.get('line')) is not int or
+            not 1 <= step['line'] <= len(scene['lines']) or
+            requested_line is not None and step['line'] != requested_line or
+            not isinstance(step.get('text'), str) or not 1 <= len(step['text'].strip()) <= 240
+            for step in steps
+        ):
+            raise ProviderFailure('invalid_code_explanation')
+        queue = asyncio.Queue(maxsize=4)
+        async with asyncio.TaskGroup() as tasks:
+            worker = tasks.create_task(self.speech_worker(queue, lang, .8 if self.state.slow else 1))
+            self.state.tts = worker
+            for step in steps:
+                clause = self.state.new_clause(turn, step['text'], scene={**scene, 'line': step['line']})
+                await queue.put(clause)
+            await queue.put(None)
+
     async def extract_request(self, turn, lang, config):
         state = self.state
         instruction = (
@@ -1613,7 +1662,7 @@ class VoiceConnection:
             usage.record(provider.name, provider.get_usage())
 
     async def structured_reply(self, turn, lang, config):
-        if re.search(r'\b(?:code|python|javascript|implementation)\b', normalize(self.state.question)):
+        if code_requested(self.state.question):
             instruction = (
                 'Return only JSON with title, lines and text. Provide one complete implementation '
                 'in the requested programming language. lines is an array of at most 24 code lines, '
@@ -1632,10 +1681,23 @@ class VoiceConnection:
                     return
                 scene = build_scene({'type': 'code', 'title': output.get('title', 'Code'),
                                      'lines': output.get('lines'), 'line': 1})
+                source = '\n'.join(scene['lines'])
+                request = normalize(self.state.question)
+                if 'python' in request:
+                    ast.parse(source)  # Bounded syntax check only; code is never executed.
+                if ('binary search' in request and not re.search(r'binary.?search|bisect|(?:low|left|lo).*?(?:high|right|hi)', source, re.I | re.S)):
+                    raise ValueError('code_subject_mismatch')
+                if 'sliding window' in request and not re.search(r'window|(?:left|start).*?(?:right|end)', source, re.I | re.S):
+                    raise ValueError('code_subject_mismatch')
                 await self.speak_local(turn, lang,
                                        text if isinstance(text, str) and text.strip() else localized('code_ready', lang),
                                        scene=scene)
-            except (ValueError, SceneError):
+            except (ValueError, SceneError, SyntaxError) as exc:
+                self.state.code_failed = True
+                reason = ('code_invalid_json' if isinstance(exc, json.JSONDecodeError) else
+                          'code_invalid_syntax' if isinstance(exc, SyntaxError) else
+                          'code_subject_mismatch' if exc.args == ('code_subject_mismatch',) else 'code_invalid_scene')
+                self.mark('code.rejected', turn, code=reason, stage='code')
                 await self.speak_local(turn, lang, localized('code_failed', lang))
             return
         try:
@@ -1828,8 +1890,9 @@ class VoiceConnection:
                 state.question, variables, mode=state.mode,
             )
             if intent.intent == 'language' and state.last_question and state.mode == 'tutor':
-                state.preference = state.language = lang = intent.values['value']
-                state.preference_source = 'voice'
+                if state.preference_source != 'manual' or state.preference == 'auto':
+                    state.preference = state.language = lang = intent.values['value']
+                    state.preference_source = 'voice'
                 self.mark('language.changed', turn, preference=state.preference)
                 state.question = state.last_question
                 intent = classify(state.question, variables, mode=state.mode)
@@ -1839,6 +1902,9 @@ class VoiceConnection:
                     state.language = lang = state.preference
                 intent = classify(state.question, variables, mode=state.mode)
             elif intent.intent == 'followup' and state.last_question:
+                if intent.values.get('language') and state.preference_source != 'manual':
+                    state.preference = state.language = lang = intent.values['language']
+                    state.preference_source = 'voice'
                 state.question = f"{state.last_question}\nFollow-up: {intent.values['request']}"[:1024]
                 intent = Intent('question')
             elif intent.intent in {'question', 'binary_search'} and state.mode == 'tutor':
@@ -1853,11 +1919,15 @@ class VoiceConnection:
                         state.language = lang = new_language
                 if normalize(state.question).rstrip('.') not in {'hello', 'hi', 'नमस्ते', 'नमस्कार'}:
                     state.last_question = state.question
+                    self.state.current_code = None
+                    self.state.code_failed = False
             if intent.intent == 'question' and state.mode == 'tutor':
                 if not state.user_requests or state.user_requests[-1] != state.question:
                     state.user_requests.append(state.question[:1024])
             self.mark("intent.classified", turn, intent=intent.intent, confidence=intent.confidence)
             route, bypass = evaluation_route(intent.intent)
+            if intent.intent == 'code_explain' and state.current_code is not None:
+                route, bypass = 'code.explain', False
             if TOKEN_EVAL_MODE == "optimized" and intent.intent == "next" and state.mode == "viva" and state.topic:
                 route, bypass = "viva.question", False
             if (TOKEN_EVAL_MODE == "optimized" and state.mode == "viva" and state.viva
@@ -1884,7 +1954,8 @@ class VoiceConnection:
                     await self.speak_local(turn, lang, localized("viva", lang))
                 return
             if intent.intent != "question":
-                state.usage.bypass += 1
+                if bypass:
+                    state.usage.bypass += 1
                 try:
                     await self.local_reply(turn, lang, intent)
                 except SceneError:

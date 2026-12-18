@@ -332,3 +332,62 @@ code correctness, acoustic barge-in, echo behavior and unseen questions still
 need a headset session. Start with Set-Location D:\Aaroh followed by .\run.ps1,
 enter credentials privately, select Reply Auto and export a redacted trace
 if the provider interruption recurs.
+
+
+### Code artifact and follow-up repair
+
+Baseline: 38e72e352f9f82f57ebe1d309c73a82d875339ea. New code-memory
+regressions against an unchanged detached baseline produced two failures and
+four missing-feature errors. Reproductions confirm generic code commands lost
+the preceding subject, mentioning Python alone forced code generation, and
+there was no retained rendered code for line questions. A separate regression
+confirmed a complete Python function with a blank line was rejected by the
+CodeScene lines-as-Title minimum-length constraint.
+
+The Repair code commit containing this report attaches generic code/example
+follow-ups to the active learner request, distinguishes explanation from
+explicit source-code generation, permits bounded blank source lines, and rejects
+empty/unrelated/syntactically malformed Python responses. Python AST parsing
+checks bounded syntax only; generated code is never executed in production,
+and relevance heuristics do not establish algorithmic correctness.
+Current-code memory is activated by a valid playback.start for the visual
+clause, retained across interruption, cleared on a new topic/reset, and never
+invented after failed generation. Line questions send the actual displayed
+source to the model and pair bounded explanations/highlights with new clauses.
+They do not count as local zero-request bypasses; token attempts remain recorded.
+A missing artifact produces an explicit not-created/retry message. Completed
+notes still require playback.complete and reject stale/duplicate receipts.
+
+Example requests retain Kirchhoff's laws and ask for a concrete case or
+numerical quantities/result. Invented example assumptions must be labelled;
+model-only arithmetic must not claim trusted verification. Manual Reply
+selection overrides voice language commands; Auto permits a requested language
+on a follow-up and detected language on a fresh topic. Both modes have mock
+regressions. Code errors now trace invalid JSON, syntax, subject mismatch or
+scene shape as safe bounded categories.
+
+Core 107, speech 70, evidence 85 and static routes 2 pass, with no failures or
+skips. Frontend Chromium harness: 59 pass, 0 fail/skip, two grouped manual
+limitations. Audio entry, seven standalone audio suites, neural Chromium smoke,
+compilation, pip check and token export compatibility pass. Blank-line rendering,
+indentation, Copy presence, active-line styling, interruption and receipt
+boundaries are fixture checks, not live-provider correctness evidence.
+
+Historical Interrupted messages arise from microphone worklet onset while
+playback appears active; the trace is needed to distinguish learner speech,
+echo or false onset. Provider interrupted playback is a separate server
+provider_failure cut path. No matching historical redacted trace was supplied,
+so neither acoustic cause nor the historical tutor_failed exception is known.
+No VAD thresholds or provider models were changed on that assumption. Details ->
+Save redacted JSON trace preserves safe cause/stage/status and IDs; provide its
+local file path after reproducing a cutoff. No raw private audio or transcripts
+should be committed. Existing Sarvam defaults/fallback selection are unchanged.
+
+Only the verified D:\Aaroh server processes were stopped for a secure restart.
+The updated private key prompt was opened but credential entry/startup was not
+completed during this review. Final live STT transcription, spoken Hindi/Marathi,
+examples, binary-search code correctness, physical microphone and acoustic
+cutoff remain pending. Use Set-Location D:\Aaroh; .\run.ps1, enter the key in
+PowerShell, then Ctrl+F5 and Reply Auto. Repeat the supplied conversation,
+checking the code panel and exported redacted trace. No calibrated cutoff or
+token-savings target is claimed.

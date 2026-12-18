@@ -191,11 +191,15 @@ class FormulaScene(SceneBase):
 
 class CodeScene(SceneBase):
     type: Literal["code"]
-    lines: list[Title] = Field(min_length=1, max_length=24)
+    # Blank lines are valid source formatting; Title's minimum length rejected
+    # otherwise complete generated programs as an incomplete code response.
+    lines: list[Annotated[str, StringConstraints(max_length=180)]] = Field(min_length=1, max_length=24)
     line: Annotated[int, Field(ge=1, le=24)] | None = None
 
     @model_validator(mode="after")
     def check_line(self):
+        if not any(line.strip() for line in self.lines):
+            raise ValueError('Code cannot be entirely blank')
         if self.line is not None and self.line > len(self.lines):
             raise ValueError("Line exceeds code length")
         return self

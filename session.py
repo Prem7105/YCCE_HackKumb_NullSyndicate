@@ -158,6 +158,8 @@ class Session:
         # of receipt-confirmed assistant history and completed notes.
         self.last_question = ""
         self.user_requests = deque(maxlen=6)
+        self.current_code = None
+        self.code_failed = False
         self.attempt_sequence = 0
         self.revision = getattr(self, "revision", 0) + 1
 
@@ -359,6 +361,9 @@ class Session:
                 self.viva["hint_pending"] = False
             if clause.scene is not None:
                 self.visible = clause.scene
+                if clause.scene.get('type') == 'code':
+                    self.current_code = dict(clause.scene)
+                    self.code_failed = False
                 self.last_visible_step = clause.scene.get("step")
                 self.visible_clause = (clause.turn, clause.clause)
                 if clause.cursor is not None:

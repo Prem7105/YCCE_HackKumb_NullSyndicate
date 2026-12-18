@@ -78,6 +78,21 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
     aliases.update(known)
     variable_names = "|".join(re.escape(name) for name in sorted(aliases, key=len, reverse=True))
     direct = text.rstrip(".")
+    if mode == 'tutor':
+        line = re.fullmatch(r'(?:what happens (?:on|at)|explain|show) line (\d+)', direct)
+        if line:
+            return Intent('code_explain', values={'line': int(line[1])})
+        if direct in {'explain it line by line', 'explain line by line', 'can you explain me line to line', 'can you explain it line by line', 'explain it line to line'}:
+            return Intent('code_explain')
+        code = re.fullmatch(r'(?:give|show|write|provide)(?: me)?(?: the)?(?: full)? code(?: in (python|javascript|java|c\+\+))?', direct)
+        if code:
+            return Intent('followup', values={'request': original})
+        example = re.fullmatch(r'(?:now )?(?:give|show|view)(?: me)?(?: a| an)? (numerical )?example(?: in (english|hindi|marathi))?', direct)
+        if example:
+            values = {'request': 'Give a concrete numerical example with quantities and result' if example[1] else 'Give a concrete example, not just a definition'}
+            if example[2]:
+                values['language'] = LANGUAGES[example[2]]
+            return Intent('followup', values=values)
     if mode == 'tutor' and direct in {'in python', 'python में', 'python मध्ये'}:
         return Intent('followup', values={'request': 'Show the full Python code for this topic'})
     if direct in {"and", "आणि", "और", "tell me about", "what is", "explain me", "click"}:
@@ -165,7 +180,13 @@ def classify(text: str, variables: tuple[str, ...] = (), *, mode: str = "tutor")
 
 
 MESSAGES = {
-    'code_failed': ('The code response was incomplete. Please ask for the code again.',
+    'code_missing': ('Code has not been created and displayed for this topic yet. Ask me to generate it again.',
+                     'इस विषय का code अभी बना और दिखाया नहीं गया है। कृपया code फिर से माँगें।',
+                     'या विषयाचा code अजून तयार होऊन दिसलेला नाही। कृपया code पुन्हा मागा।'),
+    'code_line_missing': ('That line is not in the displayed code. Choose a visible line number.',
+                          'यह line दिखाए गए code में नहीं है। दिखाई देने वाली line चुनें।',
+                          'ही line दिसणाऱ्या code मध्ये नाही। दिसणारा line क्रमांक निवडा।'),
+    'code_failed': ('The code response was incomplete or invalid for the requested task. Please ask for the code again.',
                     'Code का जवाब अधूरा था। कृपया code फिर से माँगें।',
                     'Code चे उत्तर अपूर्ण होते। कृपया code पुन्हा मागा।'),
     'code_ready': ('The requested code is on the lesson panel. You can copy it or ask about a line.',

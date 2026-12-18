@@ -355,6 +355,20 @@ async function browserChecks(opts) {
     }
     if(local){
       phase='offline connection fixture'
+      await check('displayed code preserves blank lines, indentation and Copy',async()=>{
+        const r=await evaluate('('+function(){
+          const lines=['def binary_search(a, target):','','    return -1']
+          Visuals.reset('code-fixture',1)
+          const d={kind:'visual',session:'code-fixture',turn:1,clause:1,
+            scene:{type:'code',title:'Python binary search',lines,line:3}}
+          const queued=Visuals.queueScene(d)
+          Visuals.onPlaybackStart(d,null)
+          const rows=el('card').querySelectorAll('.code code > div')
+          return {queued,blank:rows[1]?.textContent==='',indent:rows[2]?.textContent==='    return -1',
+                  highlight:rows[2]?.classList.contains('active'),copy:el('card').querySelector('.codeTop button')?.textContent==='Copy'}
+        }.toString()+')()')
+        assert(Object.values(r).every(Boolean),JSON.stringify(r))
+      })
       await check('redacted export preserves failure codes without private messages',async()=>{
         const r=await evaluate('('+function(){
           const original=download;let exported
