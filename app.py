@@ -574,8 +574,8 @@ class VoiceConnection:
         except (AttributeError, TypeError, ValueError):
             return False
 
-    def error(self, code, text, *, fatal=False, turn=None):
-        self.emit("error", code=code, text=text, fatal=fatal, turn=turn)
+    def error(self, code, text, *, fatal=False, turn=None, revision=None):
+        self.emit("error", code=code, text=text, fatal=fatal, turn=turn, revision=revision)
 
     async def writer(self):
         media_burst = 0
@@ -889,7 +889,7 @@ class VoiceConnection:
                         turn = request.get("turn")
                         if turn is not None and not self.state.current(turn):
                             turn = None
-                        self.error(code, message, turn=turn)
+                        self.error(code, message, turn=turn, revision=revision)
             return accepted
         except TimeoutError:
             if revision is not None and epoch == self.epoch:
@@ -979,7 +979,13 @@ class VoiceConnection:
                         if not accepted:
                             self.report_vocabulary_failure(self.active_config_status)
                     else:
-                        self.active_config.set_result(True)
+                        # Saaras lists applied settings; any other update is not a keyterm ack.
+                        applied = event.get("applied")
+                        accepted = isinstance(applied, list) and any(
+                            item == "keyterms" or str(item).startswith("keyterms=") for item in applied
+                        )
+                        self.active_config_status = "applied" if accepted else "unsupported"
+                        self.active_config.set_result(accepted)
             elif kind == "error":
                 code = event.get("code")
                 if (contextual_vocabulary and self.active_config is not None
@@ -1019,7 +1025,7 @@ class VoiceConnection:
         turn = request.get("turn")
         if turn is not None and not self.state.current(turn):
             turn = None
-        self.error(code, message, turn=turn)
+        self.error(code, message, turn=turn, revision=request.get("revision"))
         self.active_config_error_emitted = True
 
     def transcript(self, event, boundary):
@@ -1174,11 +1180,17 @@ class VoiceConnection:
             # authoritative grader: Core's grade_viva_record call below.
             candidate_viva = getattr(result, "viva", None)
             candidate_question = getattr(candidate_viva, "current", None)
+            teach_back_result = getattr(result, "teach_back", None)
+            proposed_transfer = getattr(teach_back_result, "question", None)
+            if candidate_question is None:
+                candidate_question = proposed_transfer
             if output.clause is not None and candidate_question is not None:
                 from providers.core import viva_question_payload
                 payload = viva_question_payload(candidate_question)
                 if (isinstance(payload, dict) and isinstance(payload.get("prompt"), str)
                         and payload.get("speech_question") is candidate_question):
+                    if proposed_transfer is candidate_question and teach_back_result is not None:
+                        payload["transfer_misconception"] = getattr(teach_back_result, "misconception", None)
                     output.clause.viva_question = payload
                     output.clause.topic = payload.get("topic")
             elif output.clause is not None and getattr(result, "teach_back_requested", False):
@@ -1552,7 +1564,28 @@ class VoiceConnection:
 
     async def learning_reply(self, turn, lang, config, *, next_question=False):
         state = self.state
-        active = state.viva if state.mode == "viva" else None
+        active = state.viva if state.mode in {"viva", "teach_back"} else None
+        if state.mode == "teach_back" and (active is None or active["status"] != "pending"):
+            # Member 3's teach_back result proposes a transfer question; Core
+            # owns activation, answer grading, and receipt-confirmed progress.
+            proposal = None
+            try:
+                from learning import Answer, teach_back
+                from providers.core import learning_snapshot, viva_question_payload
+                proposal = teach_back(
+                    learning_snapshot(state), Answer(state.question, bool(state.question.strip()))
+                )
+            except (ImportError, AttributeError, TypeError, ValueError):
+                # Older adapter versions keep the existing core grading path.
+                proposal = None
+            transfer = getattr(proposal, "question", None)
+            if transfer is not None and isinstance(getattr(transfer, "prompt", None), str):
+                payload = viva_question_payload(transfer)
+                payload["transfer_misconception"] = getattr(proposal, "misconception", None)
+                await self.speak_local(
+                    turn, lang, transfer.prompt, viva_question=payload, topic=payload.get("topic"),
+                )
+                return
         if state.mode == "viva" and (next_question or active is None):
             topic = state.topic if next_question else state.question
             topic = (topic or state.question)[:160]
@@ -1579,7 +1612,7 @@ class VoiceConnection:
             await self.speak_local(turn, lang, bounded["prompt"], viva_question=bounded, topic=bounded["topic"])
             return
 
-        if state.mode == "viva" and active["status"] != "pending":
+        if state.mode in {"viva", "teach_back"} and active and active["status"] != "pending":
             await self.speak_local(turn, lang, localized("viva_next", lang))
             return
         if active and active.get("speech_question") is not None:
@@ -1596,7 +1629,8 @@ class VoiceConnection:
                 active["status"] = "unresolved"
             await self.speak_local(
                 turn, lang, grade.feedback,
-                correction=grade.resolved_concept,
+                correction=(grade.resolved_concept or active.get("transfer_misconception"))
+                if outcome in {"independent", "assisted"} else None,
             )
             return
         if active and "expected" in active and TOKEN_EVAL_MODE != "baseline":
@@ -1773,15 +1807,54 @@ def pcm_samples(audio):
     return (len(audio) // 4 * 3 - padding) // 2
 
 
+def _https_origin_key(value):
+    if not value or "\\" in value or any(char.isspace() for char in value):
+        return None
+    try:
+        parsed = urlparse(value)
+        port = parsed.port
+    except ValueError:
+        return None
+    if (parsed.scheme.lower() != "https" or not parsed.hostname or parsed.username is not None
+            or parsed.password is not None or parsed.query or parsed.fragment):
+        return None
+    host = parsed.hostname.lower()
+    if ":" in host:
+        host = f"[{host}]"
+    if port and port != 443:
+        host = f"{host}:{port}"
+    return f"https://{host}"
+
+
+def deployed_origins() -> set[str]:
+    """Parse explicitly allowed hosted HTTPS origins; malformed entries fail closed."""
+    allowed = set()
+    for item in os.getenv("AAROH_ALLOWED_ORIGINS", "").split(","):
+        value = item.strip()
+        try:
+            parsed = urlparse(value)
+        except ValueError:
+            continue
+        if parsed.path not in {"", "/"}:
+            continue
+        key = _https_origin_key(value)
+        if key:
+            allowed.add(key)
+    return allowed
+
+
 @app.websocket("/voice")
 async def session(ui: WebSocket):
     try:
-        origin = urlparse(ui.headers.get("origin", ""))
-        allowed = (
+        raw_origin = ui.headers.get("origin", "")
+        origin = urlparse(raw_origin)
+        local = (
             origin.scheme in {"http", "https"} and origin.hostname in {"localhost", "127.0.0.1"}
             and origin.netloc == ui.headers.get("host") and not origin.path and not origin.query
-            and not origin.fragment and not origin.username
+            and not origin.fragment and origin.username is None and origin.password is None
         )
+        hosted = not origin.path and _https_origin_key(raw_origin) in deployed_origins()
+        allowed = local or hosted
     except ValueError:
         allowed = False
     if not allowed:

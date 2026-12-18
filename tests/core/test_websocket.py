@@ -10,8 +10,9 @@ import app
 
 
 class Recognition:
-    def __init__(self, stalled=False, questions=None):
+    def __init__(self, stalled=False, questions=None, applied=("keyterms",)):
         self.questions = questions
+        self.applied = list(applied)
         self.incoming = asyncio.Queue()
         self.stalled = stalled
         self.closed = False
@@ -36,7 +37,7 @@ class Recognition:
 
     async def update_terms(self, terms):
         self.terms = terms
-        self.incoming.put_nowait({"event": "config.updated"})
+        self.incoming.put_nowait({"event": "config.updated", "applied": self.applied})
 
     async def ping(self):
         pass
@@ -103,6 +104,47 @@ class WebSocketTests(unittest.TestCase):
             self.assertEqual(self.client.get("/").status_code, 200)
             with self.client.websocket_connect("/voice", headers=self.headers) as socket:
                 self.assertEqual(socket.receive_json()["code"], "missing_credentials")
+
+    def test_config_update_without_keyterms_is_not_acknowledged(self):
+        provider = Recognition(applied=["mode=codemix"])
+        with patch.dict("os.environ", {"SARVAM_API_KEY": "test-only"}),              patch.object(app, "recognition_factory", lambda headers: provider):
+            with self.client.websocket_connect("/voice", headers=self.headers) as socket:
+                until(socket, "ready")
+                socket.send_json({"event": "terms", "terms": ["flux"]})
+                for _ in range(100):
+                    packet = socket.receive_json()
+                    self.assertNotEqual(packet["kind"], "ack")
+                    if packet["kind"] == "error":
+                        break
+                self.assertEqual(packet["code"], "terms_unsupported")
+                self.assertFalse(packet["fatal"])
+                self.assertEqual(packet["revision"], 1)
+        self.assertEqual(provider.terms, ["flux"])
+
+    def test_documented_keyterms_value_confirms_update(self):
+        provider = Recognition(applied=['keyterms=["flux"]', "mode=codemix"])
+        with patch.dict("os.environ", {"SARVAM_API_KEY": "test-only"}), \
+             patch.object(app, "recognition_factory", lambda headers: provider):
+            with self.client.websocket_connect("/voice", headers=self.headers) as socket:
+                until(socket, "ready")
+                socket.send_json({"event": "terms", "terms": ["flux"]})
+                ack = until(socket, "ack")
+                self.assertEqual(ack["terms"], ["flux"])
+                self.assertEqual(ack["revision"], 1)
+
+    def test_hosted_origins_are_canonical_and_fail_closed(self):
+        with patch.dict("os.environ", {"AAROH_ALLOWED_ORIGINS":
+                                        " https://Aaroh.example.org:443/,https://user:pass@evil.test,"
+                                        "https://bad.test/path,https://bad.test?x=1"}):
+            self.assertEqual(app.deployed_origins(), {"https://aaroh.example.org"})
+            headers = {"origin": "https://aaroh.example.org", "host": "internal:8000"}
+            with patch.dict("os.environ", {"SARVAM_API_KEY": ""}):
+                with self.client.websocket_connect("/voice", headers=headers) as socket:
+                    self.assertEqual(socket.receive_json()["code"], "missing_credentials")
+                with patch.dict("os.environ", {"AAROH_ALLOWED_ORIGINS": "https://other.test"}):
+                    with self.assertRaises(Exception):
+                        with self.client.websocket_connect("/voice", headers=headers):
+                            pass
 
     def test_voice_roundtrip_render_receipt_and_disconnect(self):
         with patch.dict("os.environ", {"SARVAM_API_KEY": "test-only"}), \
