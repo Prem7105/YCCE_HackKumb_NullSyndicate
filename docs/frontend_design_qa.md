@@ -243,3 +243,18 @@ no overflow, no missing assets or unexpected JS errors, sampled solid-color
 contrast passes, reduced motion and Hindi/Marathi fixture text remain intact.
 No real provider, physical microphone, acoustic cutoff or token savings measured.
 Polite live-region semantics are verified; actual screen-reader speech is pending.
+
+
+### Vocabulary timeout follow-up
+
+The earlier missing-revision gap is fixed by the subsequent Correlate failures
+commit. Recognition invalidation captures the pending revision and its matching
+request's current turn before clearing configuration state. Both
+terms_interrupted and terms_timeout retain that context. Old-turn failures are
+session-scoped with their original revision; an obsolete timer cannot retire a
+newer update. Confirmed vocabulary is unchanged. Four focused regressions cover
+these cases, including a queued revision not inheriting an older request's turn.
+A mocked FastAPI WebSocket timeout now emits matching session and revision=7.
+Core: 83 passed; evidence: 85 passed; frontend routes: 2 passed; frontend smoke:
+57 passed, 0 failed/skipped and 2 grouped manual checks. Core export smoke passes.
+All checks are offline/mocked; live provider and acoustic checks remain pending.

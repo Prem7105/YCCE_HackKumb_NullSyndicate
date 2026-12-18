@@ -638,6 +638,18 @@ class VoiceConnection:
         self.media.clear()
 
     def invalidate_stt(self):
+        # Capture the failed revision before retiring its recognition stream.
+        # A queued update may not have reached send_config yet; in that case
+        # use only its pending revision, never a previous request's turn.
+        context = {}
+        pending = self.state.pending_terms
+        if pending is not None:
+            context['revision'] = pending[0]
+            request = self.active_config_request or {}
+            if request.get('session') == self.state.id and request.get('revision') == pending[0]:
+                turn = request.get('turn')
+                if turn is not None and self.state.current(turn):
+                    context['turn'] = turn
         if self.ready:
             self.state.health = "recovering"
         self.epoch += 1
@@ -651,11 +663,12 @@ class VoiceConnection:
         self.config_timer = None
         if self.state.pending_terms is not None:
             self.state.abandon_terms()
-            self.error("terms_interrupted", "Vocabulary update was interrupted. Retry after recovery.")
+            self.error("terms_interrupted", "Vocabulary update was interrupted. Retry after recovery.", **context)
         self.cancel_final_timer()
         self.inputs = asyncio.Queue(maxsize=INPUT_QUEUE)
         self.term_updates = asyncio.Queue(maxsize=1)
         self.input_bytes = 0
+        return context
 
     def cancel_final_timer(self):
         if self.final_timer and self.final_timer is not asyncio.current_task():
@@ -670,8 +683,8 @@ class VoiceConnection:
     def lose_recognition(self, code, message):
         if self.state.recognition in {"speaking", "finalizing"}:
             self.state.recognition = "idle"
-        self.invalidate_stt()
-        self.error(code, message)
+        context = self.invalidate_stt()
+        self.error(code, message, **(context if code.startswith('terms_') else {}))
 
     async def track_cancellation(self, jobs, old_turn, start):
         pending = set()
@@ -860,11 +873,15 @@ class VoiceConnection:
 
     async def await_config(self, done, epoch, revision=None):
         try:
+            if epoch != self.epoch or self.active_config is not done:
+                return False
             async with asyncio.timeout(CONFIG_TIMEOUT):
                 accepted = await done
             if isinstance(accepted, dict):
                 accepted = accepted.get("status") == "applied"
-            if epoch != self.epoch:
+            if epoch != self.epoch or self.active_config is not done:
+                return False
+            if revision is not None and (self.state.pending_terms is None or self.state.pending_terms[0] != revision):
                 return False
             if revision is not None:
                 if accepted and self.state.confirm_terms(revision):
@@ -892,7 +909,11 @@ class VoiceConnection:
                         self.error(code, message, turn=turn, revision=revision)
             return accepted
         except TimeoutError:
-            if revision is not None and epoch == self.epoch:
+            if epoch != self.epoch or self.active_config is not done:
+                return False
+            if revision is not None and (self.state.pending_terms is None or self.state.pending_terms[0] != revision):
+                return False
+            if revision is not None:
                 self.lose_recognition("terms_timeout", "Vocabulary acknowledgement timed out. Previous terms will be restored.")
                 return False
             raise
