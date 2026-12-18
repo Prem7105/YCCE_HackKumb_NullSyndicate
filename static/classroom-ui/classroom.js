@@ -4,7 +4,9 @@ const Classroom = (() => {
   const idOk = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value)
   const labelOk = value => typeof value === 'string' && value.trim().length > 0 && [...value].length <= 80
   const localeOk = value => ['en-IN','hi-IN','mr-IN'].includes(value)
-  let session = null, sendSelect, stopUnsafe, preferredHold = false
+  const languageLabels = {'en-IN':'English','hi-IN':'हिन्दी','mr-IN':'मराठी'}
+  const formatLanguage = value => languageLabels[value] || value
+  let session = null, sendSelect, stopUnsafe, preferredHold = false, feedbackTimer = null, feedbackToken = 0
 
   function validContext(c) {
     if (!c || c.v !== 1 || !Number.isSafeInteger(c.revision) || c.revision < 0 ||
@@ -43,18 +45,37 @@ const Classroom = (() => {
     if (s?.inputGate) s.inputGate.gain.value = open && s.stream?.getAudioTracks()[0]?.enabled !== false ? 1 : 0
   }
   function captureBusy(s) { return !!(s.speechActive || s.busy || s.playing || s.pending) }
-  function feedback(message,error=false) {
-    byId('classroomFeedback').textContent = message
-    byId('classroomFeedback').className = error ? 'classroom-feedback classroom-error' : 'classroom-feedback'
+  function feedback(message,error=false,transient=false) {
+    clearTimeout(feedbackTimer)
+    feedbackTimer = null
+    const token = ++feedbackToken
+    const node = byId('classroomFeedback')
+    node.textContent = message
+    node.className = error ? 'classroom-feedback classroom-error' : 'classroom-feedback'
+    if (transient && message && !error) {
+      feedbackTimer = setTimeout(() => {
+        if (token !== feedbackToken || node.className.includes('classroom-error')) return
+        node.textContent = ''
+        node.className = 'classroom-feedback'
+        feedbackTimer = null
+      },3000)
+    }
   }
   function renderContext(s) {
     if (s !== session || !s.contextEnabled) return
-    const c = s.classContext, list = byId('classroomTopics')
+    const c = s.classContext, list = byId('classroomTopics'), panel = byId('classroom')
+    const listTop = list.scrollTop, panelTop = panel.scrollTop
+    const activeEl = document.activeElement
+    const activeThread = activeEl?.dataset?.threadId && list.contains?.(activeEl) ? activeEl.dataset.threadId : null
+    const wantFocus = activeThread || (s.restoreFocusThread && (!activeEl || activeEl === document.body || activeEl === panel) ? s.restoreFocusThread : null)
+    if (activeThread) s.restoreFocusThread = null
     list.replaceChildren()
     byId('classroomEmpty').hidden = !!c?.threads.length
+    let restoreButton = null
     if (c) for (const t of c.threads) {
       const row = document.createElement('div'), title = document.createElement('span'), domain = document.createElement('small')
       row.className = 'classroom-topic'+(captureBusy(s) ? ' classroom-busy' : '')
+      row.dataset.threadId = t.id
       row.dataset.state = t.id === c.active_id ? 'active' : s.contextPending?.id === t.id ? 'pending' : captureBusy(s) ? 'busy' : 'ready'
       title.className = 'classroom-topic-title'; title.textContent = t.label
       domain.className = 'classroom-topic-domain'; domain.textContent = t.domain || 'General'
@@ -66,14 +87,16 @@ const Classroom = (() => {
       } else {
         const button = document.createElement('button')
         button.className = 'classroom-topic-action'; button.type = 'button'; button.textContent = 'Switch to '+t.label
+        button.dataset.threadId = t.id
         button.disabled = captureBusy(s) || !!s.contextPending || !s.ready
         button.onclick = () => select(s,t.id)
+        if (wantFocus === t.id) restoreButton = button
         row.append(button)
       }
       list.append(row)
     }
     list.setAttribute('aria-busy',String(!!s.contextPending))
-    byId('classroom').dataset.state = s.contextPending ? 'pending' : captureBusy(s) ? 'busy' : 'ready'
+    panel.dataset.state = s.contextPending ? 'pending' : captureBusy(s) ? 'busy' : 'ready'
     language(s)
     const sources = byId('classroomSources'); sources.replaceChildren()
     const renderedSources = new Set()
@@ -85,17 +108,27 @@ const Classroom = (() => {
       if (href) { chip.href = href; chip.rel = 'noopener noreferrer'; chip.target = '_blank' }
       sources.append(chip)
     }
+    if (Number.isFinite(listTop)) list.scrollTop = listTop
+    if (Number.isFinite(panelTop)) panel.scrollTop = panelTop
+    if (restoreButton && !restoreButton.disabled) {
+      s.restoreFocusThread = null
+      restoreButton.focus?.({preventScroll:true})
+    } else if (restoreButton && restoreButton.disabled) {
+      s.restoreFocusThread = restoreButton.dataset.threadId
+    } else if (activeThread && !restoreButton) {
+      s.restoreFocusThread = null
+    }
   }
   function language(s) {
     if (s !== session) return
     const value = byId('lang').value
     byId('classroomLanguageMode').dataset.mode = value === 'auto' ? 'auto' : 'manual'
     byId('classroomLanguageValue').dataset.state = s.classContext ? 'ready' : 'pending'
-    byId('classroomLanguageMode').textContent = value === 'auto' ? 'Automatic preference' : 'Manual preference: '+value
-    byId('classroomLanguageValue').textContent = s.classContext ? 'Confirmed reply: '+s.classContext.language : 'Reply language unconfirmed'
+    byId('classroomLanguageMode').textContent = value === 'auto' ? 'Automatic preference' : 'Manual preference: '+formatLanguage(value)
+    byId('classroomLanguageValue').textContent = s.classContext ? 'Confirmed reply: '+formatLanguage(s.classContext.language) : 'Reply language unconfirmed'
   }
   function select(s,id) {
-    if (s !== session || !s.contextEnabled || !s.classContext || !s.classContext.threads.some(t=>t.id===id) ||
+    if (s !== session || !s.ready || !s.contextEnabled || !s.classContext || !s.classContext.threads.some(t=>t.id===id) ||
         id === s.classContext.active_id || s.contextPending || captureBusy(s)) return
     s.contextPending = {id,revision:s.classContext.revision,turn:s.turn}
     feedback('Switching problem…')
@@ -104,6 +137,7 @@ const Classroom = (() => {
   }
   function snapshot(s,d) {
     if (s !== session || !s.contextEnabled || !d.state || d.state.session !== s.id ||
+        (d.session != null && d.session !== s.id) || (d.turn != null && d.turn !== s.turn) ||
         d.state.turn !== s.turn || !validContext(d.state.context)) return false
     const c = d.state.context
     if (!Number.isSafeInteger(d.state.revision) || d.state.revision <= (s.contextStateRevision ?? -1)) return false
@@ -118,8 +152,8 @@ const Classroom = (() => {
     if (prior !== undefined && prior !== c.active_id) byId('classroomSources').replaceChildren()
     if (prior !== undefined && prior !== c.active_id &&
         (!d.state.visible || !Visuals.restoreContext(d.state.visible,s.id,s.turn))) Visuals.reset(s.id,s.turn)
-    if (s.contextPending && c.revision > s.contextPending.revision) {
-      feedback(c.active_id === s.contextPending.id ? 'Problem selected' : 'Problem changed on the server')
+    if (s.contextPending && c.revision > s.contextPending.revision && c.active_id === s.contextPending.id) {
+      feedback('Problem selected',false,true)
       s.contextPending = null
     }
     renderContext(s)
@@ -139,22 +173,28 @@ const Classroom = (() => {
   }
   function setStatus(s,message,state) {
     if (s !== session) return
+    const muted = s.classMuted || s.stream?.getAudioTracks()[0]?.enabled === false
+    if (muted && !s.holdFailed) message = 'Microphone muted'
     byId('classroomHoldStatus').textContent = message
     byId('classroomHold').dataset.state = state
     byId('classroomToggle').setAttribute('aria-pressed',String(s.holdMode))
     byId('classroomToggle').textContent = s.holdMode ? 'Use normal listening' : 'Use hold mode'
-    byId('classroomPress').disabled = !s.holdSupported || !s.holdMode || !!s.holdPending || s.holdFailed || s.stream?.getAudioTracks()[0]?.enabled === false
-    byId('classroomSpeakToggle').disabled = !s.holdSupported || !s.holdMode || s.holdFailed ||
-      s.stream?.getAudioTracks()[0]?.enabled === false || (!!s.holdPending && !s.holdPending.held)
+    // A focused native button loses keyup when disabled during the opening request.
+    const disabled = !s.holdSupported || !s.holdMode || s.holdFailed || muted ||
+      (!!s.holdPending && !s.holdPending.held)
+    byId('classroomPress').disabled = disabled
+    byId('classroomSpeakToggle').disabled = disabled
     byId('classroomSpeakToggle').setAttribute('aria-pressed',String(!!s.holdActive))
     byId('classroomSpeakToggle').textContent = s.holdActive || s.holdPending?.held ? 'Stop speaking' : 'Start speaking'
-    byId('classroomToggle').disabled = !s.holdSupported || !!s.holdPending || s.holdFailed || captureBusy(s)
+    byId('classroomToggle').disabled = !s.holdSupported || !!s.holdPending || s.holdFailed || s.holdActive || captureBusy(s)
     byId('classroomPress').setAttribute('aria-pressed',String(!!s.holdActive))
   }
   function request(s,mode,held) {
     if (s !== session || !s.holdSupported || s.holdFailed) return
     if (mode === 'normal') held = false
-    if (!held) input(s,false)
+    input(s,false)
+    if (mode === 'hold') preferredHold = true
+    s.holdBusy = false
     const seq = ++s.holdSeq
     s.holdPending = {seq,mode,held}
     setStatus(s,held ? 'Preparing microphone…' : 'Closing microphone…','pending')
@@ -168,47 +208,52 @@ const Classroom = (() => {
     },1500)
   }
   function state(s,d) {
-    if (s !== session || d.session !== s.id || d.v !== 1 || !Number.isSafeInteger(d.seq) || d.seq < 0 ||
+    if (s !== session || s.holdFailed || d.session !== s.id || d.v !== 1 || !Number.isSafeInteger(d.seq) || d.seq < 0 ||
         !['normal','hold'].includes(d.mode) || typeof d.held !== 'boolean' ||
         (d.mode === 'normal' && d.held) || !['ready','busy'].includes(d.status)) return
-    if (d.seq === 0 && d.mode === 'normal' && !d.held && d.status === 'ready' && !s.holdSupported && !s.holdPending) {
+    if (d.seq === 0 && d.mode === 'normal' && !d.held && d.status === 'ready' && s.queryPending) {
       clearTimeout(s.holdQueryTimer)
+      s.queryPending = false
       s.holdSupported = true; s.holdMode = d.mode === 'hold'; s.holdActive = d.held
       visible()
-      if (preferredHold) { s.holdMode = true; input(s,false); request(s,'hold',false) }
+      if (preferredHold) request(s,'hold',false)
       else { input(s,true); setStatus(s,'Normal listening','ready') }
       return
     }
     if (!s.holdPending || d.seq !== s.holdPending.seq) return
     const pending = s.holdPending
+    if (d.status === 'ready' && (d.mode !== pending.mode || d.held !== pending.held)) return
     clearTimeout(s.holdTimer); s.holdPending = null
-    if (d.status === 'busy' || d.mode !== pending.mode || d.held !== pending.held) {
+    if (d.status === 'busy') {
       input(s,false)
+      s.holdBusy = true
       setStatus(s,'Audio busy. Try again when the reply finishes.','busy')
       return
     }
     s.holdMode = d.mode === 'hold'; s.holdActive = d.held
     preferredHold = s.holdMode
-    input(s,d.mode === 'normal' || d.held)
+    input(s,!s.classMuted && (d.mode === 'normal' || (d.held && s.pressIntent)))
     setStatus(s,d.mode === 'normal' ? 'Normal listening' : d.held ? 'Microphone open while held' : 'Microphone closed','ready')
   }
   function query(s) {
-    if (s !== session || !s.strict || s.replay || !s.inputGate) return
+    if (s !== session || !s.strict || s.replay || !s.inputGate || s.holdSupported || s.queryPending || s.holdFailed) return
+    s.queryPending = true
     s.node.port.postMessage({kind:'classroom.query',session:s.id})
     s.holdQueryTimer = setTimeout(() => {
       if (s !== session || s.holdSupported) return
-      if (preferredHold) { input(s,false); stopUnsafe(s,'Classroom mode unavailable. Restart session.') }
+      s.queryPending = false
+      if (preferredHold) { input(s,false); s.holdFailed = true; stopUnsafe(s,'Classroom mode unavailable. Restart session.') }
       else { s.holdSupported = false; visible() }
     },1200)
   }
   function mode(s) {
-    if (s !== session || !s.holdSupported || s.holdPending || captureBusy(s)) return
+    if (s !== session || !s.holdSupported || s.holdPending || s.holdActive || captureBusy(s)) return
     input(s,false)
     request(s,s.holdMode ? 'normal' : 'hold',false)
   }
   function press(s) {
     if (s !== session || !s.holdMode || s.holdPending || s.holdFailed || s.holdActive ||
-        captureBusy(s) || s.stream?.getAudioTracks()[0]?.enabled === false) return
+        s.classMuted || s.stream?.getAudioTracks()[0]?.enabled === false) return
     s.pressIntent = true; request(s,'hold',true)
   }
   function release(s) {
@@ -220,16 +265,31 @@ const Classroom = (() => {
       request(s,'hold',false)
     }
   }
-  function mute(s) { release(s); input(s,false); if (s === session) setStatus(s,'Microphone muted','ready') }
-  function busy(s) { if (s === session) { renderContext(s); if (s.holdSupported && !s.holdPending) setStatus(s,s.holdActive ? 'Microphone open while held' : s.holdMode ? 'Microphone closed' : 'Normal listening','ready') } }
+  function mute(s) {
+    if (s !== session) return
+    s.classMuted = true
+    release(s); input(s,false)
+    setStatus(s,'Microphone muted','ready')
+  }
+  function busy(s) {
+    if (s !== session) return
+    renderContext(s)
+    if (!s.holdSupported || s.holdFailed || s.holdPending) return
+    if (s.holdBusy) setStatus(s,'Audio busy. Try again when the reply finishes.','busy')
+    else setStatus(s,s.holdActive ? 'Microphone open while held' : s.holdMode ? 'Microphone closed' : 'Normal listening','ready')
+  }
   function begin(s,enabled) {
     session = s; s.contextEnabled = enabled === true; s.classContext = null; s.contextPending = null; s.contextStateRevision = -1
     s.holdSupported = false; s.holdMode = preferredHold; s.holdActive = false; s.holdPending = null; s.holdSeq = 0; s.holdFailed = false
+    s.queryPending = false; s.classMuted = false; s.holdBusy = false; s.pressIntent = false
+    if (preferredHold) input(s,false)
     feedback(''); byId('classroomSources').replaceChildren(); visible(); renderContext(s)
   }
   function close(s) {
     if (s !== session) return
-    input(s,false); clearTimeout(s.holdTimer); clearTimeout(s.holdQueryTimer)
+    release(s)
+    input(s,false); clearTimeout(s.holdTimer); clearTimeout(s.holdQueryTimer); clearTimeout(feedbackTimer); feedbackTimer = null
+    s.restoreFocusThread = null
     preferredHold = preferredHold || !!s.holdMode
     session = null; visible(); byId('classroomTopics').replaceChildren(); byId('classroomSources').replaceChildren()
     byId('classroom').dataset.state = 'disconnected'
@@ -250,7 +310,8 @@ const Classroom = (() => {
   }
   function unmute(s) {
     if (s !== session) return
-    input(s,!s.holdMode && !s.holdPending && !s.holdFailed)
+    s.classMuted = false
+    input(s,!preferredHold && !s.holdMode && !s.holdPending && !s.holdFailed && !s.holdBusy)
     busy(s)
   }
   return {connect,begin,close,query,state,snapshot,error,clause,language,busy,mute,unmute,release,preferred:()=>preferredHold,gate:input}
