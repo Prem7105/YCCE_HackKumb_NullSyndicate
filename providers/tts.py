@@ -11,7 +11,8 @@ from .errors import ProviderError, status_error
 
 _URL = "wss://api.sarvam.ai/text-to-speech/ws?model=bulbul:v4-flash&send_completion_event=true"
 _PROVIDER = "bulbul"
-_SPEAKERS = {"hi-IN": "simran_enhi_customer", "mr-IN": "neha_mr_narration"}
+_SPEAKERS = {"hi-IN": "simran_enhi_customer", "mr-IN": "neha_mr_narration",
+             "en-IN": "simran_en_customer"}
 
 
 def check_cancelled():
@@ -31,7 +32,7 @@ class BulbulTTS:
         self.timeout = timeout
 
     @asynccontextmanager
-    async def connect(self, language, sample_rate):
+    async def connect(self, language, sample_rate, *, pace=1.0):
         connector = self.connector
         if connector is None:
             from websockets.asyncio.client import connect
@@ -46,7 +47,7 @@ class BulbulTTS:
                 await socket.send(json.dumps({"type": "config", "data": {
                     "language_code": language, "speaker": self.speaker or _SPEAKERS[language],
                     "output_audio_codec": "linear16", "speech_sample_rate": sample_rate,
-                    "min_buffer_size": 50, "enable_preprocessing": True,
+                    "min_buffer_size": 50, "enable_preprocessing": True, "pace": pace,
                 }}))
                 check_cancelled()
         except BaseException as exc:
@@ -81,6 +82,9 @@ class _BulbulStream:
         self.timeout = timeout
         self._usable = True
 
+    async def flush(self):
+        await self.socket.send('{"type":"flush"}')
+
     async def synthesize(self, clause):
         if not clause.strip() or len(clause) > 2500:
             raise ProviderError(_PROVIDER, "invalid_clause")
@@ -92,7 +96,7 @@ class _BulbulStream:
             async with asyncio.timeout(self.timeout):
                 await self.socket.send(json.dumps({"type": "text", "data": {"text": clause}}))
                 check_cancelled()
-                await self.socket.send('{"type":"flush"}')
+                await self.flush()
                 while True:
                     message = await self.socket.recv()
                     check_cancelled()
@@ -132,7 +136,7 @@ def _audio(data):
     audio = data.get("audio")
     try:
         pcm = base64.b64decode(audio, validate=True)
-        if len(pcm) % 2 or data.get("content_type", "audio/pcm") != "audio/pcm":
+        if len(pcm) % 2 or data.get("content_type") not in {None, "audio/pcm", "audio/linear16", "audio/raw"}:
             raise ValueError
     except (TypeError, ValueError, binascii.Error):
         raise ProviderError(_PROVIDER, "invalid_audio") from None

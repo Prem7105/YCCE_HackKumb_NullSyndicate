@@ -132,6 +132,13 @@ class SaarasSTT:
             )
             await self._send(stream, '{"event":"speech_end"}')
 
+    async def ping(self) -> None:
+        """Keep an idle recognition connection alive without reopening it."""
+        async with self._commands:
+            if self._stream is None:
+                raise STTError("stream_closed")
+            await self._send(self._stream, '{"event":"ping"}')
+
     async def update_terms(self, terms: Iterable[str]) -> dict:
         """Replace keyterms and return the actual config.updated response."""
         normalized = normalize_terms(terms)

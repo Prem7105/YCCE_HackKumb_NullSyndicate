@@ -77,17 +77,19 @@ class ChatProvider:
     @classmethod
     def from_env(cls, http, sarvam_headers=None):
         provider = os.getenv("CHAT_PROVIDER", "sarvam").strip().lower()
+        if provider == "sarvam-legacy":
+            provider = "sarvam"
         if provider == "sarvam":
             key = (sarvam_headers or {}).get("Api-Subscription-Key") or os.getenv("SARVAM_API_KEY")
         else:
             key = os.getenv("GEMINI_API_KEY")
         return cls(http, provider, key, model=os.getenv("CHAT_MODEL"))
 
-    def _request(self, system, history):
+    def _request(self, system, history, max_tokens):
         if self.provider == "sarvam":
             return _SARVAM_URL, {"Api-Subscription-Key": self._api_key}, {
                 "model": self.model, "stream": True, "stream_options": {"include_usage": True},
-                "max_tokens": 768, "messages": [{"role": "system", "content": system}, *history],
+                "max_tokens": max_tokens, "messages": [{"role": "system", "content": system}, *history],
             }
         contents = []
         for message in history:
@@ -104,12 +106,12 @@ class ChatProvider:
             "x-goog-api-key": self._api_key,
         }, {
             "systemInstruction": {"parts": [{"text": system}]}, "contents": contents,
-            "generationConfig": {"maxOutputTokens": 768},
+            "generationConfig": {"maxOutputTokens": max_tokens},
         }
 
-    async def stream(self, system, history):
+    async def stream(self, system, history, *, max_tokens=768):
         """Yield ChatDelta values. Close the iterator if consumption stops early."""
-        url, headers, body = self._request(system, history)
+        url, headers, body = self._request(system, history, max_tokens)
         finished = False
         try:
             async with asyncio.timeout(self.timeout):

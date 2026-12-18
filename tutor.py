@@ -153,4 +153,9 @@ async def tutor(ui, headers, http, turn, lang, history, *, snapshot=None, viva: 
                                lang, working_history, chat=reply if reply is not None else chat,
                                tts=tts, is_current=is_current)
     _require_current(turn, is_current)
-    return replace(result, voice=voice, synthesized_text=working_history[-1]["content"])
+    assistant = working_history[-1]
+    # Core's legacy output consumes this per-reply scratch list in finish().
+    # The starter WebSocket and its persistent history have no such method.
+    if callable(getattr(ui, "finish", None)):
+        history.append(assistant)
+    return replace(result, voice=voice, synthesized_text=assistant["content"])

@@ -271,13 +271,14 @@ def _assess(rubric, text):
     return None
 
 
-def grade_answer(question, response):
+def grade_answer(question, response, *, hint_used=False):
     """Grade an answer against a private rubric without mutating session state."""
     if question.finished:
         raise ValueError("This question is already complete")
     original, text = _response(response)
     rubric, lang = question._rubric, question.language
-    used_hint = any(item.hint_used for item in question.attempts)
+    used_hint = hint_used or any(item.hint_used for item in question.attempts)
+    retry = any(item.correctness in {"incorrect", "partial"} for item in question.attempts)
     correctness = _assess(rubric, text) if text else None
     resolved = None
     finished = False
@@ -287,17 +288,17 @@ def grade_answer(question, response):
         outcome, feedback, finished = ("assisted" if used_hint else "independent"), _local(_CORRECT, lang), True
         if question.transfer:
             resolved = question.topic
-    elif used_hint:
+    elif retry:
         outcome, feedback, finished = "unresolved", _local(rubric.correction, lang), True
     else:
         outcome = "unresolved"
-        feedback = _local(rubric.hint, lang)
+        feedback = _local(("एक बार फिर कोशिश करो।", "एकदा पुन्हा प्रयत्न करा।"), lang) if used_hint else _local(rubric.hint, lang)
         if correctness == "partial":
             missing = next((_local(label, lang) for pattern, label in zip(rubric.required, rubric.missing)
                             if not re.search(pattern, text)), "")
             feedback = _local(_PARTIAL, lang) + missing + feedback
     attempt = Attempt(original, correctness, outcome, used_hint or (correctness is not None and not finished),
-                      int(used_hint and correctness is not None))
+                      int(retry and correctness is not None))
     updated = replace(question, attempts=(*question.attempts, attempt), finished=finished)
     return Grade(updated, attempt, feedback, resolved)
 
