@@ -1,0 +1,144 @@
+"""Synthetic WebSocket and temporary WAV fixtures; no real speech/API use."""
+import asyncio
+import base64
+import json
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+
+import bench
+from run_eval import CHUNK_FRAMES, digest, load_workload, local_endpoint, pace_pcm, run_trial, score_rows
+
+
+class Socket:
+    def __init__(self, *, ack="verified", final=True, pcm=True, stale=False, error=False):
+        self.q = asyncio.Queue()
+        self.q.put_nowait(json.dumps({"kind": "ready", "session": "s1", "sample_rate": 16000}))
+        self.sent = []
+        self.ack, self.final, self.pcm, self.stale, self.error = ack, final, pcm, stale, error
+
+    async def send(self, data):
+        self.sent.append(data)
+        if isinstance(data, bytes):
+            return
+        event = json.loads(data)
+        if event["event"] == "terms":
+            payload = {"kind": "ack", "session": "s1", "revision": 1}
+            if self.ack == "verified":
+                payload["terms"] = event["terms"]
+            elif self.ack == "mismatch":
+                payload["terms"] = ["not requested"]
+            await self.q.put(json.dumps(payload))
+        elif event["event"] == "speech_end":
+            if self.error:
+                await self.q.put(json.dumps({"kind": "error", "code": "provider_timeout"}))
+                return
+            if self.stale:
+                await self.q.put(json.dumps({"kind": "pcm", "session": "old", "turn": 1, "audio": "AQI="}))
+            if self.final:
+                await self.q.put(json.dumps({"kind": "transcript.final", "session": "s1", "turn": 1,
+                                             "text": "Dijkstra algorithm", "detected": "hi-IN"}))
+            if self.pcm:
+                await self.q.put(json.dumps({"kind": "pcm", "session": "s1", "turn": 1,
+                                             "audio": base64.b64encode(b"\x01\x02").decode()}))
+
+    async def recv(self):
+        return await self.q.get()
+
+
+def job():
+    return {"id": "01", "condition": "on", "pcm": b"\x01\x02" * 10, "terms": ["graph"]}
+
+
+class ReplayTests(unittest.IsolatedAsyncioTestCase):
+    async def test_pacing_exact_bytes(self):
+        class Sink:
+            def __init__(self):
+                self.sent = []
+            async def send(self, data):
+                self.sent.append(data)
+        sink = Sink()
+        elapsed = [0.0]
+        async def sleep(dt):
+            elapsed[0] += dt
+        data = b"\x01\x02" * (2 * CHUNK_FRAMES + 10)
+        ms = await pace_pcm(sink, data, clock=lambda: elapsed[0], sleep=sleep)
+        self.assertEqual(b"".join(sink.sent), data)
+        self.assertEqual([len(x) for x in sink.sent], [640, 640, 20])
+        self.assertAlmostEqual(ms, 650 / 16)
+
+    async def test_verified(self):
+        ws = Socket(stale=True)
+        r = await run_trial(ws, job(), timeout=0.1)
+        self.assertEqual(r["status"], "ok")
+        self.assertEqual(r["transcript"], "Dijkstra algorithm")
+        self.assertTrue(r["ack_verified"])
+        self.assertEqual(r["stale_packets_seen"], 1)
+        self.assertGreaterEqual(r["speech_end_to_pcm_arrival_ms"], 0)
+        self.assertIsNone(r["ttfa_ms"])
+        self.assertIsNone(r["cut_ms"])
+        self.assertEqual([json.loads(x)["event"] for x in ws.sent if isinstance(x,str)],
+                         ["language", "terms", "speech_start", "speech_end"])
+        self.assertEqual(b"".join(x for x in ws.sent if isinstance(x,bytes)), job()["pcm"])
+
+    async def test_ack_mismatch(self):
+        r = await run_trial(Socket(ack="mismatch"), job(), timeout=0.1)
+        self.assertEqual(r["status"], "error")
+        self.assertFalse(r["ack_verified"])
+
+    async def test_legacy_ack_unverified(self):
+        r = await run_trial(Socket(ack="legacy"), job(), timeout=0.1)
+        self.assertEqual(r["status"], "unverified_ack")
+        self.assertIsNone(score_rows([r])[0]["on"])
+
+    async def test_timeout_preserves_transcript(self):
+        r = await run_trial(Socket(pcm=False), job(), timeout=0.02)
+        self.assertEqual(r["status"], "timeout")
+        self.assertEqual(r["transcript"], "Dijkstra algorithm")
+        self.assertIsNone(r["ttfa_ms"])
+        self.assertEqual(score_rows([r])[0]["status"], "timeout")
+
+    async def test_error(self):
+        r = await run_trial(Socket(error=True), job(), timeout=0.1)
+        self.assertEqual(r["status"], "error")
+        self.assertIsNone(r["speech_end_to_pcm_arrival_ms"])
+
+    def test_non_local_rejected(self):
+        for url in ("wss://example.com/voice", "ws://localhost/other", "ws://localhost/voice?x=1"):
+            with self.assertRaises(ValueError):
+                local_endpoint(url)
+        self.assertEqual(local_endpoint("ws://127.0.0.1:8000/voice"), "http://127.0.0.1:8000")
+
+    def test_prepare_40_identical_audio_pairs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "mixed").mkdir()
+            manifest = {"seed":42,"snr_db":10,"clips":[]}
+            gloss = {}
+            for q in bench.suite:
+                p = root / f"mixed/{q['id']}.wav"
+                with wave.open(str(p), "wb") as f:
+                    f.setparams((1,2,16000,0,"NONE","NONE"))
+                    f.writeframes(b"\x01\x00\x05\x00"*100)
+                gloss[q["topic"]] = ["synthetic glossary"]
+                manifest["clips"].append({"id":q["id"],"lang":q["lang"],"topic":q["topic"],
+                    "split":"evaluation","consent_scope":"synthetic fixture",
+                    "mixed_path":f"mixed/{q['id']}.wav","mixed_sha256":digest(p.read_bytes()),
+                    "condition_order":["off","on"] if int(q["id"])%2 else ["on","off"]})
+            m, g = root/"manifest.json", root/"glossary.json"
+            m.write_text(json.dumps(manifest))
+            g.write_text(json.dumps(gloss))
+            jobs, provenance = load_workload(m,g,root)
+            self.assertEqual(len(jobs),40)
+            self.assertEqual(len(provenance["manifest_sha256"]),64)
+            for i in range(0,40,2):
+                self.assertEqual(jobs[i]["pcm"],jobs[i+1]["pcm"])
+                self.assertNotEqual(jobs[i]["condition"],jobs[i+1]["condition"])
+            (root/"mixed/01.wav").write_bytes(b"modified")
+            with self.assertRaises(ValueError):
+                load_workload(m,g,root)
+
+
+if __name__ == "__main__":
+    unittest.main()
