@@ -755,6 +755,7 @@ el('lang').onchange = () => {
   show('language',value === 'auto' ? 'Auto' : value)
   if (current?.ready) {
     send(current,'language',{value})
+    if (current.strict && current.contextEnabled && current.classContext) send(current,'snapshot')
     HUD.record('language',{lang:value})
     Notes.lang(value)
   }

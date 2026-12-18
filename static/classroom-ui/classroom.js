@@ -106,14 +106,19 @@ const Classroom = (() => {
     if (s !== session || !s.contextEnabled || !d.state || d.state.session !== s.id ||
         d.state.turn !== s.turn || !validContext(d.state.context)) return false
     const c = d.state.context
-    if (s.classContext && c.revision <= s.classContext.revision) return false
+    if (!Number.isSafeInteger(d.state.revision) || d.state.revision <= (s.contextStateRevision ?? -1)) return false
+    if (s.classContext && c.revision < s.classContext.revision) return false
+    if (s.classContext && c.revision === s.classContext.revision &&
+        (c.active_id !== s.classContext.active_id || c.threads.length !== s.classContext.threads.length ||
+          c.threads.some((thread,index) => ['id','label','domain'].some(key => thread[key] !== s.classContext.threads[index][key])))) return false
     const prior = s.classContext?.active_id
+    s.contextStateRevision = d.state.revision
     s.classContext = c
     s.sourcesRevision = c.revision
     if (prior !== undefined && prior !== c.active_id) byId('classroomSources').replaceChildren()
     if (prior !== undefined && prior !== c.active_id &&
         (!d.state.visible || !Visuals.restoreContext(d.state.visible,s.id,s.turn))) Visuals.reset(s.id,s.turn)
-    if (s.contextPending) {
+    if (s.contextPending && c.revision > s.contextPending.revision) {
       feedback(c.active_id === s.contextPending.id ? 'Problem selected' : 'Problem changed on the server')
       s.contextPending = null
     }
@@ -218,7 +223,7 @@ const Classroom = (() => {
   function mute(s) { release(s); input(s,false); if (s === session) setStatus(s,'Microphone muted','ready') }
   function busy(s) { if (s === session) { renderContext(s); if (s.holdSupported && !s.holdPending) setStatus(s,s.holdActive ? 'Microphone open while held' : s.holdMode ? 'Microphone closed' : 'Normal listening','ready') } }
   function begin(s,enabled) {
-    session = s; s.contextEnabled = enabled === true; s.classContext = null; s.contextPending = null
+    session = s; s.contextEnabled = enabled === true; s.classContext = null; s.contextPending = null; s.contextStateRevision = -1
     s.holdSupported = false; s.holdMode = preferredHold; s.holdActive = false; s.holdPending = null; s.holdSeq = 0; s.holdFailed = false
     feedback(''); byId('classroomSources').replaceChildren(); visible(); renderContext(s)
   }

@@ -26,12 +26,13 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms))
 async function until(fn,ms=10000) { const end=Date.now()+ms; do {const value=await fn(); if(value)return value;await sleep(40)}while(Date.now()<end);throw Error('Timed out') }
 function connect(url) {
   return new Promise((resolve,reject)=>{
-    const socket=new WebSocket(url), pending=new Map();let seq=0
+    const socket=new WebSocket(url), pending=new Map(), handlers=new Map();let seq=0
     socket.onopen=()=>resolve({
       send(method,params={}) {return new Promise((yes,no)=>{const id=++seq;pending.set(id,{yes,no});socket.send(JSON.stringify({id,method,params}))})},
+      on(method,fn){handlers.set(method,fn)},
       close(){socket.close()}
     })
-    socket.onmessage=event=>{const m=JSON.parse(event.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.no(Error(m.error.message)):p.yes(m.result)}}
+    socket.onmessage=event=>{const m=JSON.parse(event.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.no(Error(m.error.message)):p.yes(m.result)}else if(m.method)handlers.get(m.method)?.(m.params)}
     socket.onerror=reject
   })
 }
@@ -53,6 +54,10 @@ const fixture = `(() => {
   const after={...base,state:{...base.state,revision:12,completed:[{turn:4,clause:0,text:'Synthetic completed explanation'}]}}
   receive(s,after)
   const count=document.querySelectorAll('#log article').length
+  document.getElementById('lang').value='mr-IN'
+  document.getElementById('lang').onchange()
+  const languageEvents=sent.map(x=>JSON.parse(x).event)
+  receive(s,{...base,state:{...base.state,revision:13,context:{...base.state.context,language:'mr-IN'}}})
   receive(s,{...base,state:{...base.state,revision:10,context:{...base.state.context,revision:4,active_id:'c1'}}})
   document.getElementById('mute').hidden=false
   document.getElementById('terms').dispatchEvent(new KeyboardEvent('keydown',{altKey:true,code:'KeyM',bubbles:true}))
@@ -61,7 +66,7 @@ const fixture = `(() => {
   return {count,contextRevision:s.classContext.revision,active:s.classContext.active_id,
     panels:[!document.getElementById('classroom').hidden,!document.getElementById('classroomHold').hidden],
     sourceTag:document.querySelector('.classroom-source')?.tagName,sourceText:document.querySelector('.classroom-source')?.textContent,
-    socketMessages:sent.length,portMessages:port.length,shortcutsIgnored}
+    languageEvents,portMessages:port.length,shortcutsIgnored}
 })()`
 async function main() {
   let child,cdp
@@ -73,13 +78,18 @@ async function main() {
     const port=await until(()=>{const file=path.join(profile,'DevToolsActivePort');return fs.existsSync(file)&&fs.readFileSync(file,'utf8').split('\n')[0]})
     const target=await until(async()=>{const r=await fetch('http://127.0.0.1:'+port+'/json/list');return (await r.json()).find(t=>t.type==='page')})
     cdp=await connect(target.webSocketDebuggerUrl)
-    await cdp.send('Page.enable');await cdp.send('Runtime.enable')
+    const errors=[]
+    cdp.on('Runtime.exceptionThrown',p=>errors.push(p.exceptionDetails.text))
+    cdp.on('Network.responseReceived',p=>{if(p.response.status>=400&&!p.response.url.endsWith('/favicon.ico'))errors.push('HTTP '+p.response.status+' '+p.response.url)})
+    cdp.on('Log.entryAdded',p=>{if(p.entry.level==='error'&&!p.entry.url?.endsWith('/favicon.ico'))errors.push(p.entry.text)})
+    for(const method of ['Page','Runtime','Network','Log'])await cdp.send(method+'.enable')
     const evaluate=async expression=>{
       const r=await cdp.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true})
       if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text)
       return r.result.value
     }
-    for(const [width,height] of [[360,800],[768,1024],[1440,900]]) {
+    for(const [width,height] of [[360,800],[768,1024],[1366,768],[1440,900]]) {
+      errors.length=0
       await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false})
       await cdp.send('Emulation.setEmulatedMedia',{media:'screen',features:[{name:'prefers-reduced-motion',value:'reduce'}]})
       await cdp.send('Page.navigate',{url})
@@ -88,11 +98,12 @@ async function main() {
       assert.deepEqual(state.panels,[true,true]);assert.equal(state.count,1)
       assert.equal(state.contextRevision,3);assert.equal(state.active,'g1')
       assert.equal(state.sourceTag,'SPAN');assert.equal(state.sourceText,'<script>unsafe</script>')
-      assert.equal(state.socketMessages,0)
+      assert.deepEqual(state.languageEvents,['language','snapshot'])
       assert.equal(state.shortcutsIgnored,true)
       const layout=await evaluate('({overflow:document.documentElement.scrollWidth>innerWidth,lang:document.getElementById("classroomLanguageValue").textContent,buttons:[...document.querySelectorAll(".classroom-topic-action")].map(x=>x.textContent),hidden:getComputedStyle(document.getElementById("classroom")).display})')
       assert.equal(layout.overflow,false,'horizontal overflow at '+width)
-      assert.match(layout.lang,/hi-IN/);assert.equal(layout.buttons.length,2);assert.notEqual(layout.hidden,'none')
+      assert.match(layout.lang,/mr-IN/);assert.equal(layout.buttons.length,2);assert.notEqual(layout.hidden,'none')
+      assert.deepEqual(errors,[],'browser errors at '+width)
       const png=await cdp.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})
       const file=path.join(outputs,`classroom-${width}.png`);fs.writeFileSync(file,Buffer.from(png.data,'base64'))
       console.log('PASS '+width+'x'+height+' visible panel, snapshot ordering, safe source, no overflow: '+file)
