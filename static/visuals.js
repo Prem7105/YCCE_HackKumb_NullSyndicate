@@ -159,9 +159,9 @@ const Visuals = (() => {
     const total = s.total_steps ?? s.total
     show('step',Number.isInteger(s.step) ? 'STEP '+s.step+(Number.isInteger(total) && total >= s.step ? ' OF '+total : '') : 'LESSON')
     show('title',String(s.title || 'Key idea').slice(0,160))
+    el('lesson').scrollTop = 0
     el('card').replaceChildren(box)
     el('card').dataset.scene = 'true'
-    el('lesson').scrollTop = 0
     const commit = performance.now(), audible = active.audible
     HUD.record('scene.commit',{...d,commit,audible})
     paint = requestAnimationFrame(() => {

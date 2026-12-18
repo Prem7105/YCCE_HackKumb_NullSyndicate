@@ -22,7 +22,7 @@ async function copyText(button,text) {
   } catch { button.textContent = 'Select and copy manually' }
 }
 const HUD = (() => {
-  let log = [], samples = [], visualSkews = [], stats = {}, levels = [], timeouts = 0
+  let log = [], samples = [], visualSkews = [], stats = {}, levels = [], timeouts = 0, interruptions = 0
   let session, turn, end, started, timer
   const ms = n => Math.round(n)+' ms'
   const canvas = el('levels'), pen = canvas.getContext('2d')
@@ -43,7 +43,7 @@ const HUD = (() => {
     if (!/^[a-zA-Z. _-]{1,48}$/.test(event)) return
     const row = {event,session,turn:d.turn ?? turn,ms:performance.now()}
     for (const k of ['clause','frame','offset','revision','ttfa_ms','cutoff_ms','cut','commit','visible','audible','skew',
-      'server_ms','since_speech_end_ms','render_ttfa_ms','input_queue','output_queue','stale_dropped','rejected_receipts','probability','inferenceMs','scoreAgeSamples','pendingWindows','droppedWindows','rejectedScores','referenceMatchBlocks','echoGuard','modelReady','queueDepth','queueSamples','rejectedPackets','underruns','renderedSamples','firstSilentSample','candidateOnsetFrame','acceptedOnsetFrame','detectionDelaySamples','staleSamples','input_tokens','output_tokens','cost','stt_ms','llm_ms','tts_ms','sequence']) {
+      'turns','local_bypass','llm_calls','cancelled_calls','retried_calls','total_tokens','unknown_usage','server_ms','since_speech_end_ms','render_ttfa_ms','input_queue','output_queue','stale_dropped','rejected_receipts','probability','inferenceMs','scoreAgeSamples','pendingWindows','droppedWindows','rejectedScores','referenceMatchBlocks','echoGuard','modelReady','queueDepth','queueSamples','rejectedPackets','underruns','renderedSamples','firstSilentSample','candidateOnsetFrame','acceptedOnsetFrame','detectionDelaySamples','staleSamples','input_tokens','output_tokens','cost','stt_ms','llm_ms','tts_ms','sequence']) {
       if (Number.isFinite(d[k]) || typeof d[k] === 'boolean') row[k] = d[k]
     }
     if (event.startsWith('scene.')) row.scene = [session,row.turn,d.clause].join('/')
@@ -62,23 +62,40 @@ const HUD = (() => {
     if (log.length >= 20000) log.shift()
     log.push(row)
   }
+  function usage(value) {
+    if (!value || typeof value !== 'object') return
+    const counters = {}
+    for (const k of ['turns','local_bypass','llm_calls','cancelled_calls','retried_calls']) if (Number.isSafeInteger(value[k]) && value[k]>=0) counters[k]=value[k]
+    const providers = Object.create(null)
+    for (const [name,counts] of Object.entries(value.providers || {})) {
+      if (!/^[\w.-]{1,40}$/.test(name) || !counts || typeof counts !== 'object') continue
+      const clean = {}
+      for (const k of ['input_tokens','output_tokens','total_tokens','unknown_usage']) {
+        if (counts[k] === null || Number.isSafeInteger(counts[k]) && counts[k]>=0) clean[k] = counts[k]
+      }
+      providers[name] = clean
+      record('usage.provider',{...clean,provider:name,source:'server counters'})
+    }
+    detail({usage:{...counters,providers}})
+    record('usage.counters',{...counters,source:'server counters'})
+  }
   function reset(id,replay) {
     session = id
     log = []
     samples = []
     visualSkews = []
     stats = {}
-    timeouts = turn = 0
+    timeouts = interruptions = turn = 0
     end = started = null
     level(null)
     begin(0)
     show('cut','—')
     show('timing','Waiting for audio timing')
-    detail({input:replay?'Replay':'Microphone',staleSamples:null,queueDepth:null})
+    detail({input:replay?'Replay':'Microphone',staleSamples:null,queueDepth:null,staleRenderedSamplesSource:'Unavailable without independent output measurement',sttFinalServerMs:null,llmFirstClauseServerMs:null,ttsFirstPcmServerMs:null,usage:null})
     record('session.open',{mode:stats.input})
   }
   function begin(t) {
-    if (end && started == null) { timeouts++; record('reply.interrupted') }
+    if (end && started == null) { interruptions++; record('reply.interrupted') }
     turn = t
     end = started = null
     clearTimeout(timer)
@@ -92,7 +109,7 @@ const HUD = (() => {
       const i = p*(a.length-1), j = Math.floor(i)
       return ms(a[j]+(i-j)*(a[Math.ceil(i)]-a[j]))
     }
-    show('summary','Recent output timestamps · '+a.length+'/20 · p50 '+quantile(.5)+' · p95 '+quantile(.95)+' · timeouts '+timeouts)
+    show('summary','Recent output timestamps · '+a.length+'/20 · p50 '+quantile(.5)+' · p95 '+quantile(.95)+' · timeouts '+timeouts+' · interrupted '+interruptions)
   }
   function seconds(d) { return (d.frame+(d.offset ?? 0))/16000 }
   function output(ctx,d) {
@@ -131,6 +148,12 @@ const HUD = (() => {
     }
     return audible
   }
+  function cancelReply() {
+    clearTimeout(timer)
+    if (end && started == null) { interruptions++; show('ttfa','Cancelled'); summary() }
+    end = null
+    record('reply.cancelled')
+  }
   function cutoff(d,ctx) {
     const verified = d.verified === true && Number.isFinite(d.cutoff_ms) && d.cutoff_ms >= 0
     show('cut',verified ? ms(d.cutoff_ms)+' verified' : '—')
@@ -156,5 +179,5 @@ const HUD = (() => {
     }))
     download('visual-evidence.json',JSON.stringify(events,null,2),'application/json')
   }
-  return {reset,begin,record,level,detail,speechEnd,first,cutoff,stop(){clearTimeout(timer);level(null)}}
+  return {reset,begin,record,level,detail,usage,speechEnd,first,cutoff,cancelReply,stop(){clearTimeout(timer);level(null)}}
 })()

@@ -68,6 +68,7 @@ function closeSession(s,message='Ended',recovering=false) {
   s.windows.clear()
   s.stream?.getTracks().forEach(t => t.stop())
   s.node?.disconnect()
+  s.outputGate?.disconnect()
   s.analyser?.disconnect()
   if (s.ws) { s.ws.onclose = s.ws.onmessage = s.ws.onerror = null; s.ws.close() }
   if (s.ctx?.state && s.ctx.state !== 'closed') s.ctx.close()
@@ -147,11 +148,16 @@ function ready(s,d) {
   if (s.strict) s.statsClock = setInterval(() => s.node.port.postMessage({kind:'playback.stats',session:s.id}),1000)
   el('lang').onchange()
   s.source.connect(s.node)
-  s.node.connect(s.ctx.destination)
+  const gate = s.ctx.createGain?.()
+  if (gate?.gain) {
+    s.outputGate = gate
+    s.node.connect(gate)
+    gate.connect(s.ctx.destination)
+  } else s.node.connect(s.ctx.destination)
   if (s.ctx.createAnalyser) {
     const analyser = s.ctx.createAnalyser()
     analyser.fftSize = 256
-    s.node.connect(analyser)
+    ;(s.outputGate || s.node).connect(analyser)
     const values = new Float32Array(analyser.fftSize)
     let last = 0
     function sample(t) {
@@ -210,6 +216,7 @@ function receive(s,d) {
   const answer = ['visual','card','pcm','playback.end','transcript.partial','transcript.final','clause','correction'].includes(d.kind)
   if (!s.ready || ((d.session != null || s.strict) && d.session !== s.id) ||
       ((answer || d.turn != null) && d.turn !== s.turn)) return HUD.record('packet.drop',d)
+  if (answer && s.cancelledTurn === d.turn) return HUD.record('packet.drop',d)
   if (d.kind === 'pcm' || d.kind === 'playback.end') {
     if (s.strict && (!Number.isSafeInteger(d.clause) || d.clause < 0 || (d.end != null && typeof d.end !== 'boolean'))) return HUD.record('packet.drop',d)
     const bytes = Uint8Array.from(atob(d.audio ?? ''),c => c.charCodeAt(0))
@@ -229,16 +236,29 @@ function receive(s,d) {
   HUD.record(d.kind,d)
   switch (d.kind) {
     case 'playback.cut':
-      if (d.reason === 'provider_failure' && d.turn === s.turn) {
-        // No worklet command can flush a server-cancelled turn while retaining its session.
+      if (d.reason === 'provider_failure' && d.turn === s.turn && s.cancelledTurn !== d.turn) {
+        s.cancelledTurn = d.turn
+        const clause = s.playing?.clause
+        // A gain gate silences even legacy worklets while their mic graph stays connected.
+        // The current duplex revision also discards the cancelled turn via playback.flush.
+        if (s.outputGate) s.outputGate.gain.value = 0
+        s.node.port.postMessage({kind:'playback.flush',session:s.id,turn:s.turn,reason:'provider_failure'})
         s.invalid = true
         s.texts.clear()
         if (!s.final) s.partial?.remove()
         s.partial = null
         clearHint(s,'Reply interrupted by provider failure')
         logLine(s,'Ⅱ Provider interrupted playback','','interruption')
-        HUD.record('server.playback.cut',{...d,clause:s.playing?.clause,source:'provider_failure'})
-        closeSession(s,'Provider interrupted playback · start a fresh session')
+        HUD.record('server.playback.cut',{...d,clause,source:'provider_failure'})
+        HUD.cancelReply()
+        if (!s.outputGate) {
+          closeSession(s,'Provider interrupted playback · start a fresh session')
+          break
+        }
+        interrupt(s)
+        s.busy = false
+        el('hint').disabled = true
+        show('activity','Provider interrupted reply · ask again')
       }
       // A barge-in notification acknowledges the old turn already cut by the worklet.
       break
@@ -290,10 +310,7 @@ function receive(s,d) {
         Notes.confirmed(d.state)
         if (typeof d.state.topic === 'string' && d.state.topic.trim()) show('topic',d.state.topic.slice(0,160))
         updateLearning(s,d.state)
-        if (d.state.usage) {
-          const usage = Object.fromEntries(Object.entries(d.state.usage).filter(([key,value]) => Number.isFinite(value)))
-          HUD.detail(usage)
-        }
+        HUD.usage(d.state.usage)
         for (const row of Array.isArray(d.state.completed) ? d.state.completed : []) {
           if (row.turn === s.turn && row.text && !s.reported.has(row.clause)) {
             logLine(s,'Aaroh (completed)',row.text)
@@ -316,6 +333,7 @@ function receive(s,d) {
       if (d.metrics && (d.metrics.turn == null || d.metrics.turn === s.turn)) {
         const metrics = Object.fromEntries(Object.entries(d.metrics).filter(([key,value]) => Number.isFinite(value)))
         HUD.detail(metrics)
+        if (d.metrics.usage) HUD.usage(d.metrics.usage)
         const stage = {'stt.final':'sttFinalServerMs','llm.first_clause':'llmFirstClauseServerMs','pcm.received':'ttsFirstPcmServerMs'}[d.event]
         if (stage && Number.isFinite(d.metrics.since_speech_end_ms)) HUD.detail({[stage]:d.metrics.since_speech_end_ms,serverTimingSource:'Milliseconds since speech end, server clock'})
         if (typeof d.event === 'string') HUD.record('server.'+d.event,{...d.metrics,turn:d.metrics.turn ?? s.turn,server_ms:d.ms,source:'server relative'})
@@ -330,7 +348,7 @@ function receive(s,d) {
       break
     case 'usage':
     case 'metrics':
-      HUD.detail(Object.fromEntries(['input_tokens','output_tokens','cost','stt_ms','llm_ms','tts_ms','queueDepth','staleSamples']
+      HUD.detail(Object.fromEntries(['input_tokens','output_tokens','cost','stt_ms','llm_ms','tts_ms','queueDepth']
         .filter(k => Number.isFinite(d[k])).map(k => [k,d[k]])))
   }
 }
@@ -481,7 +499,10 @@ function worklet(s,d) {
   }
   if (d.kind === 'speech_start') {
     if (!Number.isSafeInteger(d.turn) || d.turn <= s.turn) return
-    const cut = s.playing || s.legacyStarted || (d.interrupted ? d.interrupted.queueSamples > 0 || (d.interrupted.lastNonSilentSample != null && d.frame-d.interrupted.lastNonSilentSample < 2400) : d.cut)
+    const wasCancelled = s.cancelledTurn === s.turn
+    const cut = !wasCancelled && (s.playing || s.legacyStarted || (d.interrupted ? d.interrupted.queueSamples > 0 || (d.interrupted.lastNonSilentSample != null && d.frame-d.interrupted.lastNonSilentSample < 2400) : d.cut))
+    s.cancelledTurn = null
+    if (s.outputGate) s.outputGate.gain.value = 1
     send(s,'speech_start',{turn:d.turn,frame:d.frame,offset:d.offset})
     s.busy = true
     clearHint(s,'')
@@ -516,6 +537,7 @@ function worklet(s,d) {
     if (s.ws.readyState === 1) s.ws.send(d.a.buffer)
     return
   }
+  if (s.cancelledTurn === d.turn && ['first','playback.start','playback.complete'].includes(d.kind)) return HUD.record('packet.drop',d)
   if (d.kind === 'speech_end') {
     const timing = Number.isSafeInteger(d.decisionFrame) ? {...d,frame:d.decisionFrame,offset:0} : d
     send(s,'speech_end',{turn:s.turn,frame:d.frame,offset:d.offset,decisionFrame:d.decisionFrame})
@@ -558,7 +580,7 @@ function worklet(s,d) {
     forward(s,d)
     HUD.cutoff(d)
     interrupt(s)
-    show('activity','Interrupted')
+    if (s.cancelledTurn !== s.turn) show('activity','Interrupted')
   } else if (d.kind === 'metrics') receive(s,d)
 }
 function forward(s,d,audible) {
