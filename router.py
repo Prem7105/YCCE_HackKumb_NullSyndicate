@@ -1,0 +1,134 @@
+"""Explicit local controls for English, Hindi, Marathi, and mixed speech."""
+import re
+import unicodedata
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class Intent:
+    intent: str
+    confidence: float = 1.0
+    values: dict = field(default_factory=dict)
+
+
+COMMANDS = {
+    "stop": {"stop", "pause", "ruko", "ruk jao", "bas", "thamb", "थांब", "थांबा", "रुको", "बस", "रुक जाओ"},
+    "repeat": {"repeat", "say that again", "repeat that", "dobara bolo", "punha sang", "दोबारा बोलो", "फिर से बोलो", "पुन्हा सांग", "पुन्हा सांगा"},
+    "slow": {"slowly explain", "explain slowly", "slow down", "dheere bolo", "halu sang", "धीरे समझाओ", "धीरे बोलो", "हळू सांग", "हळू सांगा"},
+    "previous": {"previous step", "go back one step", "pichla step", "पिछला step", "मागची पायरी", "मागचा step"},
+    "next": {"next step", "agla step", "अगला step", "पुढचा step", "पुढची पायरी"},
+    "resume": {"continue", "resume", "continue explaining", "aage bolo", "आगे बोलो", "पुढे सांग", "पुढे चालू ठेवा"},
+    "formula": {"show formula", "show the formula", "show previous formula", "formula dikhao", "formula दिखाओ", "सूत्र दाखव", "formula दाखव"},
+    "bookmark": {"bookmark this", "save this step", "हे जतन कर", "इसे bookmark करो"},
+    "doubt": {"save this doubt", "park this doubt", "doubt save karo", "हा doubt जतन कर"},
+    "notes": {"generate notes", "show notes", "make notes", "notes banao", "notes बनाओ", "नोट्स तयार कर"},
+    "viva": {"start viva", "viva shuru karo", "viva शुरू करो", "viva सुरू कर"},
+    "tutor": {"end viva", "stop viva", "viva band karo", "viva बंद करो", "viva बंद कर"},
+    "revision": {"start revision", "revision shuru karo", "revision सुरू कर", "revision शुरू करो"},
+    "teach_back": {"teach back", "start teach back", "let me explain", "मी समजावून सांगतो", "मुझे समझाने दो"},
+    "reset": {"reset session", "start over", "session reset karo", "session reset करो", "session रीसेट कर"},
+    "midpoint": {"explain midpoint", "why midpoint", "why mid", "how did you get mid", "mid kaise nikala", "mid कैसे निकाला", "mid कसा काढला", "midpoint कसा काढला"},
+}
+MODE_COMMANDS = {"viva", "tutor", "revision", "teach_back"}
+ACTIONS = {phrase: name for name, phrases in COMMANDS.items() for phrase in phrases}
+LANGUAGES = {
+    "hindi": "hi-IN", "हिंदी": "hi-IN", "हिन्दी": "hi-IN", "marathi": "mr-IN",
+    "मराठी": "mr-IN", "english": "en-IN", "अंग्रेजी": "en-IN", "इंग्रजी": "en-IN",
+    "auto": "auto",
+}
+VARIABLES = {
+    "current": "I", "करंट": "I", "धारा": "I", "प्रवाह": "I", "i": "I",
+    "resistance": "R", "प्रतिरोध": "R", "रोध": "R", "रेझिस्टन्स": "R", "r": "R",
+    "voltage": "V", "वोल्टेज": "V", "व्होल्टेज": "V", "विभव": "V", "v": "V",
+}
+FACTORS = {
+    "half": 0.5, "halve": 0.5, "aadha": 0.5, "अर्धा": 0.5, "अर्धे": 0.5,
+    "आधा": 0.5, "double": 2.0, "dugna": 2.0, "दोगुना": 2.0, "दुप्पट": 2.0,
+    "triple": 3.0, "तिगुना": 3.0, "तिप्पट": 3.0,
+}
+NUMBER = r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)"
+END = r"(?:\s+(?:kar do|kar diya|karo|kara|hai|ahe|केला तर|कर दो|करो|करा|कर|है|आहे|ठेवा))?"
+UNITS = r"[\wΩµ%]+(?:\s+[\wΩµ%]+){0,2}"
+VARIABLE = "|".join(re.escape(name) for name in sorted(VARIABLES, key=len, reverse=True))
+FACTOR = "|".join(FACTORS)
+
+
+def normalize(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text).casefold().replace("−", "-")
+    return " ".join(text.split()).strip(" ,।!?;:")
+
+
+def classify(text: str) -> Intent:
+    text = normalize(text)
+    direct = text.rstrip(".")
+    action = ACTIONS.get(direct)
+    if action:
+        if action in MODE_COMMANDS:
+            return Intent("mode", values={"value": action})
+        return Intent(action)
+    # A stop word before a question leaves that question intact.
+    stripped = re.sub(r"^(?:ruko|thamb|stop|रुको|थांब)[ ,]+", "", direct)
+    if stripped in COMMANDS["midpoint"]:
+        return Intent("midpoint")
+
+    language = re.fullmatch(
+        r"(?:switch(?: language)? to |change language to |speak |reply in )(.+)"
+        r"|(.+?)(?: mein bolo| madhe sang| में बोलो| मध्ये सांग| मध्ये सांगा)", direct,
+    )
+    if language:
+        name = next(value for value in language.groups() if value is not None)
+        if name in LANGUAGES:
+            return Intent("language", values={"value": LANGUAGES[name]})
+        return Intent("clarify", 0.5, {"reason": "language"})
+
+    factor = re.fullmatch(rf"(?:make\s+)?(?P<name>{VARIABLE})\s+(?P<factor>{FACTOR}){END}", direct)
+    if not factor:
+        factor = re.fullmatch(rf"(?P<factor>{FACTOR})\s+(?:the\s+)?(?P<name>{VARIABLE}){END}", direct)
+    if factor:
+        return Intent("modify_variable", values={
+            "variable": VARIABLES[factor["name"]], "operation": "multiply", "factor": FACTORS[factor["factor"]],
+        })
+    if re.fullmatch(rf"(?:make )?(?:(?:{FACTOR}) it|it (?:{FACTOR})){END}", direct):
+        return Intent("clarify", 0.5, {"reason": "variable"})
+    value = re.fullmatch(
+        rf"(?:(?:set|change|make)\s+(?:the\s+)?)?(?P<name>{VARIABLE}|target)\s*"
+        rf"(?:=\s*|(?:to|is)\s+)?(?P<value>{NUMBER}){END}(?:\.)?", text,
+    )
+    if not value:
+        value = re.fullmatch(
+            rf"(?:(?:set|change|make)\s+(?:the\s+)?)?(?P<name>{VARIABLE})\s*"
+            rf"(?:=\s*|(?:to|is)\s+)?(?P<value>{NUMBER})\s*(?P<unit>{UNITS}?){END}(?:\.)?", text,
+        )
+    if value:
+        name = value["name"]
+        if name == "target":
+            return Intent("target", values={"target": float(value["value"])})
+        return Intent("modify_variable", values={
+            "variable": VARIABLES[name], "operation": "set", "value": float(value["value"]),
+            "unit": value.groupdict().get("unit"),
+        })
+
+    array = rf"\[\s*{NUMBER}(?:\s*,\s*{NUMBER}){{0,15}}\s*\]"
+    search = re.fullmatch(
+        rf"(?:(?:use|show|run) )?binary search (?:on |in )?(?P<array>{array})\s*[, ]*"
+        rf"(?:for|target\s*=?)\s*(?P<target>{NUMBER})", direct,
+    )
+    if search:
+        values = [float(item.strip()) for item in search["array"][1:-1].split(",")]
+        return Intent("binary_search", values={"values": values, "target": float(search["target"])})
+    change = re.fullmatch(rf"(?:change|set|use) (?:the )?array (?:to )?(?P<array>{array})", direct)
+    if change:
+        return Intent("array_edit", values={
+            "values": [float(item.strip()) for item in change["array"][1:-1].split(",")],
+        })
+    if re.fullmatch(rf"(?:save|park) (?:this )?doubt\s*:\s*.{{1,250}}", direct):
+        return Intent("doubt", values={"text": text.partition(":")[2].strip()})
+    return Intent("question", confidence=0.0)
+
+
+def numeric_candidate(text: str) -> bool:
+    """Send explicit mathematical tasks to a structured request adapter."""
+    return bool(re.search(
+        r"\b(?:calculate|compute|differentiate|integrate|convert|solve|determinant)\b"
+        r"|कितना|किती|निकालो|मोजा|काढा", normalize(text),
+    ))
