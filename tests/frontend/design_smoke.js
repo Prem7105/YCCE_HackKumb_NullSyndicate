@@ -14,8 +14,8 @@ const root = path.resolve(__dirname, '../../static')
 const requiredIds = [
   'topicButton','topic','status','timer','settings','practice','mode','hint','modeStatus',
   'question','score','feedback','lesson','step','paused','title','card','transcript',
-  'latest','log','empty','activity','notice','levels','lang','go','mute','stop','vad',
-  'detectorHud','detected','language','ttfa','cut','count','details','notes','panel',
+  'latest','log','empty','activity','notice','landingIntro','landingStart','levels','lang','go','mute','stop','vad',
+  'detectorHud','detected','language','ttfa','ttfaP50','ttfaP95','ttfaCount','cut','count','details','notes','panel',
   'subject','terms','apply','ack','confirmed','threshold','visual','device','detector',
   'retryVad','bench','clip','play','summary','timing','stats','save','saveVisual',
   'preview','locale','copy','download','print','markdown'
@@ -224,9 +224,33 @@ async function browserChecks(opts) {
           const e=id=>document.getElementById(id)
           return {missing:ids.filter(id=>!e(id)&&id!=='empty'),unique:new Set([...document.querySelectorAll('[id]')].map(x=>x.id)).size===document.querySelectorAll('[id]').length,
             idle:!e('go').hidden&&!e('go').disabled&&e('stop').hidden&&e('mute').hidden&&e('mode').disabled&&e('hint').disabled,
-            status:e('status').textContent,unknown:['ttfa','cut'].every(id=>/^(?:—|-|\s*|pending|not measured|unavailable)$/i.test(e(id).textContent.trim()))}
+            status:e('status').textContent,unknown:['ttfa','ttfaP50','ttfaP95','cut'].every(id=>/^(?:—|-|\s*|pending|not measured|unavailable)$/i.test(e(id).textContent.trim()))}
         }.toString()+')('+JSON.stringify(requiredIds)+')')
         assert.deepEqual(r.missing,[]);assert(r.unique&&r.idle&&r.unknown,'idle controls or timing placeholders changed: '+JSON.stringify(r))
+      })
+      await check('landing action reaches the existing Start control',async()=>{
+        const r=await evaluate('('+function(){
+          const landing=document.getElementById('landingIntro')
+          const start=document.getElementById('landingStart')
+          const go=document.getElementById('go')
+          const original=go.onclick
+          let pressed=0
+          go.onclick=()=>pressed++
+          start.click()
+          go.onclick=original
+          return {visible:!!landing.getClientRects().length,pressed,button:start.type}
+        }.toString()+')()')
+        assert(r.visible&&r.pressed===1&&r.button==='button',JSON.stringify(r))
+      })
+      await check('single-page workspace has no navigation rail',async()=>{
+        const r=await evaluate('('+function(){
+          const ids=['stage','lesson','transcript','practice']
+          return {rail:!!document.querySelector('.app-nav'),
+            brand:!!document.querySelector('.app-header .brand'),
+            panels:ids.map(id=>({id,visible:!!document.getElementById(id).getClientRects().length})),
+            actions:['go','mute','stop','notes','settings','hudToggle'].every(id=>!!document.getElementById(id))}
+        }.toString()+')()')
+        assert(!r.rail&&r.brand&&r.actions&&r.panels.every(p=>p.visible),JSON.stringify(r))
       })
       await check('stylesheet loaded',async()=>{
         const r=await evaluate('Array.from(document.querySelectorAll("link[rel=stylesheet]")).map(e=>({href:e.getAttribute("href"),loaded:!!e.sheet}))')
@@ -319,6 +343,36 @@ async function browserChecks(opts) {
         await press('Escape','Escape',27)
         assert(await evaluate('!document.getElementById("preview").open'))
         return 'generated PDF in memory; native print dialog/pagination manual'
+      })
+      await check('HUD shows measured browser P50 and P95 with sample count',async()=>{
+        const r=await evaluate('('+function(){
+          const get=id=>document.getElementById(id).textContent
+          HUD.reset('qa-landing-hud',false)
+          let delay=100
+          const ctx={currentTime:1,baseLatency:0,outputLatency:0,
+            getOutputTimestamp:()=>({performanceTime:performance.now()+delay,contextTime:1})}
+          HUD.speechEnd(ctx,{frame:16000})
+          HUD.first(ctx,{frame:16000})
+          HUD.begin(2)
+          delay=300
+          HUD.speechEnd(ctx,{frame:16000})
+          HUD.first(ctx,{frame:16000})
+          return {p50:parseFloat(get('ttfaP50')),p95:parseFloat(get('ttfaP95')),
+            count:get('ttfaCount'),source:get('summary')}
+        }.toString()+')()')
+        assert(r.p50>=150&&r.p50<=250&&r.p95>=250&&r.p95<=350&&r.count==='2 samples'&&
+          r.source.includes('browser output TTFA'),JSON.stringify(r))
+      })
+      await check('Stats control reveals the measured HUD',async()=>{
+        const r=await evaluate('('+function(){
+          const toggle=document.getElementById('hudToggle')
+          toggle.click()
+          const visible=!!document.getElementById('ttfaP50').getClientRects().length
+          const expanded=toggle.getAttribute('aria-expanded')
+          toggle.click()
+          return {visible,expanded,closed:toggle.getAttribute('aria-expanded')}
+        }.toString()+')()')
+        assert(r.visible&&r.expanded==='true'&&r.closed==='false',JSON.stringify(r))
       })
       if(local){
         await check('synthetic local transcript scroll and Devanagari preservation',async()=>{

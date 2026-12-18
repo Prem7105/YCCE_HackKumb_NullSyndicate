@@ -13,7 +13,7 @@ function inspectPage() {
     const rect = id=>el(id).getBoundingClientRect()
     const orb=rect('orb'), stage=rect('stage')
     check(orb.width>0 && orb.height>0 && orb.left>=stage.left && orb.right<=stage.right &&
-      orb.top>=stage.top && orb.bottom<=stage.bottom,'orb outside stage')
+      orb.top>=stage.top && orb.bottom<=stage.bottom,'orb outside stage '+JSON.stringify({orb:orb.toJSON(),stage:stage.toJSON()}))
     const grid=getComputedStyle(document.querySelector('.workspace')).gridTemplateAreas
     check(grid.includes('stage') && grid.includes('classroom')!==el('classroom').hidden,'implicit grid '+grid)
     if (el('classroom').hidden) check(!rect('classroom').height,'empty row')
@@ -30,7 +30,8 @@ function inspectPage() {
     }
   }
   window.initialIds=Array.from(document.querySelectorAll('[id]'),n=>n.id)
-  check(initialIds.length===84,'initial IDs')
+  check(initialIds.length===89,'initial IDs')
+  check(!document.querySelector('.app-nav') && !!document.querySelector('.app-header .brand'),'single-page header')
   for (const selector of ['.levels-well','#stage .orb','#stage .stage-copy','.lang-field #lang']) {
     check(document.querySelectorAll(selector).length===1,selector)
   }
