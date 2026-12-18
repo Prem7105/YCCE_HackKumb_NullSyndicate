@@ -96,14 +96,26 @@ async function main() {
     }
     console.log('Screenshots '+outputs)
     const verify = require('./verify')
-    for(const [width,height] of [[1366,768],[1536,864],[1024,768],[768,1024],[390,844],[360,800],[320,640],[844,390],[1440,900]]) {
+    for(const [width,height] of [[1024,600],[1093,614],[1280,720],[1366,768],[1536,864],[1024,768],[768,1024],[390,844],[360,800],[320,640],[844,390],[1440,900]]) {
       errors.length=0
       await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false})
       await cdp.send('Emulation.setEmulatedMedia',{media:'screen',features:[{name:'prefers-reduced-motion',value:'reduce'}]})
       await cdp.send('Page.navigate',{url:url+'?width='+width})
       await until(()=>evaluate('location.search === "?width='+width+'" && document.readyState === "complete" && typeof Classroom !== "undefined"'))
+      async function checkFit(){
+        if(width<1024)return
+        const bounds=await evaluate(`(() => {
+          const dock=document.querySelector('.session-dock').getBoundingClientRect()
+          const panels=[...document.querySelectorAll('.workspace > :not([hidden])')]
+          return document.documentElement.scrollHeight<=innerHeight && dock.bottom<=innerHeight+1 &&
+            panels.every(el=>{const r=el.getBoundingClientRect();return r.top>=0 && r.height>=90 && r.bottom<=dock.top+1})
+        })()`)
+        assert.ok(bounds,'workspace must fit above controls at '+width+'x'+height)
+      }
       await verify.initial(evaluate)
+      await checkFit()
       const state=await evaluate(fixture)
+      await checkFit()
       assert.deepEqual(state.panels,[true,true]);assert.equal(state.count,1)
       assert.equal(state.contextRevision,3);assert.equal(state.active,'g1')
       assert.equal(state.sourceTag,'SPAN');assert.equal(state.sourceText,'<script>unsafe</script>')
