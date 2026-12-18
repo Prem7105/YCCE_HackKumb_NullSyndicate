@@ -33,6 +33,24 @@ function diagnostics(d) {
          playbackTail,noiseFloor,onsetThreshold,neuralOn,acceptance,probability}
 }
 let current=null,active=null,build=null,index=0,clipBytes=null,clipCustom=false,starting=false
+// Details export only. Never record the actual session token or audio.
+const traceEcho=new URLSearchParams(location.hash.slice(1)).get('echoTrace')==='1'
+let traceSession=0
+function ratio(d) {
+ return d?.micRms>1e-7 && Number.isFinite(d.residualRms) ? (d.residualRms/d.micRms)**2 : null
+}
+function observe(s,d) {
+ const history=active?.echoTrace
+ if(!history)return
+ // At most 64 snapshots per trial. Preserve the most recent 16 s at 4 Hz.
+ if(history.length===64)history.shift()
+ history.push({sessionIndex:s.traceSession,turn:d.turn,frame:d.frame,outputRms:d.outputRms,
+  playbackActive:d.playbackActive,playbackTail:d.playbackTail,queueSamples:d.queueSamples,
+  inputGaps:d.inputDiscontinuities,droppedWindows:d.droppedWindows,rejectedScores:d.rejectedScores,
+  scoreAgeSamples:d.scoreAgeSamples,workerQueueMs:d.workerQueueMs,probability:d.probability,
+  candidateOnsetFrame:d.candidateOnsetFrame,fit:diagnostics(d.diagnostics),
+  residualEnergyFraction:ratio(d.diagnostics)})
+}
 const run=crypto.randomUUID().slice(0,12)
 const canRoute=typeof AudioContext.prototype.setSinkId==='function'
 const synthetic=navigator.webdriver // automated test results must never be exported as physical evidence
@@ -328,6 +346,7 @@ function onEvent(s,d) {
  } else if (d.kind.startsWith('vad.')) return bridge(s,d)
  else if (d.kind==='playback.stats') {
   s.stats=d
+  observe(s,d)
   if (active && d.diagnostics) {
    const a=active.echo
    a.polls++
@@ -377,6 +396,14 @@ function onEvent(s,d) {
    inferenceMs:s.inference,workerRoundTripMs:s.rtt}
   s.last=event
   if (active) {
+   if(active.echoTrace) {
+    event.sessionIndex=s.traceSession
+    event.residualEnergyFraction=ratio(event.diagnostics)
+    event.previousStatsFrame=s.stats?.frame??null
+    event.scoreDecisionAgeSamples=valid(d.neuralEvidenceEnd)?d.frame-d.neuralEvidenceEnd:null
+    // Keep the preceding poll even when a long trial evicts it from history.
+    event.previousPoll=active.echoTrace.at(-1)??null
+   }
    if (active.events.length<100) active.events.push(event)
    else active.invalid='event_limit'
   }
@@ -431,7 +458,7 @@ async function start() {
  let context
  try { context=new AudioContext({sampleRate:16000,latencyHint:'interactive'}) }
  catch {starting=false;return notice('Could not open a 16 kHz audio context.',true)}
- const s=current={ctx:context,id:crypto.randomUUID(),
+ const s=current={traceSession:++traceSession,ctx:context,id:crypto.randomUUID(),
   windows:new Map(),latest:0,seq:0,turn:0,clause:0,interruptions:0,watchId:0}
  ui()
  notice('Waiting for microphone permission. Audio stays on this device.')
@@ -553,6 +580,10 @@ function beginTrial(s,item=step()) {
   reconnected:false,recovered:false,processing:{echoCancellation:s.settings.echoCancellation,
     noiseSuppression:s.settings.noiseSuppression,autoGainControl:s.settings.autoGainControl,sampleRate:s.settings.sampleRate,
     channelCount:s.settings.channelCount??null,contextRate:s.ctx.sampleRate}}
+ if(traceEcho) {
+  active.echoTrace=[]
+  observe(s,s.stats)
+ }
  notice(item.text)
  if (item.tutor) play(s)
  ui()

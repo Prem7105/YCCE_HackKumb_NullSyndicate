@@ -91,6 +91,10 @@ async function exercise() {
  const [raw,detail,csv]=await Promise.all(files.map(b=>b.text()))
  const row=JSON.parse(raw)[0],t=JSON.parse(detail).trials[0]
  const event=t.events[0],fit=event.diagnostics
+ if (!t.echoTrace?.length || t.echoTrace.length>64 || !event.previousPoll ||
+     event.previousPoll.sessionIndex!==event.sessionIndex || !Number.isInteger(event.sessionIndex) ||
+     !Number.isFinite(event.scoreDecisionAgeSamples) || !('residualEnergyFraction' in event) ||
+     !('rejectedScores' in event.previousPoll)) throw Error('missing redacted echo trace '+JSON.stringify([t.echoTrace?.length,event.detector,event.sessionIndex,event.previousPoll?.sessionIndex,event.scoreDecisionAgeSamples,event.previousPoll?.rejectedScores]))
  if (fit.acceptance!=='neural-confirmed' || fit.probability!==event.probability ||
      !(event.probability>=fit.neuralOn) || !Number.isFinite(fit.micRms) ||
      !Number.isFinite(fit.outputRms) || !t.echo.polls || !event.neuralEvidenceEnd ||
@@ -138,7 +142,7 @@ async function exercise() {
 async function main() {
  const server=serve(0)
  await new Promise(r=>server.once('listening',r))
- const url='http://127.0.0.1:'+server.address().port+'/'
+ const url='http://127.0.0.1:'+server.address().port+'/#echoTrace=1'
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'aaroh-lab-smoke-'))
  const child=spawn(process.env.CHROME_BIN||'C:/Program Files/Google/Chrome/Application/chrome.exe',
   ['--headless=new','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1',

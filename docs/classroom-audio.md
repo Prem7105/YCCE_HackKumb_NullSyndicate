@@ -616,3 +616,145 @@ node tests/audio/classroom/dashboard/smoke.js
 node tests/frontend/design_smoke.js --static-only
 python -B -m unittest discover -s experiments\classroom_audio\tests -v
 ```
+
+## Hands-free fault investigation · frozen da9b82e
+
+Keep the classroom demo on manual hold. This branch adds measurement tools
+and offline experiments only. No filter is connected to production. Do not
+infer physical performance from the simulated results below.
+
+### Physical evidence and next capture
+
+The earlier laptop report records seven speech cuts in 14 usable tutor-only
+replies (50%, approximate Wilson 95% interval 26.8–73.2%). The three batches
+had 2/4, 3/5 and 2/5 cuts. Five decisions reported independent energy and
+two lacked a reference. The report does not map these labels to individual
+trials. No per-cut recording or time-aligned trace was available to establish
+whether a bystander, echo, or other sound caused any specific cut. A missing
+reference in a neural evidence window need not mean the queue was empty
+when the decision arrived. The shortest reply ran for 55 ms, shorter than
+two neural windows. Inspect pre-playback evidence before attributing it to
+the tutor. No new physical trials were possible on the headless test host.
+
+For a new run start the existing dashboard server and open
+http://127.0.0.1:8102/#echoTrace=1 in a fresh tab. The fragment opts in
+to extra **Details JSON** fields. The lab retains up to 64 recent status
+polls per trial and the latest preceding poll at each accepted onset.
+Use sessionIndex (local ordinal) plus turn and frame to align events.
+Never compare frames across sessions. residualEnergyFraction is squared
+residual RMS divided by squared mic RMS and is null without a valid fit.
+scoreDecisionAgeSamples is the worklet decision boundary minus the end
+of neural evidence. The existing 250 ms polls are approximate snapshots,
+not exact measurements of the acceptance block. No new worklet messages,
+recordings, identifiers or changes to the evaluation export are required.
+
+Record the Git SHA, Chrome version, effective capture constraints, mic
+distance, speaker volume and enhancement settings privately. Repeat the
+original conditions first. Use six batches of five tutor-only trials with
+spoken playback. Run the multilingual command group twice plus at least
+two further commands, varying timing, distance and volume. Include quiet
+speech and rapid restarts. Cover 10 room noise trials, 10 bystander trials
+with consent and 10 repeated interruption/recovery trials. Export before
+reload. Keep all exclusions, separate exposure times and inspect each cut.
+No model variant in this directory is approved for laptop deployment.
+Even 0 cuts in 30 independent trials has a one-sided 95% upper bound
+around 9.5%. For a bound below 5%, at least 59 independent zero-cut trials
+are needed under the same conditions.
+
+### Reproduction in PowerShell
+
+Use Node 22+ and a separate checkout of the [FSDD public recordings](https://github.com/Jakobovski/free-spoken-digit-dataset)
+by the FSDD contributors (CC BY-SA 4.0). No recordings are redistributed.
+The playback signals are resampled and mixed in memory.
+
+```powershell
+git clone https://github.com/Jakobovski/free-spoken-digit-dataset.git ../fsdd
+git -C ../fsdd checkout --detach 26eb9aaf76e81b692f806f9140c2d2777410d7a1
+$dir = 'tests/audio/classroom/echo'
+& "./$dir/fetch.ps1"
+foreach ($m in '0','1','nlms','window') {
+  $env:ECHO_PROBE = $m
+  node -r "./$dir/probe.js" "$dir/replay.js" --check
+  node -r "./$dir/probe.js" "$dir/replay.js" --held --check
+  node -r "./$dir/probe.js" "$dir/matrix.js" ../fsdd/recordings | Set-Content -Encoding utf8 "../matrix-$m.json"
+}
+foreach ($m in '0','window') {
+  $env:ECHO_PROBE = $m
+  node -r "./$dir/probe.js" "$dir/matrix.js" ../fsdd/recordings --blind | Set-Content -Encoding utf8 "../blind-$m.json"
+}
+Remove-Item Env:ECHO_PROBE
+node "$dir/summarize.js" ../matrix-0.json ../matrix-1.json ../matrix-nlms.json ../matrix-window.json
+node "$dir/summarize.js" ../blind-0.json ../blind-window.json
+```
+
+The test preload wraps the fixture before it constructs a real worklet.
+0 profiles the current detector. 1 fits a second delay or saturation term.
+nlms constrains seven adaptive taps around an estimated lag and freezes
+updates on strong residuals. window tests a blockwise residual check on
+the 32 ms of existing evidence. Its long lag search is for offline analysis
+only. All variants keep the original worker, thresholds and two-window rule.
+
+Each matrix run uses 150 distinct English digit files for the tutor, 150
+distinct student files and 50 seeded noise-only cases. The first 75 pairs
+and next 75 pairs use disjoint speakers. The additional blind set uses the
+remaining two speakers. Neither trial count represents independent people.
+Looping a digit within a trial supplies a continuous playback challenge.
+Delay varies from 10 to 500 ms. Digital reference scale runs from 0.2 to
+0.8. The SNR controls set echo relative to added white noise before student
+insertion. No added white noise does not imply a clean acoustic path.
+Each run covers 526.4 seconds of simulated input, including 225.6 seconds
+per paired arm. Playback stops on a cut, so these are not speaker exposure
+durations. An interruption is credited only within the target interval
+plus 96 ms, with no earlier or simultaneous activation in the matched
+tutor-only control. An uncredited case may be ambiguous or premature.
+Insertion latency starts at the inserted file boundary, including leading
+silence. Internal delay starts at the detector candidate. Neither measures
+physical onset or audible cutoff. Quantiles are P50/P95/P99/max.
+
+### Results on the frozen worklet
+
+Existing development + held-out replay, 88 echo trials per detector.
+Baseline neural 10 cuts, adaptive 8. Second-term probe 9 and 6. NLMS
+9 and 7. Window 9 and 8. All retained 28/28 genuine cases per detector
+with 64 ms neural median and P95. Window raised held-out neural median
+clip-to-decision from 64 to 92 ms, despite unchanged internal delay.
+
+Expanded neural stress matrix, 150 controls and 150 paired targets per
+configuration, plus 50 noise-only trials. The 150 targets include difficult
+double-talk. These are stress results, not estimates of classroom rates.
+
+| Probe | False cuts | Credited targets | Internal ms | Insertion ms | Callback P95/P99 µs |
+|---|---:|---:|---|---|---|
+| Original | 131 | 66 | 64/64/64/64 | 80/176/192/192 | 70/602 |
+| Second term | 129 | 69 | 64/64/64/64 | 80/176/192/192 | 90/610 |
+| NLMS | 129 | 68 | 64/64/64/64 | 80/176/192/192 | 118/717 |
+| Window | 121 | 86 | 64/64/64/64 | 80/192/208/208 | 195/1985 |
+
+Window reduced false cuts 7.63% relative. One credited case was delayed
+32 ms. Its cut counts versus original by added noise setting were 15 vs
+17 of 35 without added white noise, 25 vs 31 of 31 at 20 dB, 25 vs 27
+of 28 at 10 dB and 28 vs 28 of 28 at both 5 and 0 dB. Second term and
+NLMS had no reduction on the 75 held-out controls. Tonal noise remains
+a known weakness for adaptive mode in the original replay.
+
+On the separate blind set, window reduced cuts from 132 to 122 of 150
+(7.58% relative) and increased credited targets from 87 to 103 of 150.
+Three previously credited responses were delayed. Worst insertion delay
+rose from 204 to 240 ms. Do not deploy. All expanded runs recorded zero
+noise-only starts, stale samples, input gaps, worker drops and fallbacks,
+with same-block software cuts on credited targets. The fixture delivers
+scores by the next block. This does not test a real worker deadline.
+
+Node process peak RSS for the first four runs was 636/620/676/597 MiB
+including ONNX, profiling buffers and fixtures. Node callback maxima were
+39.55/13.67/10.84/24.22 ms under shared host load. Both blind runs had
+outliers above 100 ms. These wall times include scheduling pauses and
+cannot establish hardware safety against the 8 ms render budget. The
+extra per-instance typed arrays are 512 bytes for the second term, 56
+for NLMS or 2048 for window. No production overhead was introduced.
+
+Prior physical prompts included English, Hindi, Marathi and Hindi-English
+code switching. No new multilingual, speaker verification or calibrated
+acoustic results are available for these candidates. Do not infer speaker
+identity from a VAD score. The reported 42 ms output estimate remains
+separate from physical silence. Keep RNNoise and ECAPA out of this path.
