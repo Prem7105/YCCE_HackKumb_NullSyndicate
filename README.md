@@ -4,7 +4,7 @@
 
 **Team Null Syndicate · HackKumbh · Problem statement ED-02: a sub-second vernacular voice STEM engine.**
 
-![Aaroh lesson view with a verified matrix product, the classroom problem panel and the live transcript](docs/assets/aaroh-verified-matrix.png)
+![Glacier Glass classroom showing a verified matrix determinant, the problem panel and the transcript](docs/assets/aaroh-verified-matrix.png)
 
 <sub>Captured from the real application with local test fixtures (scripted speech recognition and a deterministic tutor stand-in). The matrix result was computed by the verified maths engine.</sub>
 
@@ -107,12 +107,12 @@ Results appear as a **Verified calculation** card with steps. Invalid or impossi
 
 ### Programming explanations and visualisations
 
-- **Code requests** such as "Write Python code for binary search" or "Implement binary search in C++" produce a code card of at most 24 lines with line numbers and **Copy**.
+- **Code requests** such as "Write binary search in Python", "Show binary search in Python" or "Write the same thing in C++" produce a code card of at most 24 lines with line numbers and **Copy**.
 - **Validation.** Python is checked with `ast` only, and other languages get structural checks. **Generated code is never executed.**
 - **Line explanations.** Requests like "Explain line 4 in Hindi", "चौथी लाइन समझाओ" or "ओळ 3 समजावून सांग" highlight and explain one line.
 - **Visuals.** The renderer (`static/visuals.js`) draws formulas, step lists, matrix grids, binary-search arrays and code using text nodes only.
 
-![Classroom problem panel restoring a binary-search code lesson after a topic switch](docs/assets/aaroh-topic-code-restore.png)
+![Glacier Glass classroom showing a binary-search code lesson and array visual](docs/assets/aaroh-topic-code-restore.png)
 
 <sub>Local fixture capture: real backend, routing, topic memory and renderer; scripted recognition and synthetic tutor text.</sub>
 
@@ -209,17 +209,17 @@ More detail: [docs/DEMO_START.md](docs/DEMO_START.md) · [docs/DEMO_RECOVERY.md]
 
 ## Test results
 
-Results for the integration candidate `integration/classroom-v1`, as published in [docs/FINAL_TEST_RESULTS.md](docs/FINAL_TEST_RESULTS.md) (Python 3.11 and Node on Windows):
+Results for the merged release candidate, as published in [docs/FINAL_TEST_RESULTS.md](docs/FINAL_TEST_RESULTS.md) (Python 3.11 and Node on Windows):
 
 | Check | Result |
 |---|---|
-| Core Python | 236 passed |
+| Core Python | 246 passed |
 | Speech Python | 70 passed |
 | Evaluation Python | 85 passed |
 | Frontend Python | 2 passed |
-| STEM retrieval Python | 56 passed, 1 skipped (optional E5 assets) |
+| STEM retrieval Python | 57 run, 56 passed, 1 skipped (optional E5 assets) |
 | Classroom evaluation Python | 110 passed |
-| JavaScript syntax | 54 files passed |
+| JavaScript syntax | 57 files passed |
 | Classroom UI logic | 57 checks passed |
 | Audio and classroom-audio regressions | Passed, including 1,024 randomized classroom sequences and 1,000 simulated interruptions |
 | Reconnect regression (Chrome) | 15 scenarios passed; 30 of 30 synthetic stress cycles recovered |
@@ -312,7 +312,7 @@ From [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) and our independent 
 - **Classroom trials pending.** Physical classroom-noise, hold-to-talk reconnection and multi-session trials are still to be run.
 - **Reconnection is a fresh session.** Topic memory and a pending viva do not resume; notes are kept.
 - **Live answer quality varies,** for example an occasional overly long or off-style explanation.
-- **Phrasing matters for verified paths.** Natural code requests work best with "code" or "implement" ("Write Python code for binary search"). Some colloquial calculation phrasings ("…batao") and matrix verbs reach the general tutor instead of the verified engine.
+- **Verified paths require enough information.** Natural Python and C++ code requests, supported matrix verbs and named electrical quantities reach their structured paths. Missing matrix entries or ambiguous quantities prompt for clarification.
 - **Experimental features.** Hybrid E5 retrieval, RNNoise suppression and speaker verification are experimental and disabled in the product.
 - **Echo replay tests** need the public Free Spoken Digit Dataset recordings, which are not redistributed here.
 
