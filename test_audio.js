@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict'),events=[]
 global.currentFrame=0
+global.sampleRate=16000
 global.AudioWorkletProcessor=class{constructor(){this.port={postMessage:d=>events.push(d)}}}
 global.registerProcessor=(_,T)=>global.work=new T()
 require('./static/audio.js')
