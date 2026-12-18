@@ -198,3 +198,48 @@ traces, exported notes, PDFs, credentials and screenshots with personal data
 out of Git. Promote this report to final sign-off only when the approved
 candidate and evidence are actually tested. This QA work deliberately did
 not edit production shell, styles, audio, learning or session code.
+
+
+## Prem integration recheck (18 Dec 2026)
+
+Source: shared frontend 003b74b54a14e5a7a3f6d0e6f600540c8e56738f plus
+reviewed evidence through e06db821ada3b7db93156a9962da9139f513de2b.
+Evidence commits d6997b0 and e06db82 were cherry-picked without changing the evidence branch.
+The integration commit containing this report records the tested source changes.
+
+All five local stylesheets are linked in tokens, foundation, visuals, learning,
+session order. Existing 62 IDs and hud/visuals/notes/main script order remain.
+Speaker attributes explicitly map You to student and Aaroh/Aaroh (completed) to
+ tutor, including partial replacement. WAV input has a visible label. Activity
+is an atomic polite status region; mute aria-pressed follows the audio track.
+
+Reproduced on 003b74b: an ACK with only kind and matching session falsely used
+pending terms and displayed Confirmed. New tests require matching session,
+integer revision and exact confirmed terms. Invalid/stale ACKs and unrelated
+errors preserve prior confirmed vocabulary. Correlated term failures retire the
+pending request. An uncorrelated term failure remains explicitly unconfirmed;
+a fresh session is required before another update can be safely associated.
+Actual mocked WebSocket wire checks: terms_unsupported includes session and
+revision=7; timeout recovery emits terms_interrupted with matching session but
+no revision. The latter is a remaining core/backend gap, not a frontend success.
+Core should capture the pending revision before lose_recognition clears it.
+
+The four modal test failures were caused by CDP Enter keyDown omitting text CR.
+Adding native Enter text restores button activation; no assertions were removed.
+Direct Chrome mouse and keyboard checks independently pass. Actual browser zoom
+was selected as 200% in chrome://settings/appearance: a 1440px browser yielded
+711 CSS px and devicePixelRatio=2, visualViewport.scale=1. Settings opens with
+mouse and Enter, Escape restores focus, dialog fits, and page has no overflow.
+
+Windows Python 3.11.9, Pydantic 2.14.4 (exact pin), Chrome 159.0.8154.60.
+Frontend smoke: 57 pass, 0 fail, 0 skip, 2 grouped manual/unverified entries.
+Actual zoom is independently verified above; glyph appearance, native print
+pagination, live voice and physical latency remain manual. The harness generates
+a PDF in memory and tests synthetic transcript/visual/connection fixtures only.
+Core 79, speech 70, evidence 85 and static routes 2 tests pass (236 total).
+Core token export smoke, pip check, audio entry plus seven audio suites and
+Chromium neural VAD smoke pass. Viewports 360x800, 768x1024, 1440x900 and 720x450:
+no overflow, no missing assets or unexpected JS errors, sampled solid-color
+contrast passes, reduced motion and Hindi/Marathi fixture text remain intact.
+No real provider, physical microphone, acoustic cutoff or token savings measured.
+Polite live-region semantics are verified; actual screen-reader speech is pending.

@@ -206,7 +206,8 @@ async function browserChecks(opts) {
       return r.result.value
     }
     const press=async(key,code,number)=>{
-      for(const type of ['keyDown','keyUp'])await cdp.send('Input.dispatchKeyEvent',{type,key,code,windowsVirtualKeyCode:number,nativeVirtualKeyCode:number})
+      for(const type of ['keyDown','keyUp'])await cdp.send('Input.dispatchKeyEvent',{type,key,code,windowsVirtualKeyCode:number,nativeVirtualKeyCode:number,
+        ...(type==='keyDown' && key==='Enter' ? {text:'\r',unmodifiedText:'\r'} : {})})
     }
     const frame=()=>evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
     console.log('Browser: '+version.stdout.trim()+' | '+(local?'offline static harness':'local app; idle only'))
@@ -347,6 +348,45 @@ async function browserChecks(opts) {
     }
     if(local){
       phase='offline connection fixture'
+      await check('speaker updates, mute state and failure announcements',async()=>{
+        const r=await evaluate('('+function(){
+          const s={terms:[],start:null},track={enabled:true}
+          const article=logLine(s,'You','partial','partial')
+          logLine(s,'You','final','',article)
+          const student=article.dataset.speaker==='student' && article.className===''
+          const tutor=logLine(s,'Aaroh (completed)','done').dataset.speaker==='tutor'
+          current={stream:{getAudioTracks:()=>[track]}}
+          el('mute').click()
+          const muted=!track.enabled && el('mute').getAttribute('aria-pressed')==='true'
+          el('mute').click()
+          const unmuted=track.enabled && el('mute').getAttribute('aria-pressed')==='false'
+          current=null
+          show('activity','Connection failed')
+          const announced=el('activity').getAttribute('role')==='status' && el('activity').getAttribute('aria-live')==='polite'
+          return {student,tutor,muted,unmuted,announced}
+        }.toString()+')()')
+        assert(Object.values(r).every(Boolean),JSON.stringify(r))
+      })
+      await check('vocabulary confirmations require correlated provider evidence',async()=>{
+        const r=await evaluate('('+function(){
+          const topic=document.getElementById('topic').textContent
+          const s={ready:true,strict:true,id:'qa-session',turn:1,terms:['old'],pending:{revision:2,terms:['flux'],topic},termsConfirmed:true}
+          const ack={kind:'ack',session:s.id,revision:2,terms:['flux']}
+          for(const packet of [{kind:'ack',session:s.id},{...ack,revision:1},{...ack,session:'wrong'},
+            {...ack,terms:['different']},{...ack,revision:true}])receive(s,packet)
+          const rejected=s.terms[0]==='old' && s.pending?.revision===2
+          receive(s,ack)
+          const accepted=s.terms[0]==='flux' && s.pending===null
+          s.pending={revision:3,terms:['new'],topic}
+          receive(s,{kind:'error',session:s.id,revision:2,code:'terms_rejected'})
+          const staleFailureIgnored=s.pending?.revision===3
+          receive(s,{kind:'error',session:s.id,code:'provider_timeout'})
+          const unrelatedIgnored=s.pending?.revision===3
+          receive(s,{kind:'error',session:s.id,revision:3,code:'terms_rejected'})
+          return {rejected,accepted,staleFailureIgnored,unrelatedIgnored,preserved:s.terms[0]==='flux' && s.pending===null}
+        }.toString()+')()')
+        assert(Object.values(r).every(Boolean),JSON.stringify(r))
+      })
       await cdp.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false})
       await cdp.send('Page.navigate',{url})
       await poll(()=>evaluate('document.readyState==="complete"'))

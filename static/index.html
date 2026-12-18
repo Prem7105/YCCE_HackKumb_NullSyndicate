@@ -7,6 +7,9 @@
 <meta name="theme-color" content="#ebf5ff">
 <link rel="stylesheet" href="design-tokens.css">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="design-visuals.css">
+<link rel="stylesheet" href="design-learning.css">
+<link rel="stylesheet" href="design-session.css">
 <!-- Member styles follow styles.css when published: visuals, learning, session. -->
 </head>
 <body>
@@ -41,13 +44,13 @@
 </main>
 <footer class="session-dock">
   <div class="controls">
-    <div><strong id="activity">Ready to start</strong>
+    <div><strong id="activity" role="status" aria-live="polite" aria-atomic="true">Ready to start</strong>
       <small id="notice">Starting sends speech and questions to Sarvam. Use a headset.</small>
     </div>
     <canvas id="levels" height="56" width="500" aria-label="Audio level history"></canvas>
     <label>Reply <select id="lang"><option value="auto">Auto</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option></select></label>
     <button id="go" class="primary">Start live session</button>
-    <button id="mute" title="Alt + M" hidden>Mute mic</button>
+    <button id="mute" title="Alt + M" aria-pressed="false" hidden>Mute mic</button>
     <button id="stop" title="Alt + E" hidden>End session</button>
   </div>
   <div class="hud">
@@ -72,6 +75,7 @@
   <p id="device"></p><p>Effective VAD detector <output id="detector" aria-live="polite">Off</output></p><button id="retryVad" disabled>Retry neural VAD</button>
   <details id="bench"><summary>Benchmark only · WAV replay</summary>
     <p>Choose a 16 kHz mono WAV before starting. End replay to return to live input. Replay sends audio to Sarvam.</p>
+    <label for="clip">Benchmark WAV file (16 kHz mono)</label>
     <input id="clip" type="file" accept=".wav"><button id="play" disabled>Run clip</button>
   </details>
   <h2>Session details</h2>

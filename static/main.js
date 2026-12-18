@@ -21,6 +21,9 @@ function logLine(s,who,text,kind='',replace=null) {
   const head = element('div')
   head.append(element('b',who),element('time',elapsed(s)))
   article.className = kind
+  const speaker = {'You':'student','Aaroh':'tutor','Aaroh (completed)':'tutor'}[who]
+  if (speaker) article.dataset.speaker = speaker
+  else delete article.dataset.speaker
   article.replaceChildren(head)
   let rest = String(text)
   // Match literal terms without interpreting transcript text as HTML or a regex.
@@ -92,6 +95,7 @@ function closeSession(s,message='Ended',recovering=false) {
   for (const id of ['go','clip']) el(id).disabled = false
   el('go').hidden = false
   el('stop').hidden = el('mute').hidden = true
+  el('mute').setAttribute('aria-pressed','false')
   for (const id of ['apply','play','hint','mode']) el(id).disabled = true
   show('modeStatus','Start a session to enable available learning modes.')
   if (!recovering) el('clip').value = ''
@@ -186,6 +190,7 @@ function ready(s,d) {
   show('vad','Listening')
   el('mute').hidden = s.replay
   if (s.reconnecting && recovery?.muted && track) { track.enabled = false; show('mute','Unmute mic'); show('status','Muted'); el('status').className = '' }
+  el('mute').setAttribute('aria-pressed',String(track?.enabled === false))
   el('play').disabled = !s.replay
   el('apply').disabled = false
   s.modes = d.features?.modes === true
@@ -273,19 +278,23 @@ function receive(s,d) {
       if (s.hintPending && /hint/.test(d.code || '')) {
         clearHint(s,d.text || 'Hint failed'); send(s,'snapshot')
       }
-      if (s.pending && (d.revision == null || s.pending.revision === d.revision)) {
+      if (s.pending && d.session === s.id && Number.isSafeInteger(d.revision) && s.pending.revision === d.revision && /^terms_/.test(d.code || '')) {
         show('ack','Update failed')
         s.pending = null
         el('apply').disabled = false
+      } else if (s.pending && d.session === s.id && d.revision == null && /^terms_/.test(d.code || '')) {
+        show('ack','Update unconfirmed. Start a fresh session before editing vocabulary again.')
       }
       if (d.fatal) closeSession(s,d.text)
       else if (!s.playing) { s.busy = false; if (s.strict) send(s,'snapshot') }
       break
     case 'ack':
-      if (!s.pending || (d.revision != null && d.revision !== s.pending.revision) || (d.event && d.event !== 'terms')) break
+      if (!s.pending || d.session !== s.id || !Number.isSafeInteger(d.revision) || d.revision !== s.pending.revision || (d.event && d.event !== 'terms')) break
+      if (d.ok !== false && (!Array.isArray(d.terms) || d.terms.length !== s.pending.terms.length ||
+          !d.terms.every((term,index)=>typeof term === 'string' && term === s.pending.terms[index]))) break
       if (d.ok !== false) {
         const topic = typeof d.topic === 'string' ? d.topic : s.pending.topic
-        const terms = Array.isArray(d.terms) && d.terms.every(t=>typeof t==='string') ? d.terms : s.pending.terms
+        const terms = d.terms.slice()
         if (el('topic').textContent !== topic) invalidate(s)
         show('topic',topic)
         s.terms = terms
@@ -625,6 +634,7 @@ async function start(reconnecting=false) {
   el('clip').disabled = el('go').hidden = true
   el('stop').hidden = false
   show('mute','Mute mic')
+  el('mute').setAttribute('aria-pressed','false')
   show('topic','Open lesson')
   show('count','—/50')
   show('ack','')
@@ -702,6 +712,7 @@ el('mute').onclick = () => {
   const track = current?.stream?.getAudioTracks()[0]
   if (!track) return
   track.enabled = !track.enabled
+  el('mute').setAttribute('aria-pressed',String(!track.enabled))
   show('mute',track.enabled ? 'Mute mic' : 'Unmute mic')
   show('status',track.enabled ? 'Live' : 'Muted')
   el('status').className = track.enabled ? 'live' : ''
