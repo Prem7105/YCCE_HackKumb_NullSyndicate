@@ -102,7 +102,7 @@ function capabilities() {
   const {s,port,base}=fixtureSession
   Classroom.close(s)
   for(const [context,hold] of [[false,false],[true,false],[false,true],[true,true]]) {
-    const fresh={...s,inputGate:{gain:{value:1}},id:'reconnected-'+context+hold}
+    const fresh={...s,inputGate:{gain:{value:1},connect(){},disconnect(){}},id:'reconnected-'+context+hold}
     current=fresh
     Classroom.begin(fresh,context)
     Classroom.query(fresh)
@@ -128,6 +128,52 @@ function capabilities() {
     Classroom.close(fresh)
     checkLayout()
   }
+  // Obsolete AudioContext statechange must not cancel automatic reconnect during hold-to-talk.
+  let fired = 0
+  const staleCtx = {
+    state: 'running',
+    onstatechange: null,
+    close() { this.state = 'closed'; fired++ },
+  }
+  const drop = {
+    ...s,
+    id: 'reconnect-hold',
+    ready: true,
+    strict: true,
+    terms: [],
+    clauses: new Map(),
+    texts: new Map(),
+    reported: new Set(),
+    windows: new Map(),
+    ctx: staleCtx,
+    inputGate: { gain: { value: 1 }, connect(){}, disconnect(){} },
+    outputGate: { gain: { value: 1 }, connect(){}, disconnect(){} },
+    ws: { readyState: 1, send(){}, close(){} },
+    node: { disconnect(){}, port: { postMessage(){} } },
+    stream: { getAudioTracks: () => [{ enabled: true, stop(){} }], getTracks: () => [{ stop(){} }] },
+  }
+  const onStateChange = () => { if (current === drop && staleCtx.state !== 'running') closeSession(drop, 'Audio suspended. Start again.') }
+  staleCtx.onstatechange = onStateChange
+  current = drop
+  Classroom.begin(drop, false)
+  Classroom.query(drop)
+  worklet(drop, { kind: 'classroom.state', session: drop.id, v: 1, seq: 0, mode: 'normal', held: false, status: 'ready' })
+  el('classroomToggle').click()
+  worklet(drop, { kind: 'classroom.state', session: drop.id, v: 1, seq: 1, mode: 'hold', held: false, status: 'ready' })
+  retryConnection(drop, { code: 1006 })
+  check(fired === 1 && staleCtx.onstatechange === null, 'old ctx handler not detached')
+  check(reconnectTimer !== null && attempts === 1 && recovery !== null, 'reconnect timer missing after retryConnection')
+  // Simulate a stale handler firing after retryConnection cleared current and scheduled reconnectTimer.
+  onStateChange()
+  closeSession(drop, 'Audio suspended. Start again.')
+  check(reconnectTimer !== null && attempts === 1 && recovery !== null, 'stale closeSession cleared reconnect state')
+  endSession()
+  check(Classroom.preferred() === true, 'hold preference lost across reconnect cleanup')
+  // Verify teardown of the mock fixture session itself succeeds cleanly.
+  current = s
+  s.ctx.state = 'running'
+  closeSession(s)
+  check(current === null && s.windows.size === 0, 'mock session teardown failed')
 }
 
 async function connected({evaluate,cdp,width,outputs}) {
