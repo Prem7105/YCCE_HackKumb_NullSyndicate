@@ -1,6 +1,7 @@
 """Aaroh's local FastAPI voice transport and provider orchestration."""
 import asyncio
 import json
+import inspect
 import os
 import re
 from contextlib import aclosing
@@ -26,7 +27,7 @@ from contracts import (
     SpeechBoundary, Terms, parse_client, validate_mic,
 )
 from math_engine import MathError, calculate, describe_result, grade_quantity, modify
-from router import classify, localized, numeric_candidate, normalize
+from router import Intent, classify, localized, numeric_candidate, normalize
 from session import Session
 from visual_state import SceneError, SearchCursor, build_scene, describe_scene, validate_scene
 from tutor import tutor
@@ -64,7 +65,7 @@ class RecognitionProvider(Protocol):
     async def send_start(self) -> None: ...
     async def send_pcm(self, payload: bytes) -> None: ...
     async def send_end(self) -> None: ...
-    async def update_terms(self, terms: list[str]) -> None: ...
+    async def update_terms(self, terms: list[str], **context) -> None: ...
     async def ping(self) -> None: ...
     def events(self) -> AsyncIterator[dict]: ...
     async def close(self) -> None: ...
@@ -110,6 +111,9 @@ class SarvamRecognition:
 
 
 def recognition_factory(headers: dict) -> RecognitionProvider:
+    if USE_INDIC_ADAPTERS:
+        from providers.core import CoreRecognition
+        return CoreRecognition(headers, config_timeout=CONFIG_TIMEOUT - 0.25)
     return SarvamRecognition(headers)
 
 
@@ -124,6 +128,16 @@ def failure_code(error: Exception) -> str:
         return error.code
     if isinstance(error, TimeoutError):
         return "provider_timeout"
+    provider_code = getattr(error, "code", None)
+    provider_status = getattr(error, "status", None)
+    if provider_code == "timeout":
+        return "provider_timeout"
+    if provider_code == "quota" or provider_status == 429:
+        return "provider_rate_limit"
+    if provider_status in {401, 403}:
+        return "provider_credentials"
+    if provider_code == "rejected":
+        return "provider_credentials" if provider_status in {401, 403} else "tutor_failed"
     response = getattr(error, "response", None)
     status = getattr(response, "status_code", None)
     if status in {401, 403}:
@@ -156,6 +170,17 @@ CHAT_DEFAULTS = {
     "ollama": "gemma3:4b",
 }
 CHAT_KEYS = {"gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY"}
+TOKEN_EVAL_MODE = os.getenv("TOKEN_EVAL_MODE", "optimized").strip().lower()
+if TOKEN_EVAL_MODE not in {"optimized", "baseline"}:
+    raise ValueError("TOKEN_EVAL_MODE must be optimized or baseline")
+USE_INDIC_ADAPTERS = os.getenv("AAROH_INDIC_ADAPTERS", "0").strip().lower() in {"1", "true", "yes"}
+
+
+def evaluation_route(intent: str, mode: str = TOKEN_EVAL_MODE) -> tuple[str, bool]:
+    """Choose a measured ablation arm; baseline intentionally always calls chat."""
+    if mode == "baseline":
+        return "baseline.full_context", False
+    return (intent, intent != "question")
 
 
 def configured_chat(fallback=False):
@@ -258,7 +283,9 @@ class StreamingChat:
             if usage:
                 self.remember_usage(input_tokens=usage.get("promptTokenCount"),
                                     output_tokens=usage.get("candidatesTokenCount"),
-                                    total_tokens=usage.get("totalTokenCount"))
+                                    total_tokens=usage.get("totalTokenCount"),
+                                    cached_tokens=usage.get("cachedContentTokenCount"),
+                                    reasoning_tokens=usage.get("thoughtsTokenCount"))
             candidates = data.get("candidates") or []
             if not candidates:
                 return ""
@@ -275,7 +302,9 @@ class StreamingChat:
         if usage:
             self.remember_usage(input_tokens=usage.get("prompt_tokens"),
                                 output_tokens=usage.get("completion_tokens"),
-                                total_tokens=usage.get("total_tokens"))
+                                total_tokens=usage.get("total_tokens"),
+                                cached_tokens=(usage.get("prompt_tokens_details") or {}).get("cached_tokens", usage.get("cached_tokens")),
+                                reasoning_tokens=(usage.get("completion_tokens_details") or {}).get("reasoning_tokens", usage.get("reasoning_tokens")))
         choices = data.get("choices") or []
         if not choices:
             return ""
@@ -330,11 +359,19 @@ class SarvamSpeech:
             await self.socket.close()
 
 
-def chat_factory(http, headers, config) -> ChatProvider:
+def chat_factory(http, headers, config, *, session_id=None, turn_id=None, retry=False,
+                 on_attempt=None) -> ChatProvider:
+    if USE_INDIC_ADAPTERS and config[0] in {"sarvam", "sarvam-legacy", "gemini"}:
+        from providers.core import CoreChat
+        return CoreChat(http, headers, config, session_id=session_id, turn_id=turn_id,
+                        retry=retry, on_attempt=on_attempt)
     return StreamingChat(http, headers, config)
 
 
 def speech_factory(headers) -> SpeechProvider:
+    if USE_INDIC_ADAPTERS:
+        from providers.core import CoreSpeech
+        return CoreSpeech(headers)
     return SarvamSpeech(headers)
 
 
@@ -415,6 +452,7 @@ class VoiceConnection:
         self.http = http
         self.make_recognition = make_recognition or recognition_factory
         self.state = Session()
+        self.state.evaluation_mode = TOKEN_EVAL_MODE
         self.control = deque()
         self.media = deque()
         self.metrics = deque(maxlen=32)
@@ -435,6 +473,9 @@ class VoiceConnection:
         self.fatal_sent = asyncio.Event()
         self.final_timer = None
         self.active_config = None
+        self.active_config_request = None
+        self.active_config_status = None
+        self.active_config_error_emitted = False
         self.config_timer = None
         self.last_partial = 0.0
         self.online_since = None
@@ -486,8 +527,52 @@ class VoiceConnection:
                 "keyterm_count": len(self.state.terms), "keyterm_revision": self.state.terms_revision,
                 "health": self.state.health, "audible_ttfa_ms": None, "measured_cutoff_ms": None,
                 "stale_rendered_frames": None,
+                "token_eval_mode": TOKEN_EVAL_MODE,
             },
         )
+
+    def begin_llm_attempt(self, turn, config, *, retry=False):
+        provider = config[0] if config else "unknown"
+        model = config[1] if len(config) > 1 and config[1] else CHAT_DEFAULTS.get(provider, "unknown")
+        attempt = self.state.begin_attempt(turn, provider, model, retry=retry)
+        self.state.usage.calls += 1
+        return attempt
+
+    def finish_llm_attempt(self, turn, attempt, provider, status):
+        try:
+            usage = provider.get_usage()
+        except Exception:
+            usage = None
+        self.state.finish_attempt(turn, attempt, status, usage)
+
+    def provider_attempt_sink(self, turn, attempt):
+        def capture(record):
+            self.state.capture_provider_attempt(turn, attempt, record)
+        return capture
+
+    def make_chat(self, config, *, turn, retry, attempt):
+        options = {
+            "session_id": self.state.id, "turn_id": turn, "retry": retry,
+            "on_attempt": self.provider_attempt_sink(turn, attempt) if USE_INDIC_ADAPTERS else None,
+        }
+        try:
+            parameters = inspect.signature(chat_factory).parameters.values()
+            supports_options = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in parameters)
+            names = {p.name for p in parameters}
+            supports_options |= "session_id" in names
+        except (TypeError, ValueError):
+            supports_options = False
+        if supports_options:
+            return chat_factory(self.http, self.headers, config, **options)
+        return chat_factory(self.http, self.headers, config)
+
+    @staticmethod
+    def supports_vocabulary_context(provider):
+        try:
+            parameters = inspect.signature(provider.update_terms).parameters.values()
+            return any(p.kind == inspect.Parameter.VAR_KEYWORD or p.name == "session" for p in parameters)
+        except (AttributeError, TypeError, ValueError):
+            return False
 
     def error(self, code, text, *, fatal=False, turn=None):
         self.emit("error", code=code, text=text, fatal=fatal, turn=turn)
@@ -558,6 +643,9 @@ class VoiceConnection:
         self.epoch += 1
         self.replace.set()
         self.active_config = None
+        self.active_config_request = None
+        self.active_config_status = None
+        self.active_config_error_emitted = False
         if self.config_timer is not None and self.config_timer is not asyncio.current_task():
             self.config_timer.cancel()
         self.config_timer = None
@@ -675,7 +763,8 @@ class VoiceConnection:
             if revision is None:
                 self.error("terms_pending", "Wait for the current vocabulary update or use a newer revision.")
             else:
-                self.term_updates.put_nowait((revision, event.terms))
+                request_turn = state.turn if state.active else None
+                self.term_updates.put_nowait((revision, event.terms, request_turn))
                 self.queue_input("terms")
                 self.mark("terms.pending", revision=revision, pending_count=len(event.terms))
         elif isinstance(event, LanguageChange):
@@ -748,27 +837,56 @@ class VoiceConnection:
         self.state.set_mode(value)
         self.emit("mode", value=value)
 
-    async def send_config(self, provider, terms):
+    async def send_config(self, provider, terms, *, revision=None, turn=None):
         done = asyncio.get_running_loop().create_future()
         self.active_config = done
+        pending = self.state.pending_terms
+        revision = revision if revision is not None else (pending[0] if pending else self.state.terms_revision)
+        turn = turn if turn is not None else (self.state.turn if self.state.active else None)
+        self.active_config_request = {
+            "session": self.state.id, "turn": turn, "revision": revision, "terms": list(terms),
+        }
+        self.active_config_status = None
+        self.active_config_error_emitted = False
         async with asyncio.timeout(CONFIG_TIMEOUT):
-            await provider.update_terms(terms)
+            if self.supports_vocabulary_context(provider):
+                await provider.update_terms(terms, session=self.state.id, turn=turn, revision=revision)
+            else:
+                await provider.update_terms(terms)
         return done
 
     async def await_config(self, done, epoch, revision=None):
         try:
             async with asyncio.timeout(CONFIG_TIMEOUT):
                 accepted = await done
+            if isinstance(accepted, dict):
+                accepted = accepted.get("status") == "applied"
             if epoch != self.epoch:
                 return False
             if revision is not None:
                 if accepted and self.state.confirm_terms(revision):
-                    self.emit("ack", revision=revision, terms=self.state.terms,
+                    request = self.active_config_request or {}
+                    confirmed_turn = request.get("turn")
+                    if confirmed_turn is not None and not self.state.current(confirmed_turn):
+                        confirmed_turn = None
+                    self.emit("ack", turn=confirmed_turn, revision=revision, terms=self.state.terms,
                               topic=self.state.vocabulary_topic)
                     self.mark("terms.confirmed", revision=revision)
                 elif not accepted:
                     self.state.abandon_terms()
-                    self.error("terms_rejected", "Provider rejected vocabulary. Previous terms remain active.")
+                    status = self.active_config_status or "rejected"
+                    code, message = {
+                        "unsupported": ("terms_unsupported", "Provider cannot confirm this vocabulary update. Previous terms remain active."),
+                        "timeout": ("terms_timeout", "Vocabulary acknowledgement timed out. Previous terms remain active."),
+                        "failed": ("terms_failed", "Vocabulary update failed. Previous terms remain active."),
+                        "rejected": ("terms_rejected", "Provider rejected vocabulary. Previous terms remain active."),
+                    }.get(status, ("terms_rejected", "Vocabulary was not confirmed. Previous terms remain active."))
+                    if not self.active_config_error_emitted:
+                        request = self.active_config_request or {}
+                        turn = request.get("turn")
+                        if turn is not None and not self.state.current(turn):
+                            turn = None
+                        self.error(code, message, turn=turn)
             return accepted
         except TimeoutError:
             if revision is not None and epoch == self.epoch:
@@ -778,12 +896,15 @@ class VoiceConnection:
         finally:
             if self.active_config is done:
                 self.active_config = None
+                self.active_config_request = None
+                self.active_config_status = None
+                self.active_config_error_emitted = False
 
     async def recognition_input(self, provider, epoch, started, boundary, inputs):
         async with asyncio.timeout(4):
             await started.wait()
         if self.state.terms:
-            done = await self.send_config(provider, self.state.terms)
+            done = await self.send_config(provider, self.state.terms, revision=self.state.terms_revision)
             if not await self.await_config(done, epoch):
                 raise ProviderFailure("restore_terms")
         self.state.health = "online"
@@ -809,8 +930,8 @@ class VoiceConnection:
                 self.input_bytes -= len(value)
             if command == "terms":
                 if not self.term_updates.empty():
-                    revision, terms = self.term_updates.get_nowait()
-                    done = await self.send_config(provider, terms)
+                    revision, terms, turn = self.term_updates.get_nowait()
+                    done = await self.send_config(provider, terms, revision=revision, turn=turn)
                     self.config_timer = self.state.register_background(self.await_config(done, epoch, revision))
                 continue
             if not self.state.current(turn):
@@ -829,6 +950,7 @@ class VoiceConnection:
                     await provider.send_end()
 
     async def recognition_output(self, provider, epoch, started, boundary):
+        contextual_vocabulary = self.supports_vocabulary_context(provider)
         async for event in provider.events():
             if epoch != self.epoch:
                 self.stale_recognition += 1
@@ -838,9 +960,40 @@ class VoiceConnection:
                 started.set()
             elif kind == "config.updated":
                 if self.active_config is not None and not self.active_config.done():
-                    self.active_config.set_result(True)
+                    if contextual_vocabulary:
+                        expected = self.active_config_request or {}
+                        received = event.get("vocabulary")
+                        accepted = (
+                            isinstance(received, dict)
+                            and received.get("session") == expected.get("session")
+                            and received.get("turn") == expected.get("turn")
+                            and received.get("revision") == expected.get("revision")
+                            and received.get("status") == "applied"
+                            and received.get("terms") == expected.get("terms")
+                        )
+                        self.active_config_status = received.get("status") if isinstance(received, dict) else "failed"
+                        self.active_config.set_result(bool(accepted))
+                        if not accepted:
+                            self.report_vocabulary_failure(self.active_config_status)
+                    else:
+                        self.active_config.set_result(True)
             elif kind == "error":
                 code = event.get("code")
+                if (contextual_vocabulary and self.active_config is not None
+                        and not self.active_config.done() and event.get("vocabulary") is not None):
+                    expected = self.active_config_request or {}
+                    received = event.get("vocabulary")
+                    accepted = isinstance(received, dict) and (
+                        received.get("session") == expected.get("session")
+                        and received.get("turn") == expected.get("turn")
+                        and received.get("revision") == expected.get("revision")
+                        and received.get("status") == "applied"
+                        and received.get("terms") == expected.get("terms")
+                    )
+                    self.active_config_status = received.get("status") if isinstance(received, dict) else "failed"
+                    self.active_config.set_result(bool(accepted))
+                    if not accepted:
+                        self.report_vocabulary_failure(self.active_config_status)
                 if code == "invalid_config" and self.active_config is not None and not self.active_config.done():
                     self.active_config.set_result(False)
                 elif code in {"invalid_subscription_key", "invalid_model", "invalid_request"} or event.get("status_code") in {401, 403, 429}:
@@ -851,6 +1004,20 @@ class VoiceConnection:
                 return
             elif kind in {"transcript.partial", "transcript.final"}:
                 self.transcript(event, boundary)
+
+    def report_vocabulary_failure(self, status):
+        code, message = {
+            "unsupported": ("terms_unsupported", "Provider cannot confirm this vocabulary update. Previous terms remain active."),
+            "timeout": ("terms_timeout", "Vocabulary acknowledgement timed out. Previous terms remain active."),
+            "failed": ("terms_failed", "Vocabulary update failed. Previous terms remain active."),
+            "rejected": ("terms_rejected", "Provider rejected vocabulary. Previous terms remain active."),
+        }.get(status, ("terms_unconfirmed", "Vocabulary update was not confirmed. Previous terms remain active."))
+        request = self.active_config_request or {}
+        turn = request.get("turn")
+        if turn is not None and not self.state.current(turn):
+            turn = None
+        self.error(code, message, turn=turn)
+        self.active_config_error_emitted = True
 
     def transcript(self, event, boundary):
         state = self.state
@@ -897,6 +1064,8 @@ class VoiceConnection:
                 state.usage.turns += 1
                 state.register(self.respond(turn, state.language))
             else:
+                state.ledger_route(turn, "empty_or_busy", local_bypass=False)
+                state.finish_ledger(turn, "failed")
                 self.error("empty_or_busy", "No usable question received. Please try again.", turn=turn)
 
     async def recognition_cycle(self, provider, epoch):
@@ -960,27 +1129,58 @@ class VoiceConnection:
                     return
                 await asyncio.sleep(min(0.15 * 2 ** (attempts - 1) + uniform(0, 0.05), 1.2))
 
-    async def legacy_reply(self, turn, lang):
+    async def legacy_reply(self, turn, lang, config=None, *, retry=False):
         state = self.state
         if not state.current(turn):
             return
+        config = config or ("sarvam-legacy", CHAT_DEFAULTS["sarvam-legacy"], "", None)
         usage = state.usage
-        usage.calls += 1
+        attempt = self.begin_llm_attempt(turn, config, retry=retry)
         self.mark("llm.started", turn, provider="sarvam")
         history = state.history() + [{"role": "user", "content": state.question}]
         output = LegacyOutput(self, turn)
+        status = "ok"
+        reported_counts = {}
         try:
+            options = {}
+            parameters = inspect.signature(tutor).parameters
+            if "session_id" in parameters:
+                options = {
+                    "session_id": state.id, "retry": retry,
+                    "on_attempt": self.provider_attempt_sink(turn, attempt),
+                }
+                if "is_current" in parameters:
+                    options["is_current"] = state.current
+                if "snapshot" in parameters and USE_INDIC_ADAPTERS:
+                    from providers.core import learning_snapshot
+                    options["snapshot"] = learning_snapshot(state)
             async with asyncio.timeout(25):
-                await tutor(output, self.headers, self.http, turn, lang, history)
+                result = await tutor(output, self.headers, self.http, turn, lang, history, **options)
+            voice_result = getattr(result, "voice", None)
+            reported = getattr(voice_result, "usage", None)
+            if isinstance(reported, dict):
+                reported_counts = reported
+            elif reported is not None and hasattr(reported, "__dict__"):
+                reported_counts = vars(reported)
+            if reported is not None and "_started" in attempt:
+                self.state.finish_attempt(turn, attempt, "ok", reported_counts)
             output.finish(history)
             if output.clause and output.clause.samples:
                 provider_seen("chat.sarvam-legacy")
                 provider_seen("tts.sarvam")
         except asyncio.CancelledError:
             usage.cancelled += 1
+            status = "cancelled"
+            raise
+        except TimeoutError:
+            status = "timeout"
+            raise
+        except Exception:
+            status = "error"
             raise
         finally:
-            usage.record("sarvam-legacy", {})
+            usage.record(config[0], reported_counts)
+            self.state.finish_attempt(turn, attempt, status, None)
 
     async def speak_clause(self, provider, clause):
         if not self.state.current(clause.turn):
@@ -1021,9 +1221,18 @@ class VoiceConnection:
 
     async def stream_tutor(self, turn, lang, config):
         state = self.state
-        provider = chat_factory(self.http, self.headers, config)
         usage = state.usage
-        usage.calls += 1
+        retry = getattr(self, "retrying_turn", None) == turn
+        attempt = self.begin_llm_attempt(turn, config, retry=retry)
+        try:
+            provider = self.make_chat(config, turn=turn, retry=retry, attempt=attempt)
+        except Exception:
+            self.state.finish_attempt(turn, attempt, "error", None)
+            raise
+        if attempt and provider.name != attempt["provider"]:
+            attempt["provider"] = provider.name
+            if config and len(config) > 1 and config[1]:
+                attempt["model"] = config[1]
         self.mark("llm.started", turn, provider=provider.name)
         instruction = (
             f"Teach STEM in natural {lang}, with English technical terms. "
@@ -1033,7 +1242,8 @@ class VoiceConnection:
             "In revision mode, prioritize topics the learner struggled with and ask one short check. "
             f"Confirmed lesson state: {json.dumps(state.context(), ensure_ascii=False, separators=(',', ':'))[:1400]}"
         )
-        messages = [{"role": "system", "content": instruction}, *state.history(),
+        history = state.full_history() if TOKEN_EVAL_MODE == "baseline" else state.history()
+        messages = [{"role": "system", "content": instruction}, *history,
                     {"role": "user", "content": state.question}]
         queue = asyncio.Queue(maxsize=4)
         buffer = card = ""
@@ -1053,6 +1263,7 @@ class VoiceConnection:
                 self.mark("llm.first_clause", turn, provider=provider.name)
             await queue.put(clause)
 
+        status = "ok"
         try:
             async with asyncio.TaskGroup() as tasks:
                 worker = tasks.create_task(self.speech_worker(queue, lang, 0.8 if state.slow else 1.0))
@@ -1086,9 +1297,17 @@ class VoiceConnection:
                 await queue.put(None)
         except asyncio.CancelledError:
             usage.cancelled += 1
+            status = "cancelled"
             await cancel_chat(provider)
             raise
+        except TimeoutError:
+            status = "timeout"
+            raise
+        except Exception:
+            status = "error"
+            raise
         finally:
+            self.finish_llm_attempt(turn, attempt, provider, status)
             usage.record(provider.name, provider.get_usage())
 
     async def speak_local(self, turn, lang, text, **details):
@@ -1239,12 +1458,20 @@ class VoiceConnection:
 
     async def request_json(self, turn, config, instruction, content, route):
         state = self.state
-        provider = chat_factory(self.http, self.headers, config)
         usage = state.usage
-        usage.calls += 1
+        retry = getattr(self, "retrying_turn", None) == turn
+        attempt = self.begin_llm_attempt(turn, config, retry=retry)
+        try:
+            provider = self.make_chat(config, turn=turn, retry=retry, attempt=attempt)
+        except Exception:
+            self.state.finish_attempt(turn, attempt, "error", None)
+            raise
         self.mark("llm.started", turn, provider=provider.name, route=route)
-        messages = [{"role": "system", "content": instruction}, {"role": "user", "content": content}]
+        history = state.full_history() if TOKEN_EVAL_MODE == "baseline" else []
+        messages = [{"role": "system", "content": instruction}, *history,
+                    {"role": "user", "content": content}]
         buffer = ""
+        status = "ok"
         try:
             async with asyncio.timeout(12), aclosing(provider.stream_response(messages, 600)) as stream:
                 async for delta in stream:
@@ -1264,9 +1491,17 @@ class VoiceConnection:
             return decoded
         except asyncio.CancelledError:
             usage.cancelled += 1
+            status = "cancelled"
             await cancel_chat(provider)
             raise
+        except TimeoutError:
+            status = "timeout"
+            raise
+        except Exception:
+            status = "error"
+            raise
         finally:
+            self.finish_llm_attempt(turn, attempt, provider, status)
             usage.record(provider.name, provider.get_usage())
 
     async def structured_reply(self, turn, lang, config):
@@ -1328,7 +1563,7 @@ class VoiceConnection:
         if state.mode == "viva" and active["status"] != "pending":
             await self.speak_local(turn, lang, localized("viva_next", lang))
             return
-        if active and "expected" in active:
+        if active and "expected" in active and TOKEN_EVAL_MODE != "baseline":
             result = grade_quantity(state.question, active["expected"])
             status = state.record_answer(state.question, result, "verified_math")
             response = {"independent": "viva_correct", "assisted": "viva_correct",
@@ -1372,15 +1607,66 @@ class VoiceConnection:
             correction=active.get("misconception") if active and result == "correct" else None,
         )
 
+    async def run_chat_reply(self, turn, lang, config, reply):
+        try:
+            async with asyncio.timeout(25):
+                await reply(turn, lang, config)
+        except Exception as exc:
+            if failure_code(exc) in {"tts_codec", "tts_provider_error", "empty_speech", "output_backpressure"}:
+                raise
+            fallback = configured_chat(fallback=True)
+            if not fallback or fallback == config or not self.state.current(turn) or any(
+                clause.samples for clause in self.state.clauses.values()
+            ):
+                raise
+            self.discard_output()
+            self.state.usage.retried += 1
+            self.retrying_turn = turn
+            self.mark("llm.retry", turn, provider=fallback[0], previous_provider=config[0],
+                      comparison_valid=False)
+            try:
+                async with asyncio.timeout(25):
+                    await reply(turn, lang, fallback)
+            finally:
+                self.retrying_turn = None
+
     async def respond(self, turn, lang):
         state = self.state
         usage = state.usage
         if not state.current(turn):
             return
+        completion_status = "ok"
         try:
             variables = tuple(state.variables)
-            intent = classify(state.question, variables, mode=state.mode)
+            visual = None
+            if USE_INDIC_ADAPTERS:
+                from providers.core import visual_command
+                visual = visual_command(state.question, state.visual_cursor)
+            intent = Intent(visual[0], 0.98, visual[1]) if visual else classify(
+                state.question, variables, mode=state.mode,
+            )
             self.mark("intent.classified", turn, intent=intent.intent, confidence=intent.confidence)
+            route, bypass = evaluation_route(intent.intent)
+            if TOKEN_EVAL_MODE == "optimized" and intent.intent == "next" and state.mode == "viva" and state.topic:
+                route, bypass = "viva.question", False
+            if (TOKEN_EVAL_MODE == "optimized" and state.mode == "viva" and state.viva
+                    and "expected" in state.viva and intent.intent == "question"):
+                route, bypass = "viva.verified_math", True
+            state.ledger_route(turn, route, local_bypass=bypass)
+            if TOKEN_EVAL_MODE == "baseline":
+                config = configured_chat()
+                if state.mode in {"viva", "teach_back"}:
+                    await self.run_chat_reply(
+                        turn, lang, config,
+                        lambda t, l, c: self.learning_reply(t, l, c, next_question=intent.intent == "next"),
+                    )
+                else:
+                    structured = numeric_candidate(state.question) or re.search(
+                        r"\bbinary search\b.*\d", normalize(state.question)
+                    )
+                    reply = self.structured_reply if structured else self.stream_tutor
+                    await self.run_chat_reply(turn, lang, config, reply)
+                return
             if intent.intent == "next" and state.mode == "viva":
                 if state.topic:
                     await self.learning_reply(turn, lang, configured_chat(), next_question=True)
@@ -1403,27 +1689,15 @@ class VoiceConnection:
                 return
             if config[0] == "sarvam-legacy":
                 async with asyncio.timeout(25):
-                    await self.legacy_reply(turn, lang)
+                    await self.legacy_reply(
+                        turn, lang, config, retry=getattr(self, "retrying_turn", None) == turn,
+                    )
                 return
             structured = numeric_candidate(state.question) or re.search(r"\bbinary search\b.*\d", normalize(state.question))
             reply = self.structured_reply if structured else self.stream_tutor
-            try:
-                async with asyncio.timeout(25):
-                    await reply(turn, lang, config)
-            except Exception as exc:
-                if failure_code(exc) in {"tts_codec", "tts_provider_error", "empty_speech", "output_backpressure"}:
-                    raise
-                fallback = configured_chat(fallback=True)
-                if not fallback or fallback == config or not state.current(turn) or any(
-                    clause.samples for clause in state.clauses.values()
-                ):
-                    raise
-                self.discard_output()
-                state.usage.retried += 1
-                self.mark("llm.retry", turn, provider=fallback[0], previous_provider=config[0])
-                async with asyncio.timeout(25):
-                    await reply(turn, lang, fallback)
+            await self.run_chat_reply(turn, lang, config, reply)
         except Exception as exc:
+            completion_status = "failed"
             if state.current(turn):
                 self.discard_output()
                 self.emit("playback.cut", turn=turn, reason="provider_failure")
@@ -1436,7 +1710,11 @@ class VoiceConnection:
                     "math_busy": "The calculation engine is busy. Please repeat your question.",
                 }.get(code, "Tutor generation or speech failed. Please try again.")
                 self.error(code, message, turn=turn)
+        except asyncio.CancelledError:
+            completion_status = "cancelled"
+            raise
         finally:
+            state.finish_ledger(turn, completion_status)
             if state.usage is usage:
                 self.mark("usage.updated", turn, usage=usage.snapshot())
 

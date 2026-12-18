@@ -313,6 +313,18 @@ class Snapshot(ServerEvent):
     Both are independent of the bounded attempts list. A changed answer that
     was graded correct is also published as correction for notes exports.
     corrected_misconceptions and revision_topics are lists of strings.
+    session and turn identify the owner; revision increases for each emitted
+    snapshot. token_ledger is a bounded list of per-turn rows containing id,
+    session_id, turn_id, route, local_bypass, elapsed_ms, status, quality, and
+    attempts. An incomplete attempt log is null; a confirmed zero-request turn
+    has attempts=[]. Each attempt uses attempt_id/provider/model/status/retry
+    plus usage {total_tokens,input_tokens,output_tokens,cached_tokens,
+    reasoning_tokens,repeated_context_tokens}. Unknown provider counts remain
+    null and speech usage is not included in this LLM ledger. The evaluation
+    runner supplies quality grades and workload IDs when assembling a run.
+    token_attempts is the matching flat array for evidence/attempt_import.py:
+    each finalized record repeats session_id and turn_id alongside the attempt
+    fields. In-flight records are omitted until their provider attempt closes.
     completed contains receipt-confirmed clauses keyed by (turn, clause), with
     text, formula, and optional calculation {value, unit, steps, inputs}.
     interrupted is separate. notes holds {formulas, examples, mistakes, doubts,

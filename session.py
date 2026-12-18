@@ -58,6 +58,41 @@ class Usage:
             "providers": {name: value.copy() for name, value in self.providers.items()},
         }
 
+@dataclass
+class TurnLedger:
+    """Private, bounded per-turn request log using token_eval's wire schema."""
+    session: str
+    turn: int
+    started: float = field(default_factory=monotonic)
+    route: str | None = None
+    local_bypass: bool | None = None
+    completion_status: str = "pending"
+    attempts: list | None = None
+    finished: float | None = None
+
+    def export(self) -> dict:
+        incomplete = self.completion_status == "pending" or (
+            self.attempts is not None and any("_started" in attempt for attempt in self.attempts)
+        )
+        attempts = None if self.attempts is None or incomplete else [
+            {key: (dict(value) if key == "usage" else value)
+             for key, value in attempt.items() if not key.startswith("_")}
+            for attempt in self.attempts
+        ]
+        status = {"pending": "pending", "ok": "ok", "cancelled": "error",
+                  "failed": "error", "timeout": "timeout"}.get(self.completion_status, "error")
+        identities = {(attempt.get("provider"), attempt.get("model")) for attempt in self.attempts or []}
+        return {
+            "id": str(self.turn),
+            "session_id": self.session, "turn_id": self.turn, "route": self.route,
+            "local_bypass": self.local_bypass,
+            "elapsed_ms": round(max(0.0, ((self.finished or monotonic()) - self.started) * 1000), 3),
+            "completion_status": self.completion_status, "status": status,
+            "quality": "unreviewed", "attempts": attempts,
+            "comparison_valid": len(identities) <= 1,
+            "comparison_reason": None if len(identities) <= 1 else "provider_model_fallback",
+        }
+
 
 class Session:
     def __init__(self, *, recent_turns: int = 2, idle_seconds: float = 900):
@@ -116,6 +151,9 @@ class Session:
         self.first_playback_clause = None
         self.health = "connecting"
         self.question = ""
+        self.ledger: dict[int, TurnLedger] = {}
+        self.attempt_sequence = 0
+        self.revision = getattr(self, "revision", 0) + 1
 
     def touch(self):
         self.last_activity = monotonic()
@@ -134,6 +172,12 @@ class Session:
         if self.closed or turn <= self.turn:
             return False
         self.cancel_turn()
+        prior = self.ledger.get(self.turn)
+        if prior is not None and prior.completion_status == "pending":
+            prior.completion_status = "cancelled"
+            prior.finished = monotonic()
+            if prior.attempts is None:
+                prior.attempts = None
         self.turn = turn
         self.active = True
         self.clause = 0
@@ -143,8 +187,104 @@ class Session:
         self.first_playback_clause = None
         self.recognition = "speaking"
         self.question = ""
+        self.ledger[turn] = TurnLedger(self.id, turn)
+        if len(self.ledger) > 64:
+            oldest = next(iter(self.ledger))
+            if oldest != turn:
+                del self.ledger[oldest]
+        self.revision += 1
         self.touch()
         return True
+
+    def ledger_route(self, turn: int, route: str, *, local_bypass: bool) -> None:
+        row = self.ledger.get(turn)
+        if row is None:
+            return
+        row.route = route[:64]
+        row.local_bypass = local_bypass
+        if local_bypass and row.attempts is None:
+            row.attempts = []
+        elif not local_bypass and row.attempts is None:
+            row.attempts = []
+        self.revision += 1
+
+    def begin_attempt(self, turn: int, provider: str, model: str, *, retry: bool) -> dict | None:
+        row = self.ledger.get(turn)
+        if row is None:
+            return None
+        if row.attempts is None:
+            row.attempts = []
+        self.attempt_sequence += 1
+        attempt = {
+            "attempt_id": f"{self.id[:12]}-{turn}-{self.attempt_sequence}",
+            "provider": provider, "model": model, "status": "error", "retry": bool(retry),
+            "usage": {key: None for key in (
+                "total_tokens", "input_tokens", "output_tokens", "cached_tokens",
+                "reasoning_tokens", "repeated_context_tokens",
+            )},
+            "_started": monotonic(),
+        }
+        row.attempts.append(attempt)
+        self.revision += 1
+        return attempt
+
+    def finish_attempt(self, turn: int, attempt: dict | None, status: str, usage: dict | None = None) -> None:
+        if attempt is None:
+            return
+        row = self.ledger.get(turn)
+        if row is None or attempt not in (row.attempts or ()):
+            return
+        if "_started" not in attempt:
+            return
+        attempt["status"] = status if status in {"ok", "error", "timeout", "cancelled"} else "error"
+        # Provider getters expose the latest cumulative snapshot. Merge partial fields,
+        # never sum snapshots, and leave every unreported count null.
+        usage = usage if isinstance(usage, dict) else {}
+        for key in attempt["usage"]:
+            value = usage.get(key)
+            if type(value) is int and value >= 0:
+                attempt["usage"][key] = value
+        attempt.pop("_started", None)
+        self.revision += 1
+
+    def capture_provider_attempt(self, turn: int, attempt: dict | None, record: dict) -> None:
+        """Accept a correlated provider callback into the already reserved attempt."""
+        if not isinstance(record, dict) or record.get("session_id") != self.id or record.get("turn_id") != turn:
+            return
+        if attempt is None or record.get("retry") is not attempt["retry"]:
+            return
+        if isinstance(record.get("attempt_id"), str) and record["attempt_id"]:
+            attempt["attempt_id"] = record["attempt_id"][:128]
+        if isinstance(record.get("provider"), str):
+            attempt["provider"] = record["provider"][:48]
+        if isinstance(record.get("model"), str):
+            attempt["model"] = record["model"][:128]
+        self.finish_attempt(turn, attempt, record.get("status", "error"), record.get("usage"))
+
+    def finish_ledger(self, turn: int, status: str) -> None:
+        row = self.ledger.get(turn)
+        if row is not None:
+            if row.completion_status == "pending":
+                row.completion_status = status if status in {"ok", "cancelled", "failed", "timeout"} else "failed"
+                row.finished = monotonic()
+            self.revision += 1
+
+    def attempt_export(self) -> list[dict]:
+        """Flatten finalized calls for feature/evidence/evaluation/attempt_import.py."""
+        rows = []
+        for turn in self.ledger.values():
+            if turn.completion_status == "pending":
+                continue
+            for attempt in turn.attempts or ():
+                if "_started" in attempt:
+                    continue
+                rows.append({
+                    "session_id": turn.session, "turn_id": turn.turn,
+                    "attempt_id": attempt["attempt_id"], "provider": attempt["provider"],
+                    "model": attempt["model"], "status": attempt["status"],
+                    "retry": attempt["retry"], "usage": dict(attempt["usage"]),
+                })
+        return rows
 
     def cancel_turn(self):
         self.active = False
@@ -313,6 +453,20 @@ class Session:
             messages.append({"role": "assistant", "content": " ".join(clauses)[:1024]})
         return messages
 
+    def full_history(self) -> list[dict]:
+        """All receipt-confirmed conversational context for opt-in baseline runs."""
+        turns = {}
+        for clause in self.completed:
+            if clause["turn"] not in turns:
+                turns[clause["turn"]] = [clause["question"], []]
+            turns[clause["turn"]][1].append(clause["text"])
+        messages = []
+        for question, clauses in turns.values():
+            if question:
+                messages.append({"role": "user", "content": question[:512]})
+            messages.append({"role": "assistant", "content": " ".join(clauses)[:1024]})
+        return messages
+
     def set_mode(self, value: str):
         if self.mode == value:
             return
@@ -418,9 +572,12 @@ class Session:
         }
 
     def snapshot(self) -> dict:
+        self.revision += 1
         viva = self.public_viva()
         return {
-            **self.context(), "detected": self.detected, "preference": self.preference,
+            **self.context(), "session": self.id, "turn": self.turn, "revision": self.revision,
+            "evaluation_mode": getattr(self, "evaluation_mode", "optimized"),
+            "detected": self.detected, "preference": self.preference,
             "keyterms": self.terms.copy(), "terms_revision": self.terms_revision,
             "pending_terms": self.pending_terms, "pending_topic": self.pending_topic,
             "vocabulary_topic": self.vocabulary_topic, "visible": self.visible,
@@ -431,7 +588,9 @@ class Session:
             "topics": list(self.topics), "revision_topics": list(self.topics),
             "viva": viva, "notes": self.notes(viva),
             "corrected_misconceptions": [key for key, corrected in self.misconceptions.items() if corrected],
-            "usage": self.usage.snapshot(), "health": self.health,
+            "usage": self.usage.snapshot(),
+            "token_ledger": [row.export() for row in self.ledger.values()],
+            "token_attempts": self.attempt_export(), "health": self.health,
         }
 
     def reset(self):
