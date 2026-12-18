@@ -108,6 +108,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         row = state.snapshot()["notes"]["viva"][0]
         self.assertEqual((row["original"], row["latest_answer"], row["status"]), ("5", "4", "assisted"))
         self.assertEqual(len(row["attempts"]), 8)
+        self.assertEqual(row["correction"], "4")
         self.assertNotIn("rubric", row)
 
     def test_viva_counts_link_hints_retries_and_single_score(self):

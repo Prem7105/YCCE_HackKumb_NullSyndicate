@@ -310,7 +310,8 @@ class Snapshot(ServerEvent):
            history: [{id, turn, topic, prompt, question, status, used_hint, attempts, original, latest_answer}]}
     attempts: [{turn, text, status, source}]. Unanswered items are pending or abandoned and do not affect counts.
     original is the first submitted answer; latest_answer is the most recent.
-    Both are independent of the bounded attempts list.
+    Both are independent of the bounded attempts list. A changed answer that
+    was graded correct is also published as correction for notes exports.
     corrected_misconceptions and revision_topics are lists of strings.
     completed contains receipt-confirmed clauses keyed by (turn, clause), with
     text, formula, and optional calculation {value, unit, steps, inputs}.

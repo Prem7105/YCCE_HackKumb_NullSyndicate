@@ -367,9 +367,10 @@ class Session:
             status = record["status"]
             if status in {"pending", "unresolved"} and record["attempts"]:
                 status = "unresolved" if source["has_unresolved_attempt"] else "ungraded"
-            history.append({
-                **record, "status": status, "question": record["prompt"],
-            })
+            entry = {**record, "status": status, "question": record["prompt"]}
+            if status in {"independent", "assisted"} and record["latest_answer"] != record["original"]:
+                entry["correction"] = record["latest_answer"]
+            history.append(entry)
         return {
             "counts": self.viva_counts(), "active_question": active["id"] if active else None,
             "prompt": active["prompt"] if active else None, "history": history,
