@@ -35,10 +35,18 @@ const Notes = (() => {
     show('score','Independent '+independent+'/'+(independent+assisted+unresolved)+' graded · Assisted '+assisted+' · Unresolved '+unresolved+' · Ungraded '+ungraded)
   }
   function confirmed(state) {
-    for (const row of state.completed || []) {
+    if (Array.isArray(state.completed)) for (const row of state.completed) {
       const existing = rows.find(r => r.turn === row.turn && r.clause === row.clause && !r.incomplete)
-      if (existing && typeof row.text === 'string') existing.text ||= row.text
+      if (existing && typeof row.text === 'string') {
+        existing.text ||= row.text
+        if (typeof row.formula === 'string') existing.caption ||= row.formula
+      }
     }
+    for (const [target,source] of [['bookmarks','bookmarks'],['doubts','pending_doubts'],['mistakes','learning']]) {
+      if (Array.isArray(state[source])) snapshot[target] = state[source].filter(item => Number.isInteger(item?.turn))
+    }
+    if (Array.isArray(state.viva)) snapshot.viva = state.viva
+    if (el('preview').open) render()
   }
   function results() {
     return Array.isArray(snapshot.viva) ? snapshot.viva.filter(r => r && grades.includes(r.status)) : []

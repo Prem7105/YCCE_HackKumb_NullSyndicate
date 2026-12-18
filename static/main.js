@@ -217,6 +217,11 @@ function receive(s,d) {
       if (d.confirmed === true && d.corrected) Visuals.clear()
       if (d.state && typeof d.state === 'object') {
         Notes.confirmed(d.state)
+        if (d.state.mode) el('mode').value = d.state.mode === 'teach_back' ? 'teach-back' : d.state.mode
+        if (d.state.usage) {
+          const usage = Object.fromEntries(Object.entries(d.state.usage).filter(([key,value]) => Number.isFinite(value)))
+          HUD.detail(usage)
+        }
         for (const row of d.state.completed || []) {
           if (row.turn === s.turn && row.text && !s.reported.has(row.clause)) {
             logLine(s,'Aaroh (completed)',row.text)
