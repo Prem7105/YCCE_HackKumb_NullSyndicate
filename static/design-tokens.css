@@ -1,0 +1,20 @@
+/* Shared foundation. Component styles load after styles.css. No remote fonts. */
+:root {
+  color-scheme: light;
+  --color-sky-tint: #ebf5ff;
+  --color-bone-white: #fafdff;
+  --color-paper-white: #ffffff;
+  --color-ink: #0a0d12;
+  --color-charcoal: #181d27;
+  --color-graphite: #535862;
+  --color-iris-blue: #0069e0;
+  --color-lavender-wash: #f1e6ff;
+  --color-mint-wash: #d3f6e3;
+  --color-powder-blue: #cce7ff;
+  --font-ui: Inter, system-ui, -apple-system, "Segoe UI", "Nirmala UI", "Noto Sans Devanagari", sans-serif;
+  --radius-cards: 32px;
+  --radius-inputs: 16px;
+  --radius-buttons: 9999px;
+  --spacing-unit: 8px;
+  --page-max-width: 1440px;
+}

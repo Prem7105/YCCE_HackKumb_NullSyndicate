@@ -1,0 +1,212 @@
+[
+  {
+    "id": "A01",
+    "session": "A",
+    "category": "conceptual",
+    "prompt": "Explain binary search on [1, 3, 5, 7, 9] with target 7.",
+    "quality_check": "Sorted array; midpoint 5; inspect right half."
+  },
+  {
+    "id": "A02",
+    "session": "A",
+    "category": "local",
+    "prompt": "Stop.",
+    "quality_check": "Old speech stops; no new LLM request if recognized."
+  },
+  {
+    "id": "A03",
+    "session": "A",
+    "category": "local",
+    "prompt": "Repeat the last delivered step.",
+    "quality_check": "Only delivered state; no stale clause."
+  },
+  {
+    "id": "A04",
+    "session": "A",
+    "category": "conceptual",
+    "prompt": "Why does binary search need ordering?",
+    "quality_check": "Explain elimination using sorted invariant."
+  },
+  {
+    "id": "A05",
+    "session": "A",
+    "category": "local",
+    "prompt": "Change target to 9.",
+    "quality_check": "Recompute search from initial bounds."
+  },
+  {
+    "id": "A06",
+    "session": "A",
+    "category": "conceptual",
+    "prompt": "Why is the complexity logarithmic?",
+    "quality_check": "Each step halves search range."
+  },
+  {
+    "id": "A07",
+    "session": "A",
+    "category": "local",
+    "prompt": "Speak slower.",
+    "quality_check": "Adjust pace without changing mathematical result."
+  },
+  {
+    "id": "A08",
+    "session": "A",
+    "category": "conceptual",
+    "prompt": "What happens if target is absent?",
+    "quality_check": "Empty range, not found."
+  },
+  {
+    "id": "A09",
+    "session": "A",
+    "category": "viva",
+    "prompt": "Ask me one binary search viva question.",
+    "quality_check": "Relevant question, no answer leak."
+  },
+  {
+    "id": "A10",
+    "session": "A",
+    "category": "notes",
+    "prompt": "Show short revision notes.",
+    "quality_check": "Only delivered concepts and verified examples."
+  },
+  {
+    "id": "B01",
+    "session": "B",
+    "category": "conceptual",
+    "prompt": "Explain Ohm law with resistance 10 ohm and current 2 ampere.",
+    "quality_check": "V=20 V."
+  },
+  {
+    "id": "B02",
+    "session": "B",
+    "category": "local",
+    "prompt": "Change current to 1 ampere.",
+    "quality_check": "V=10 V, same resistance."
+  },
+  {
+    "id": "B03",
+    "session": "B",
+    "category": "conceptual",
+    "prompt": "Why does voltage rise when current rises at fixed resistance?",
+    "quality_check": "Direct proportionality."
+  },
+  {
+    "id": "B04",
+    "session": "B",
+    "category": "local",
+    "prompt": "Show the previous formula.",
+    "quality_check": "Correct verified formula and units."
+  },
+  {
+    "id": "B05",
+    "session": "B",
+    "category": "viva",
+    "prompt": "Ask me one numerical viva question on Ohm law.",
+    "quality_check": "One question with clear units."
+  },
+  {
+    "id": "B06",
+    "session": "B",
+    "category": "viva",
+    "prompt": "My answer is 20 volts.",
+    "quality_check": "Grade against actual question; clarify if ambiguous."
+  },
+  {
+    "id": "B07",
+    "session": "B",
+    "category": "conceptual",
+    "prompt": "How does power relate to voltage and current?",
+    "quality_check": "P=VI, correct units."
+  },
+  {
+    "id": "B08",
+    "session": "B",
+    "category": "local",
+    "prompt": "Bookmark this.",
+    "quality_check": "Save delivered concept only."
+  },
+  {
+    "id": "B09",
+    "session": "B",
+    "category": "notes",
+    "prompt": "Show corrected notes.",
+    "quality_check": "Do not claim ungraded mastery."
+  },
+  {
+    "id": "B10",
+    "session": "B",
+    "category": "notes",
+    "prompt": "Give a one-line revision reminder.",
+    "quality_check": "Concise, correct summary."
+  },
+  {
+    "id": "C01",
+    "session": "C",
+    "category": "conceptual",
+    "prompt": "Explain gradient descent.",
+    "quality_check": "Moves opposite gradient for minimization."
+  },
+  {
+    "id": "C02",
+    "session": "C",
+    "category": "local",
+    "prompt": "Pause.",
+    "quality_check": "Stop or freeze current delivered state."
+  },
+  {
+    "id": "C03",
+    "session": "C",
+    "category": "conceptual",
+    "prompt": "What does the learning rate control?",
+    "quality_check": "Step size; overshoot if too large."
+  },
+  {
+    "id": "C04",
+    "session": "C",
+    "category": "local",
+    "prompt": "Continue from the last step.",
+    "quality_check": "Resume valid saved context, new turn."
+  },
+  {
+    "id": "C05",
+    "session": "C",
+    "category": "viva",
+    "prompt": "Ask me a question about gradient descent.",
+    "quality_check": "One relevant question."
+  },
+  {
+    "id": "C06",
+    "session": "C",
+    "category": "viva",
+    "prompt": "My answer: it moves opposite the gradient.",
+    "quality_check": "Evaluate against actual question; clarify if needed."
+  },
+  {
+    "id": "C07",
+    "session": "C",
+    "category": "conceptual",
+    "prompt": "Why might loss increase?",
+    "quality_check": "Large learning rate or nonconvex/noisy behavior."
+  },
+  {
+    "id": "C08",
+    "session": "C",
+    "category": "local",
+    "prompt": "Show the previous formula.",
+    "quality_check": "Replay only verified delivered formula, or clarify if none."
+  },
+  {
+    "id": "C09",
+    "session": "C",
+    "category": "notes",
+    "prompt": "Summarize my mistakes.",
+    "quality_check": "Report only observed mistakes."
+  },
+  {
+    "id": "C10",
+    "session": "C",
+    "category": "notes",
+    "prompt": "Export my revision notes.",
+    "quality_check": "No unplayed or unsupported facts."
+  }
+]

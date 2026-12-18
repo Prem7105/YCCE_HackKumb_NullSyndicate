@@ -1,55 +1,163 @@
-import asyncio as aio, json, os, re, httpx, websockets
-TTS = 'wss://api.sarvam.ai/text-to-speech/ws?model=bulbul:v4-flash&send_completion_event=true'
+"""Session-facing tutor router for the existing streaming voice pipeline."""
 
-async def tutor(ui, headers, http, turn, lang, history):
-    system = f"""Teach STEM in natural {lang} in Devanagari with English technical terms.
-Answer the latest question or correction directly. Start with one useful short sentence.
-Use at most two sentences, under 36 words total. Speak numbers and operators naturally.
-No greeting, filler, list, markdown or reasoning trace. Clarify missing information.
-Then on a separate line output | followed by ONE relevant formula, code line or concept
-in plain text. Never speak that line."""
-    payload = dict(model=os.getenv('CHAT_MODEL','sarvam-105b-conversations'),stream=True,
-                   messages=[dict(role='system',content=system)]+history[-6:])
-    async with aio.timeout(25), websockets.connect(TTS, additional_headers=headers) as voice:
-        config=dict(language_code=lang,speaker=os.getenv('TTS_SPEAKER','simran_en_customer'),
-                    output_audio_codec='linear16',speech_sample_rate=16000, min_buffer_size=50)
-        await voice.send(json.dumps(dict(type='config',data=config)))
-        async def phrase(sentence):
-            sentence=re.sub(r'[*#`_]+','',sentence).strip()
-            if not sentence: return
-            await voice.send(json.dumps(dict(type='text',data=dict(text=sentence))))
-            await voice.send('{"type":"flush"}')
-            while True:
-                e=json.loads(await voice.recv())
-                if e['type']=='audio':
-                    await ui.send_json(dict(kind='pcm',turn=turn,audio=e['data']['audio']))
-                elif e['type']=='event' and e['data']['event_type']=='final': return
-                elif e['type']=='error': raise RuntimeError('TTS')
-        text=buf=''
-        async with aio.TaskGroup() as tasks:
-            queue=aio.Queue()
-            async def speak():
-                while (p:=await queue.get()) is not None: await phrase(p)
-            tasks.create_task(speak())
-            async with http.stream('POST','https://api.sarvam.ai/v2/chat/completions',
-                                   headers=headers,json=payload) as response:
-                response.raise_for_status()
-                async for line in response.aiter_lines():
-                    if not line.startswith('data:'): continue
-                    data=line[5:].strip()
-                    if data=='[DONE]': break
-                    choices=json.loads(data).get('choices')
-                    if not choices: continue
-                    token=choices[0]['delta'].get('content') or ''
-                    if '|' not in text:
-                        buf+=token.partition('|')[0]
-                        if '|' in token or re.search(r'[।!?\n]|\.(?:\s|$)',buf):
-                            await queue.put(buf)
-                            buf=''
-                    text+=token
-            if buf: await queue.put(buf)
-            await queue.put(None)
-            spoken,_,card=text.partition('|')
-            if card.strip(): await ui.send_json(dict(kind='card',turn=turn,text=card.strip()[:180]))
-        history.append(dict(role='assistant',content=spoken.strip()))
+import asyncio
+import logging
+import re
+from dataclasses import dataclass, replace
 
+from learning import Answer, Grade, LearningSnapshot, Question, TeachBack, Viva
+from learning import grade_answer, start_viva, teach_back
+from providers.chat import ChatDelta
+from providers.pipeline import TutorResult, tutor as stream_tutor
+from visual_intent import parse_visual_intent
+
+_LOG = logging.getLogger(__name__)
+_VIVA = re.compile(r"(?:start (?:my |a )?viva|take my viva|(?:mera |मेरा |माझा )?(?:viva|वाइवा|व्हायवा)(?: (?:lo|लो|घ्या|सुरू करा))?)")
+_TEACH = re.compile(r"(?:teach[ -]back|let me explain|ab main samjhata hoon|अब मैं समझाता हूँ|मैं समझाऊँ|आता मी समजावतो|मी समजावून सांगते)")
+
+_CLARIFY = {
+    "missing_values": ("Binary search के लिए sorted array की values बताओ।", "Binary search साठी sorted array च्या values सांगा।"),
+    "ambiguous_values": ("Array की values एक-एक करके फिर से बताओ।", "Array च्या values एकेक करून पुन्हा सांगा।"),
+    "array_size": ("एक से सोलह values वाला sorted array बताओ।", "एक ते सोळा values असलेला sorted array सांगा।"),
+    "unsorted_values": ("कृपया array की values छोटे से बड़े क्रम में बताओ।", "कृपया array च्या values लहान ते मोठ्या क्रमाने सांगा।"),
+    "missing_target": ("कौन सी value खोजनी है?", "कोणती value शोधायची आहे?"),
+    "ambiguous_target": ("कृपया एक target value बताओ।", "कृपया एक target value सांगा।"),
+    "missing_cursor": ("पहले Binary search का array और target बताओ।", "आधी Binary search चा array आणि target सांगा।"),
+}
+
+
+def _say(pair, language):
+    return pair[language == "mr-IN"]
+
+
+@dataclass(frozen=True)
+class VisualReply:
+    """Verified spoken explanation and optional legacy card from core."""
+
+    speech: str
+    card: str = ""
+
+
+@dataclass(frozen=True)
+class TutorTurn:
+    turn: int
+    voice: TutorResult | None = None
+    intent: dict | None = None
+    viva: Viva | None = None
+    grade: Grade | None = None
+    teach_back: TeachBack | None = None
+    teach_back_requested: bool = False
+    synthesized_text: str = ""
+
+
+class _LocalReply:
+    provider = "local"
+    model = ""
+
+    def __init__(self, speech, card=""):
+        self.speech = speech
+        self.card = card
+
+    async def stream(self, system, history):
+        yield ChatDelta(self.speech)
+        if self.card:
+            yield ChatDelta(f"\n| {self.card}")
+
+
+class _SpeechOnly:
+    def __init__(self, ui):
+        self.ui = ui
+
+    async def send_json(self, event):
+        if event["kind"] != "card":
+            await self.ui.send_json(event)
+
+
+def _require_current(turn, is_current):
+    if asyncio.current_task().cancelling() or (is_current is not None and not is_current(turn)):
+        raise asyncio.CancelledError
+
+
+async def tutor(ui, headers, http, turn, lang, history, *, snapshot=None, viva: Viva | None = None,
+                transfer: Question | None = None, teach_back_active=False, response_clear=True,
+                paused_cursor=None, resolve_visual=None, is_current=None, chat=None, tts=None,
+                session_id=None, retry=False, on_attempt=None):
+    """Run the starter callable with optional context from the session owner.
+
+    Core supplies a delivery-confirmed snapshot and activates returned learning
+    prompts after playback. It may pass a synchronous visual resolver taking
+    (turn, intent, paused_cursor) and returning VisualReply or None. The resolver
+    computes locally and returns data without sending browser events.
+    """
+    _require_current(turn, is_current)
+    latest = next((item["content"] for item in reversed(history) if item["role"] == "user"), "")
+    command = re.sub(r"[.?!।\s]+$", "", " ".join(latest.casefold().split()))
+    snapshot = LearningSnapshot(language=lang) if snapshot is None else replace(snapshot, language=lang)
+    reply = None
+    result = TutorTurn(turn)
+    speech_only = False
+
+    if response_clear and _VIVA.fullmatch(command):
+        started = start_viva(snapshot)
+        result = replace(result, viva=started)
+        if started.current:
+            reply = _LocalReply(started.current.prompt)
+        else:
+            reply = _LocalReply(_say(("Viva से पहले एक concept पूरा करते हैं।",
+                                      "Viva आधी एक संकल्पना पूर्ण करूया।"), lang))
+    elif response_clear and _TEACH.fullmatch(command):
+        result = replace(result, teach_back_requested=True)
+        reply = _LocalReply(_say(("जो concept हमने पूरा किया, उसे अपने शब्दों में समझाओ।",
+                                  "आपण पूर्ण केलेली संकल्पना तुमच्या शब्दांत समजावून सांगा।"), lang))
+    elif transfer is not None:
+        grade = grade_answer(replace(transfer, language=lang), Answer(latest, response_clear))
+        result = replace(result, grade=grade)
+        reply = _LocalReply(grade.feedback)
+    elif viva is not None and viva.current is not None:
+        next_viva, grade = viva.answer(Answer(latest, response_clear))
+        result = replace(result, viva=next_viva, grade=grade)
+        speech = grade.feedback
+        if grade.question.finished and next_viva.current is not None:
+            speech += " " + next_viva.current.prompt
+        reply = _LocalReply(speech)
+    elif teach_back_active:
+        check = teach_back(snapshot, Answer(latest, response_clear))
+        result = replace(result, teach_back=check)
+        reply = _LocalReply(check.feedback)
+    elif response_clear:
+        try:
+            intent = parse_visual_intent(latest, paused_cursor)
+            if intent:
+                result = replace(result, intent=intent)
+                action = intent["action"]
+                if action == "pause":
+                    _require_current(turn, is_current)
+                    return result
+                if issue := intent.get("clarification"):
+                    reply = _LocalReply(_say(_CLARIFY[issue], lang))
+                elif action != "unsupported" and resolve_visual is not None:
+                    verified = resolve_visual(turn, dict(intent), paused_cursor)
+                    _require_current(turn, is_current)
+                    if verified is not None:
+                        reply = _LocalReply(verified.speech, verified.card)
+                speech_only = reply is None
+        except Exception as exc:
+            _LOG.warning("Visual routing failed (%s)", type(exc).__name__)
+            result = replace(result, intent=None)
+            speech_only = True
+
+    _require_current(turn, is_current)
+    # Synthesis completion does not prove playback. The pipeline can append to
+    # its private working history. Core owns delivered history and receipts.
+    working_history = list(history)
+    voice = await stream_tutor(_SpeechOnly(ui) if speech_only else ui, headers, http, turn,
+                               lang, working_history, chat=reply if reply is not None else chat,
+                               tts=tts, is_current=is_current, session_id=session_id, retry=retry,
+                               on_attempt=on_attempt)
+    _require_current(turn, is_current)
+    assistant = working_history[-1]
+    # Core's legacy output consumes this per-reply scratch list in finish().
+    # The starter WebSocket and its persistent history have no such method.
+    if callable(getattr(ui, "finish", None)):
+        history.append(assistant)
+    return replace(result, voice=voice, synthesized_text=assistant["content"])

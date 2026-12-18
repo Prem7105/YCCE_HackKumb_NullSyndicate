@@ -1,0 +1,64 @@
+{
+  "circuits": [
+    "current", "voltage", "resistance", "resistivity", "conductance",
+    "impedance", "reactance", "capacitance", "inductance", "capacitor",
+    "inductor", "potential difference", "voltage divider", "current divider",
+    "series circuit", "parallel circuit", "short circuit", "open circuit",
+    "Kirchhoff", "Ohm's law", "ampere", "milliampere", "microfarad",
+    "करंट", "व्होल्टेज", "रेझिस्टन्स", "रेजिस्टेंस", "इम्पीडन्स", "किर्चॉफ"
+  ],
+  "graph": [
+    "vertex", "vertices", "edge", "directed graph", "undirected graph",
+    "weighted graph", "adjacency list", "adjacency matrix", "breadth-first search",
+    "depth-first search", "BFS", "DFS", "Dijkstra", "Eulerian path",
+    "topological sort", "in-degree", "out-degree", "spanning tree",
+    "connected component", "coordinate plane", "x-intercept", "y-intercept",
+    "slope", "ordinate", "abscissa", "ग्राफ", "व्हर्टेक्स", "अॅडजेसन्सी", "डायक्स्ट्रा"
+  ],
+  "calculus": [
+    "derivative", "differentiation", "differential", "integration", "integrand",
+    "antiderivative", "definite integral", "indefinite integral", "partial derivative",
+    "gradient", "tangent", "secant", "limit", "continuity", "chain rule",
+    "product rule", "quotient rule", "integration by parts", "substitution",
+    "inflection point", "local minimum", "local maximum", "Taylor series",
+    "डेरिव्हेटिव्ह", "डेरिवेटिव", "इंटीग्रल", "अवकलन", "समाकलन"
+  ],
+  "signals": [
+    "amplitude", "frequency", "angular frequency", "phase shift", "wavelength",
+    "sampling rate", "sample period", "Nyquist rate", "aliasing", "quantization",
+    "convolution", "correlation", "impulse response", "step response",
+    "Fourier transform", "Fourier series", "Laplace transform", "bandwidth",
+    "passband", "stopband", "low-pass filter", "high-pass filter",
+    "signal-to-noise ratio", "spectrum", "spectrogram", "फ्रिक्वेन्सी",
+    "सॅम्पलिंग", "नायक्विस्ट", "अॅलियसिंग", "फूरिये"
+  ],
+  "complexity": [
+    "asymptotic bound", "Big O", "Big Omega", "Big Theta", "runtime", "auxiliary space",
+    "amortized cost", "recurrence", "constant factor", "linearithmic", "quadratic time",
+    "logarithmic growth", "exponential growth", "worst case", "average case",
+    "time complexity", "space complexity", "recursion depth", "input size",
+    "बिग ओ", "अमॉर्टाइज्ड", "रिकरन्स", "काल जटिलता"
+  ],
+  "algebra": [
+    "coefficient", "constant term", "polynomial", "monomial", "factorization",
+    "quadratic equation", "discriminant", "linear system", "elimination", "substitution",
+    "inequality", "exponent", "radical", "root", "identity", "slope-intercept form",
+    "eigenvalue", "eigenvector", "matrix rank", "determinant", "गुणांक", "बहुपद",
+    "बीजगणित", "घातांक", "डिस्क्रिमिनंट"
+  ],
+  "probability": [
+    "sample space", "outcome", "conditional probability", "independence", "mutually exclusive",
+    "complement", "permutation", "combination", "random variable", "expected value",
+    "variance", "standard deviation", "Bernoulli trial", "binomial distribution",
+    "probability mass function", "law of total probability", "Bayes theorem", "likelihood",
+    "prior", "posterior", "संभाव्यता", "सशर्त प्रायिकता", "क्रमचय", "संचय", "विचरण"
+  ],
+  "ml": [
+    "feature vector", "label", "training set", "validation set", "holdout set",
+    "supervised learning", "unsupervised learning", "classification", "regression",
+    "confusion matrix", "precision", "recall", "regularization", "cross validation",
+    "overfitting", "underfitting", "gradient descent", "loss function", "hyperparameter",
+    "learning rate", "data leakage", "class imbalance", "मशीन लर्निंग", "ओव्हरफिटिंग",
+    "ग्रेडियंट डिसेंट", "वर्गीकरण"
+  ]
+}
