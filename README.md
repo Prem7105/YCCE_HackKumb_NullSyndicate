@@ -213,7 +213,7 @@ Current integration checks on Python 3.11 and Node for Windows are recorded in [
 
 | Check | Result |
 |---|---|
-| Core Python | 272 passed |
+| Core Python | 274 passed |
 | Speech Python | 70 passed |
 | Evaluation Python | 85 passed |
 | Frontend Python | 2 passed |
@@ -225,7 +225,7 @@ Current integration checks on Python 3.11 and Node for Windows are recorded in [
 | Audio and classroom-audio regressions | Passed, including 1,024 randomized classroom sequences and 1,000 simulated interruptions |
 | Reconnect regression (Chrome) | Earlier release passed 15 scenarios and 30 synthetic stress cycles; current launcher blocked by environment `EPERM` |
 
-The current Python groups total 595 passed and one skipped optional E5 case. The full core suite under the demo context flags reports four legacy fixture errors and two failures with the latency switches both enabled and disabled. Dedicated context and integration groups pass. Current physical microphone and acoustic metrics remain pending.
+The current Python groups total 597 passed and one skipped optional E5 case. The full core suite under the demo context flags reports four legacy fixture errors and two failures with the latency switches both enabled and disabled. Dedicated context and integration groups pass. Current physical microphone and acoustic metrics remain pending.
 
 Five optional switches enable latency tracing, STT PCM batching, narrow local STEM routing, approved knowledge reuse and selective TTS audio reuse. They are disabled in `env.example`. The live dashboard shows their measured route, cache events, STT write reduction, avoided calls and token ledger. One live-provider typed cold/warm cache pair and a separate reproducible synthetic benchmark are documented in [docs/FINAL_TEST_RESULTS.md](docs/FINAL_TEST_RESULTS.md).
 

@@ -6,7 +6,7 @@ The dashboard and latency-routing integration was checked with Python 3.11 and N
 
 | Check | Current result |
 | --- | --- |
-| Core Python | 272 passed |
+| Core Python | 274 passed |
 | Speech Python | 70 passed |
 | Evaluation Python | 85 passed |
 | Frontend Python | 2 passed |
@@ -21,6 +21,8 @@ With context memory, lexical retrieval, Indic adapters and the five latency swit
 One bounded live-provider application turn used prerecorded synthetic speech. Sarvam returned the final transcript “Explain Kirchhoff Current Law in Hindi.”, Gemini generated the response, Sarvam delivered four spoken clauses and the client received first PCM 1,074.18 ms after speech end. The server recorded first PCM at 1,073.35 ms. This is one live-provider observation using synthetic input. The paced speech sent 75 PCM chunks in 75 STT writes, so batching correctly added no wait. `/ready` reached 200 after the provider stages succeeded.
 
 Two consecutive typed “Define eigenvalue” turns in one live-provider WebSocket session used zero LLM calls. The first TTS cache miss produced first client PCM in 551.6 ms. The second turn hit the TTS cache and produced first client PCM in 12.88 ms. These are server-delivery measurements from one pair. Browser rendering and acoustic output were not measured.
+
+A subsequent exact-application WebSocket trial exposed an incomplete numeric request route. The first turn “Calculate current for 12 volts and 6 ohms” asked for quantities and used one LLM attempt. The correction now accepts complete unit-bearing values through the shared mathematical engine. A second live-provider typed trial returned 2 A, then 4 A after changing resistance to 3 ohms, then 5 A after the Hinglish voltage correction. Each response displayed `I = V ÷ R`, used zero LLM attempts and delivered first client PCM in 468.88 ms, 458.66 ms and 482.13 ms respectively. The Marathi 30 V follow-up and incompatible-unit refusal passed the deterministic conversation regression. These live timings used typed input and do not measure STT, browser rendering or audible output.
 
 The reproducible synthetic `evaluation.latency_pipeline_benchmark` uses identical questions in both arms with mocked 40 ms chat and 28 ms speech. Six trials were recorded per question and arm. Values are first PCM milliseconds from the application pipeline.
 
