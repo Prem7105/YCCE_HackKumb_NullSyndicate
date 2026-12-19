@@ -3,6 +3,7 @@
 // data attributes for CSS. Never touches audio, VAD, the socket, HUD methods or handlers.
 ;(() => {
   const body = document.body
+  el('landingStart').onclick = () => el('go').click()
   const watch = (nodes,fn,options={childList:true,characterData:true,subtree:true}) => {
     const observer = new MutationObserver(fn)
     for (const node of nodes) observer.observe(node,options)
@@ -86,7 +87,7 @@
   const lesson = el('lesson'), expand = el('lessonExpand'), label = expand.querySelector('span')
   // While the overlay covers the page, everything behind it leaves the tab order.
   // Alt shortcuts still reach mute, end and start because main.js clicks them directly.
-  const behind = () => [...document.querySelectorAll('.skip-link,.app-nav,.app-header,.workspace>*,.session-dock')].filter(n => n !== lesson)
+  const behind = () => [...document.querySelectorAll('.skip-link,.app-header,.workspace>*,.session-dock')].filter(n => n !== lesson)
   const setExpanded = on => {
     expand.setAttribute('aria-pressed',String(on))
     label.textContent = on ? 'Exit full view' : 'Full view'
@@ -124,13 +125,4 @@
     if (next !== height) document.documentElement.style.setProperty('--dock-h',(height = next)+'px')
   }).observe(dock)
 
-  // Navigation: proxies click the real controls; section links only mark the current item.
-  const links = document.querySelectorAll('.nav-link')
-  for (const link of links) link.addEventListener('click',e => {
-    if (link.dataset.proxy) { e.preventDefault(); el(link.dataset.proxy).click(); return }
-    for (const other of links) other.removeAttribute('aria-current')
-    link.setAttribute('aria-current','true')
-    const target = document.querySelector(link.getAttribute('href'))
-    if (target?.tagName === 'DETAILS') target.open = true
-  })
 })()

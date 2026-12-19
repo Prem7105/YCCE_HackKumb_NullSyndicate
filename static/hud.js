@@ -207,7 +207,10 @@ const HUD = (() => {
       const i = p*(a.length-1), j = Math.floor(i)
       return ms(a[j]+(i-j)*(a[Math.ceil(i)]-a[j]))
     }
-    show('summary','Recent output timestamps · '+a.length+'/20 · p50 '+quantile(.5)+' · p95 '+quantile(.95)+' · timeouts '+timeouts+' · interrupted '+interruptions)
+    show('ttfaP50',quantile(.5))
+    show('ttfaP95',quantile(.95))
+    show('ttfaCount',a.length+' sample'+(a.length === 1 ? '' : 's'))
+    show('summary','Recent browser output TTFA · '+a.length+'/20 · p50 '+quantile(.5)+' · p95 '+quantile(.95)+' · timeouts '+timeouts+' · interrupted '+interruptions)
   }
   function seconds(d) { return (d.frame+(d.offset ?? 0))/16000 }
   function output(ctx,d) {

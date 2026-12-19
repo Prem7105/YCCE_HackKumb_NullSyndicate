@@ -43,7 +43,6 @@ body:has(#go:not([hidden])) #levels{display:none}
 
 /* ---------- Blush: page, background, focus ---------- */
 .blush{
-  --rail:88px;
   --orb:clamp(140px,19vh,210px);
   --i-mic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z'/%3E%3Cpath d='M19 10v2a7 7 0 0 1-14 0v-2'/%3E%3Cpath d='M12 19v3'/%3E%3C/svg%3E");
   --i-mic-off:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 2l20 20'/%3E%3Cpath d='M18.9 13.4A7 7 0 0 0 19 12v-2'/%3E%3Cpath d='M5 10v2a7 7 0 0 0 12 5'/%3E%3Cpath d='M15 9.3V5a3 3 0 0 0-5.7-1.3'/%3E%3Cpath d='M9 9v3a3 3 0 0 0 5.1 2.1'/%3E%3Cpath d='M12 19v3'/%3E%3C/svg%3E");
@@ -89,8 +88,8 @@ body:has(#go:not([hidden])) #levels{display:none}
 .blush .skip-link{position:fixed;left:16px;top:12px;z-index:100;transform:translateY(-200%);padding:12px 20px;border-radius:9999px;background:var(--blush-pink-strong);color:#fff;font-weight:600;text-decoration:none}
 .blush .skip-link:focus{transform:none}
 
-/* Glass surfaces. Backdrop blur only on: nav, stage, transcript, lesson, dock (≤ 5 visible). */
-.blush .stage,.blush #transcript,.blush #lesson,.blush #practice,.blush .session-dock,.blush .app-nav{
+/* Glass surfaces shared by the lesson workspace and controls. */
+.blush .stage,.blush #transcript,.blush #lesson,.blush #practice,.blush .session-dock{
   border:1px solid var(--glass-edge);
   box-shadow:var(--glass-inner),var(--shadow-soft);
 }
@@ -98,32 +97,16 @@ body:has(#go:not([hidden])) #levels{display:none}
 .blush #practice{background:rgba(255,255,255,.84)}
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   .blush .stage,.blush #transcript,.blush #lesson,.blush .session-dock{-webkit-backdrop-filter:blur(18px) saturate(135%);backdrop-filter:blur(18px) saturate(135%)}
-  .blush .app-nav{-webkit-backdrop-filter:blur(20px) saturate(135%);backdrop-filter:blur(20px) saturate(135%)}
 }
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  .blush .stage,.blush .app-nav{background:#F8FBFF}
+  .blush .stage{background:#F8FBFF}
 }
 
 /* ---------- App frame ---------- */
-.blush .app-nav{display:flex;flex-direction:column;align-items:center;gap:20px;padding:20px 8px;background:var(--glass-nav);border-radius:0 28px 28px 0;border-left:0}
-.blush .brand{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--blush-ink);font-size:13px;font-weight:700;letter-spacing:-.01em}
+.blush .brand{display:flex;align-items:center;gap:9px;color:var(--blush-ink);font-size:20px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
 .blush .brand-mark{width:36px;height:29px}
 .blush .brand-mark path:first-child{stroke:#2563EB}
 .blush .brand-mark path:last-child{stroke:#38BDF8}
-.blush .nav-list{display:flex;flex-direction:column;gap:6px;width:100%}
-.blush .nav-link{
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
-  width:100%;min-height:58px;padding:8px 4px;border:0;border-radius:18px;
-  background:transparent;color:var(--blush-ink-2);
-  font:600 12px/1.2 var(--font-ui);text-decoration:none;cursor:pointer;
-  transition:background-color var(--dur) var(--ease),color var(--dur) var(--ease),transform var(--dur) var(--ease);
-}
-.blush .nav-link svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;transition:transform var(--dur) var(--ease)}
-.blush .nav-link:hover{background:rgba(224,242,254,.85);color:var(--blush-ink)}
-.blush .nav-link:hover svg{transform:translateY(-1px)}
-.blush .nav-link[aria-current]{background:var(--blush-pink-strong);color:#fff;box-shadow:0 8px 20px rgba(37,99,235,.26)}
-.blush .nav-proxy:first-of-type{margin-top:8px;position:relative}
-.blush .nav-proxy:first-of-type::before{content:"";position:absolute;top:-8px;left:22%;right:22%;height:1px;background:var(--line)}
 
 .blush .shell{min-width:0}
 .blush .app-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0 12px;border:0;flex-wrap:wrap;width:auto;margin:0}
@@ -516,9 +499,8 @@ body:has(#go:not([hidden])) #levels{display:none}
 
 /* ---------- Desktop: fixed app frame with internal scrolling ---------- */
 @media (min-width:1024px){
-  .blush body{display:grid;grid-template-columns:var(--rail) minmax(0,1fr)}
-  .blush .app-nav{position:sticky;top:0;height:100dvh;grid-column:1;overflow:auto}
-  .blush .shell{grid-column:2;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:16px;padding:0 24px 16px 20px}
+  .blush body{display:block}
+  .blush .shell{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:16px;max-width:1760px;margin-inline:auto;padding:0 24px 16px}
 }
 @media (min-width:1024px) and (min-height:600px){
   .blush body,.blush .shell{height:100dvh;overflow:hidden}
@@ -574,24 +556,16 @@ body:has(#go:not([hidden])) #levels{display:none}
   .blush .stage #activity{font-size:18px}
 }
 @media (min-width:1600px){
-  .blush{--rail:96px}
-  .blush .shell{padding:0 32px 20px 28px}
+  .blush .shell{padding:0 32px 20px}
   .blush .workspace{gap:24px}
 }
 
-/* ---------- Tablet and mobile: one column, top nav, fixed dock ---------- */
+/* ---------- Tablet and mobile: one column with fixed controls ---------- */
 @media (max-width:1023px){
   html.blush{scroll-padding-top:72px;scroll-padding-bottom:calc(var(--dock-h) + 24px + env(safe-area-inset-bottom))}
   .blush body{padding-bottom:calc(var(--dock-h) + 24px + env(safe-area-inset-bottom))}
-  .blush .app-nav{position:sticky;top:0;z-index:20;flex-direction:row;justify-content:space-between;gap:8px;padding:6px 12px;border-radius:0 0 20px 20px;border:1px solid var(--glass-edge);border-top:0}
-  .blush .brand{flex-direction:row;gap:8px;font-size:17px}
+  .blush .brand{gap:8px;font-size:17px}
   .blush .brand-mark{width:30px;height:24px}
-  .blush .nav-list{flex-direction:row;justify-content:flex-end;gap:2px;width:auto}
-  .blush .nav-link{width:48px;min-height:48px;padding:6px;border-radius:14px}
-  .blush .nav-link .nav-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-  .blush .nav-proxy[data-proxy=settings]{display:none}
-  .blush .nav-proxy:first-of-type{margin:0}
-  .blush .nav-proxy:first-of-type::before{display:none}
   .blush .shell{display:block;padding:0 16px}
   .blush .app-header{padding:12px 0}
   .blush #topicButton{flex:1 1 auto;min-width:0;justify-content:flex-start}
@@ -600,7 +574,7 @@ body:has(#go:not([hidden])) #levels{display:none}
   .blush .lesson-guide{margin-top:20px;padding-top:0}
   .blush #transcript{min-height:0}
   .blush #transcript #log{max-height:min(56vh,520px);min-height:140px}
-  .blush .nav-link[href],.blush .stage,.blush #lesson,.blush #transcript,.blush #practice{scroll-margin-top:72px;scroll-margin-bottom:calc(var(--dock-h) + 24px)}
+  .blush .stage,.blush #lesson,.blush #transcript,.blush #practice{scroll-margin-top:72px;scroll-margin-bottom:calc(var(--dock-h) + 24px)}
   .blush .session-dock{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:30;padding:10px;gap:8px}
   .blush .levels-well{display:none}
   .blush .session-dock .lang-field{flex:0 0 auto}
@@ -622,7 +596,6 @@ body:has(#go:not([hidden])) #levels{display:none}
   .blush .stage{padding-block:12px}
   .blush body{padding-bottom:16px}
   .blush .session-dock{position:static;margin:16px 16px 0;max-height:none}
-  .blush .app-nav{position:static}
   .blush .session-dock::after{display:none}
   .blush .session-dock{row-gap:8px}
   .blush .session-dock :is(#details,#notes,#hudToggle){margin-top:0}
@@ -661,16 +634,43 @@ body:has(#go:not([hidden])) #levels{display:none}
   .blush .session-dock #lang{width:80px;padding-inline:8px 26px;background-position:right 6px center}
   .blush .session-dock .controls>button{padding-inline:8px;font-size:13px;white-space:normal;line-height:1.2;text-align:center}
   .blush .brand span{display:none}
-  .blush .nav-link{width:44px;min-height:44px}
   .blush .session-dock .controls>button:is(#go,#mute,#stop)::before{display:none}
 }
 
 /* ---------- Preferences ---------- */
+.blush body:not([data-voice=offline]) .landing-intro{display:none}
+.blush .landing-intro{max-width:58ch}
+.blush .landing-intro .landing-kicker{margin:0 0 10px;color:var(--blush-pink-text);font-size:13px;font-weight:750;letter-spacing:.08em;text-transform:uppercase}
+.blush .landing-intro h2{margin:0;color:var(--blush-ink);font-size:clamp(28px,3.2vw,48px);line-height:1.1;letter-spacing:-.035em}
+.blush .landing-intro>p:not(.landing-kicker){max-width:52ch;margin:16px 0 20px;color:var(--blush-ink-2);font-size:clamp(15px,1.2vw,18px);line-height:1.55}
+.blush #landingStart{min-height:48px;padding:10px 24px;border:1px solid var(--blush-pink-strong);border-radius:9999px;background:var(--blush-pink-strong);color:#fff;font-weight:700;box-shadow:var(--shadow-lift)}
+.blush #landingStart:hover{background:#1D4ED8}
+.blush body[data-voice=offline] .stage{grid-template-columns:minmax(160px,.35fr) minmax(0,1fr);min-height:340px;padding:clamp(24px,4vw,48px)}
+.blush body[data-voice=offline] .orb-wrap{width:min(220px,55cqi);justify-self:center}
+.blush body[data-voice=offline] .stage-copy{gap:12px}
+.blush body[data-voice=offline] .stage #activity{font-size:15px;font-weight:600}
+@media (min-width:1024px){
+  .blush body[data-voice=offline] .workspace{grid-template-areas:"stage stage" "transcript lesson" "practice lesson";grid-template-rows:auto minmax(0,1fr) auto}
+  .blush body[data-voice=offline] .stage{grid-template-columns:140px minmax(0,1fr);min-height:210px;padding:20px 28px}
+  .blush body[data-voice=offline] .orb-wrap{width:130px}
+  .blush body[data-voice=offline] .stage-copy{gap:5px}
+  .blush body[data-voice=offline] .orb-state,.blush body[data-voice=offline] #activity{display:none}
+  .blush body[data-voice=offline] .landing-intro{max-width:none}
+  .blush body[data-voice=offline] .landing-intro .landing-kicker{margin-bottom:4px;font-size:11px}
+  .blush body[data-voice=offline] .landing-intro h2{font-size:clamp(25px,2.5vw,34px)}
+  .blush body[data-voice=offline] .landing-intro>p:not(.landing-kicker){max-width:85ch;margin:7px 0 10px;font-size:14px;line-height:1.35}
+  .blush body[data-voice=offline] #landingStart{min-height:40px;padding:7px 18px}
+  .blush body[data-voice=offline] #notice{max-width:none;font-size:12px}
+}
+@media (max-width:639px){
+  .blush body[data-voice=offline] .stage{grid-template-columns:minmax(0,1fr);gap:12px;padding:24px}
+  .blush body[data-voice=offline] .orb-wrap{width:100px;margin:0}
+}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media (prefers-contrast:more){
-  .blush .stage,.blush #transcript,.blush #lesson,.blush #practice,.blush .session-dock,.blush .app-nav{background:#fff;border-color:#475569;-webkit-backdrop-filter:none;backdrop-filter:none}
+  .blush .stage,.blush #transcript,.blush #lesson,.blush #practice,.blush .session-dock{background:#fff;border-color:#475569;-webkit-backdrop-filter:none;backdrop-filter:none}
   .blush body::before{background:#fff}
-  .blush .nav-link,.blush .stage #notice,.blush #practice small{color:var(--blush-ink)}
+  .blush .stage #notice,.blush #practice small{color:var(--blush-ink)}
 }
 @media (forced-colors:active){
   .blush .orb-icon,.blush .orb-state-icon,.blush .session-dock button::before{forced-color-adjust:none;background:CanvasText}
@@ -685,7 +685,7 @@ body:has(#go:not([hidden])) #levels{display:none}
  #preview::backdrop{background:none}
  #markdown{font:12pt/1.6 "Segoe UI","Nirmala UI",sans-serif;orphans:3;widows:3}
  .skip-link,.blush .skip-link{display:none}
- .session-dock,.blush .session-dock,.blush .app-nav{display:none}
+ .session-dock,.blush .session-dock{display:none}
 }
 /* Native dialogs are centered in the top layer. Long notes must start at the
    page origin when printed, rather than losing their opening pages above it. */
