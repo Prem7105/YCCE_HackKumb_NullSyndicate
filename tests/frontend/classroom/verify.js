@@ -15,23 +15,28 @@ function inspectPage() {
     check(orb.width>0 && orb.height>0 && orb.left>=stage.left && orb.right<=stage.right &&
       orb.top>=stage.top && orb.bottom<=stage.bottom,'orb outside stage '+JSON.stringify({orb:orb.toJSON(),stage:stage.toJSON()}))
     const grid=getComputedStyle(document.querySelector('.workspace')).gridTemplateAreas
-    check(grid.includes('stage') && grid.includes('classroom')!==el('classroom').hidden,'implicit grid '+grid)
+    check(innerWidth>=1024 || grid.includes('stage'),'stage grid '+grid)
+    check(innerWidth>=1024 || grid.includes('classroom')!==el('classroom').hidden,'classroom grid '+grid)
     if (el('classroom').hidden) check(!rect('classroom').height,'empty row')
     else check(rect('classroom').top>=stage.bottom,'stage overlap')
     if (innerWidth<1024) check(stage.bottom<=rect('lesson').top && rect('lesson').bottom<=rect('transcript').top &&
       rect('transcript').bottom<=rect('practice').top,'mobile order')
+    else check(rect('transcript').right<=rect('lesson').left && rect('transcript').top>=stage.bottom,
+      'desktop split workspace')
     check(document.documentElement.scrollWidth<=innerWidth,'horizontal overflow')
     for (const id of ['mute','stop','go','lang','hudToggle']) {
       if (el(id).hidden) continue
       const r=rect(id)
-      const inFlow=getComputedStyle(document.querySelector('.session-dock')).position==='static'
+      const parent=id==='hudToggle'?document.querySelector('.session-dock'):el('stage')
+      const inFlow=getComputedStyle(parent).position==='static'
       check(r.width>0 && r.left>=0 && r.right<=innerWidth &&
-        r.bottom<=(inFlow ? document.documentElement.scrollHeight : innerHeight)+1,'dock '+id)
+        r.bottom<=(inFlow ? document.documentElement.scrollHeight : innerHeight)+1,'control '+id)
     }
   }
   window.initialIds=Array.from(document.querySelectorAll('[id]'),n=>n.id)
-  check(initialIds.length===108,'initial IDs')
-  check(!document.querySelector('.app-nav') && !!document.querySelector('.app-header .brand'),'single-page header')
+  check(initialIds.length===129,'initial IDs')
+  check(!!document.querySelector('.dashboard-sidebar .brand') && !!el('textQuestionForm') &&
+    !!el('workspaceDivider'),'connected dashboard')
   for (const selector of ['.levels-well','#stage .orb','#stage .stage-copy','.lang-field #lang']) {
     check(document.querySelectorAll(selector).length===1,selector)
   }
@@ -42,7 +47,7 @@ async function initial(evaluate) {
   await evaluate('('+inspectPage+')()')
   const assets=await evaluate('Array.from(document.querySelectorAll("link[rel=stylesheet],script[src]"),n=>n.getAttribute("href")||n.getAttribute("src"))')
   assert.deepEqual(assets,['design-tokens.css','styles.css','design-visuals.css','design-learning.css',
-    'design-session.css','design-classroom.css','hud.js','visuals.js','notes.js','classroom-ui/classroom.js','main.js','aurora.js'])
+    'design-session.css','design-classroom.css','dashboard.css','hud.js','visuals.js','notes.js','classroom-ui/classroom.js','main.js','dashboard.js','aurora.js'])
 }
 
 function switchTopics() {

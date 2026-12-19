@@ -12,18 +12,45 @@
 <link rel="stylesheet" href="design-learning.css">
 <link rel="stylesheet" href="design-session.css">
 <link rel="stylesheet" href="design-classroom.css">
+<link rel="stylesheet" href="dashboard.css">
 </head>
 <body data-voice="offline">
 <a class="skip-link" href="#lesson">Skip to lesson</a>
 <div class="shell">
+<aside class="dashboard-sidebar" id="sidebar" aria-label="Workspace navigation">
+  <div class="sidebar-head">
+    <strong class="brand">
+      <svg class="brand-mark" viewBox="0 0 40 32" aria-hidden="true"><path d="M3 29 18 4l6 10" fill="none" stroke="#E8458B" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 29 27 9l10 20" fill="none" stroke="#FFB199" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Aaroh</span><span class="visually-hidden"> STEM voice tutor</span>
+    </strong>
+    <button id="sidebarCollapse" type="button" aria-label="Collapse sidebar" aria-expanded="true">‹</button>
+  </div>
+  <button id="sideNew" class="side-new" type="button">＋ <span>New session</span></button>
+  <nav class="side-nav" aria-label="Main views">
+    <button type="button" data-view="live" aria-current="page"><span aria-hidden="true">◉</span><span>Live tutor</span></button>
+    <button type="button" data-view="history"><span aria-hidden="true">◷</span><span>Session history</span></button>
+    <button type="button" data-view="notes"><span aria-hidden="true">▤</span><span>My notes</span></button>
+    <button type="button" data-view="analytics"><span aria-hidden="true">▥</span><span>Analytics</span></button>
+    <button type="button" data-view="saved"><span aria-hidden="true">☆</span><span>Saved lessons</span></button>
+    <button type="button" data-view="settings"><span aria-hidden="true">⚙</span><span>Settings</span></button>
+  </nav>
+  <section class="sidebar-recent" aria-label="Recent sessions">
+    <h2>Recent sessions</h2>
+    <div id="recentSessions">Loading saved sessions…</div>
+  </section>
+  <div class="sidebar-bottom">
+    <p>SQLite <output id="dbStatus">Checking</output></p>
+    <p>Cache <output id="cacheStatus">Checking</output></p>
+    <p>Voice <output id="sideProvider">Checking</output></p>
+    <button type="button" id="profileButton">Guest <span>Local workspace</span></button>
+  </div>
+</aside>
 <header class="app-header">
-  <strong class="brand">
-    <svg class="brand-mark" viewBox="0 0 40 32" aria-hidden="true"><path d="M3 29 18 4l6 10" fill="none" stroke="#E8458B" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 29 27 9l10 20" fill="none" stroke="#FFB199" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <span>Aaroh</span><span class="visually-hidden"> STEM voice tutor</span>
-  </strong>
+  <button id="sidebarMobile" type="button" aria-label="Open navigation">☰</button>
   <button class="plain" id="topicButton"><span class="crumb">STEM</span> <span>/</span> <b id="topic">Open lesson</b> <i class="caret" aria-hidden="true"></i></button>
+  <label class="header-layout">View <select id="layoutSelect" aria-label="Workspace layout"><option value="split">Split</option><option value="conversation">Conversation</option><option value="lesson">Lesson</option></select></label>
   <button type="button" class="plain live-meter" title="Speech end to first rendered audio and session LLM tokens. Open for per-question details.">Render — · — tokens</button>
-  <div class="row header-meta"><b id="status" role="status">Offline</b><time id="timer">00:00</time>
+  <div class="row header-meta"><b id="status" role="status">Offline</b><time id="timer">00:00</time><button type="button" id="copySession" title="Copy current session ID" disabled>Session —</button>
     <button class="plain" id="settings" aria-label="Session settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></button>
   </div>
 </header>
@@ -46,6 +73,13 @@
       <strong id="activity" role="status" aria-live="polite" aria-atomic="true">Ready to start</strong>
       <small id="notice">Starting sends speech and questions to Sarvam. Use a headset.</small>
     </div>
+    <div class="controls">
+      <span class="levels-well"><canvas id="levels" height="56" width="500" aria-label="Audio level history"></canvas></span>
+      <label class="lang-field">Reply <select id="lang"><option value="auto">Auto</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option><option value="en-IN">English</option></select></label>
+      <button id="go" class="primary">Start live session</button>
+      <button id="mute" title="Alt + M" aria-pressed="false" hidden>Mute mic</button>
+      <button id="stop" title="Alt + E" hidden>End session</button>
+    </div>
   </section>
   <section class="classroom-panel" id="classroom" aria-label="Classroom controls" data-state="idle" hidden>
     <div class="classroom-header"><strong>Classroom</strong><span class="classroom-feedback" id="classroomFeedback" role="status" aria-live="polite"></span></div>
@@ -65,10 +99,20 @@
   </section>
   <details class="transcript-panel" id="transcript" open>
     <summary><i class="wave"></i>Live transcript</summary>
+    <div class="transcript-toolbar" aria-label="Workspace layout">
+      <button type="button" data-layout="conversation" title="Expand conversation">Conversation</button>
+      <button type="button" data-layout="split" title="Show conversation and lesson">Split</button>
+      <button type="button" data-layout="lesson" title="Expand lesson">Lesson</button>
+      <button type="button" id="chatSearchButton" title="Search this conversation">Search</button>
+    </div>
+    <label class="visually-hidden" for="chatSearch">Search conversation</label><input id="chatSearch" type="search" placeholder="Search conversation" hidden>
     <button id="latest" hidden>Jump to latest ↓</button><div id="log" role="log" tabindex="0"><p id="empty">Your conversation will appear here.</p></div>
+    <form id="textQuestionForm" class="text-question-form"><label class="visually-hidden" for="textQuestion">Type a STEM question</label><input id="textQuestion" type="text" maxlength="1024" placeholder="Ask a STEM question" autocomplete="off"><button id="textSend" type="submit" disabled>Send</button></form>
   </details>
+  <div class="workspace-divider" id="workspaceDivider" role="separator" aria-label="Resize conversation and lesson" aria-orientation="vertical" tabindex="0"></div>
   <section id="lesson" class="lesson-panel" aria-label="Lesson" tabindex="-1">
-    <div class="row lesson-head"><strong id="step">VOICE LESSON</strong><span class="lesson-tools"><b id="paused" hidden>Ⅱ Paused</b><button class="plain" id="lessonExpand" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span>Full view</span></button></span></div>
+    <div class="row lesson-head"><strong id="step">VOICE LESSON</strong><span class="lesson-tools"><b id="paused" hidden>Ⅱ Paused</b><button id="saveLesson" class="plain" type="button" title="Save delivered lesson card">Save</button><button class="plain" id="lessonExpand" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span>Full view</span></button></span></div>
+    <nav class="lesson-tabs" aria-label="Learning views"><button type="button" data-lesson="lesson">Lesson</button><button type="button" data-lesson="code">Code</button><button type="button" data-lesson="viva">Viva</button><button type="button" data-lesson="teach-back">Teach-back</button><button type="button" data-lesson="revision">Revision</button></nav>
     <p class="lesson-eyebrow">STEM only · Science, technology, engineering and maths</p>
     <h1 id="title">What would you like to learn?</h1>
     <div id="card"><p>Ask in Hindi, Marathi or a mix of English and either language. Interrupt anytime to ask about a step.</p></div>
@@ -89,13 +133,6 @@
   </section>
 </main>
 <footer class="session-dock">
-  <div class="controls">
-    <span class="levels-well"><canvas id="levels" height="56" width="500" aria-label="Audio level history"></canvas></span>
-    <label class="lang-field">Reply <select id="lang"><option value="auto">Auto</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option><option value="en-IN">English</option></select></label>
-    <button id="go" class="primary">Start live session</button>
-    <button id="mute" title="Alt + M" aria-pressed="false" hidden>Mute mic</button>
-    <button id="stop" title="Alt + E" hidden>End session</button>
-  </div>
   <div class="hud" id="hud">
     <div>VAD <output id="vad">Idle</output> <small id="detectorHud">Off</small></div>
     <div>Detected <output id="detected">—</output></div>
@@ -164,10 +201,16 @@
   <small>Headings follow your selection. Original wording and quantities are preserved.</small>
   <pre id="markdown"></pre>
 </dialog>
+<dialog id="dashboardView" aria-label="Aaroh workspace view">
+  <form method="dialog"><button>Close ×</button></form>
+  <h2 id="dashboardViewTitle">Workspace</h2>
+  <div id="dashboardViewBody"></div>
+</dialog>
 <script src="hud.js"></script>
 <script src="visuals.js"></script>
 <script src="notes.js"></script>
 <script src="classroom-ui/classroom.js"></script>
 <script src="main.js"></script>
+<script src="dashboard.js"></script>
 <script src="aurora.js"></script>
 </body></html>

@@ -142,5 +142,5 @@ const Notes = (() => {
   el('copy').onclick = () => copyText(el('copy'),el('markdown').textContent)
   el('print').onclick = () => window.print()
   reset()
-  return {reset,archive(){if(rows.length || snapshot.viva?.length) archives.push(build()); rows=[]; snapshot={}},update,confirmed,metadata(t,d){topic=t;duration=d},session(id){sessionId=id},add:addRow,lang(code){language = labels[code?.slice(0,2)] ? code.slice(0,2) : 'en'}}
+  return {reset,archive(){if(rows.length || snapshot.viva?.length) archives.push(build()); rows=[]; snapshot={}},update,confirmed,metadata(t,d){topic=t;duration=d},session(id){sessionId=id},add:addRow,hasCompleted(turn){return rows.some(row=>row.session===sessionId && row.turn===turn && row.kind==='completed')},lang(code){language = labels[code?.slice(0,2)] ? code.slice(0,2) : 'en'}}
 })()

@@ -20,7 +20,7 @@ MAX_CONTROL_BYTES = 16_384
 MAX_PCM_CHARS = 262_144
 MAX_SAFE_INTEGER = (1 << 53) - 1
 CLIENT_EVENTS = (
-    "speech_start", "speech_end", "terms", "language", "playback.start",
+    "speech_start", "speech_end", "text.question", "terms", "language", "playback.start",
     "playback.complete", "playback.cut", "mode", "hint", "snapshot", "reset", "ping", "context.select",
 )
 SERVER_KINDS = (
@@ -62,6 +62,13 @@ class SpeechBoundary(ClientEvent):
     turn: Annotated[Turn, Field(gt=0)]
     frame: Turn | None = None
     offset: Annotated[int, Field(ge=0, le=4095)] | None = None
+
+
+class TextQuestion(ClientEvent):
+    event: Literal["text.question"]
+    session: SessionId
+    turn: Annotated[Turn, Field(gt=0)]
+    text: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
 
 
 def normalize_terms(terms: list[str]) -> list[str]:
@@ -136,7 +143,7 @@ class Ping(ClientEvent):
 
 
 ClientMessage = Annotated[
-    SpeechBoundary | Terms | LanguageChange | PlaybackReceipt | ModeChange | Hint | SessionControl | Ping | ContextSelect,
+    SpeechBoundary | TextQuestion | Terms | LanguageChange | PlaybackReceipt | ModeChange | Hint | SessionControl | Ping | ContextSelect,
     Field(discriminator="event"),
 ]
 CLIENT = TypeAdapter(ClientMessage)
@@ -243,6 +250,7 @@ class Transcript(ServerEvent):
     text: Annotated[str, StringConstraints(max_length=4096)]
     lang: Language
     detected: Annotated[str, StringConstraints(max_length=32)] | None = None
+    input_source: Literal["speech", "text"] | None = None
 
 
 class PCM(ServerEvent):

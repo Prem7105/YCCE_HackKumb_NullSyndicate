@@ -120,6 +120,21 @@ function serve() {
     '.wasm':'application/wasm','.onnx':'application/octet-stream','.png':'image/png',
     '.svg':'image/svg+xml','.woff2':'font/woff2'}
   const server=http.createServer((req,res)=>{
+    if(req.url?.startsWith('/api/sessions')){
+      res.setHeader('Content-Type','application/json')
+      res.end(JSON.stringify({sessions:[],stats:{total_sessions:0,total_events:0}}))
+      return
+    }
+    if(req.url==='/api/cache/stats'){
+      res.setHeader('Content-Type','application/json')
+      res.end(JSON.stringify({entries:0}))
+      return
+    }
+    if(req.url==='/ready'){
+      res.setHeader('Content-Type','application/json')
+      res.end(JSON.stringify({status:'configured'}))
+      return
+    }
     let f
     try {
       const name=decodeURIComponent(new URL(req.url,'http://localhost').pathname)
@@ -244,17 +259,17 @@ async function browserChecks(opts) {
         }.toString()+')()')
         assert(r.visible&&r.pressed===1&&r.button==='button',JSON.stringify(r))
       })
-      await check('single-page workspace has no navigation rail',async()=>{
+      await check('single-page workspace has connected navigation',async()=>{
         const r=await evaluate('('+function(){
           const ids=['stage','lesson','transcript','practice']
-          return {rail:!!document.querySelector('.app-nav'),
-            brand:!!document.querySelector('.app-header .brand'),
+          return {rail:!!document.querySelector('.dashboard-sidebar'),
+            brand:!!document.querySelector('.dashboard-sidebar .brand'),
             panels:ids.map(id=>({id,visible:!!document.getElementById(id).getClientRects().length})),
             actions:['go','mute','stop','notes','settings','hudToggle'].every(id=>!!document.getElementById(id)),
             desktopFit:innerWidth<1024 || [document.querySelector('.app-header'),...ids.map(id=>document.getElementById(id)),document.querySelector('.session-dock')]
               .every(node=>node.getBoundingClientRect().bottom<=innerHeight+1)}
         }.toString()+')()')
-        assert(!r.rail&&r.brand&&r.actions&&r.desktopFit&&r.panels.every(p=>p.visible),JSON.stringify(r))
+        assert(r.rail&&r.brand&&r.actions&&r.desktopFit&&r.panels.every(p=>p.visible),JSON.stringify(r))
       })
       await check('stylesheet loaded',async()=>{
         const r=await evaluate('Array.from(document.querySelectorAll("link[rel=stylesheet]")).map(e=>({href:e.getAttribute("href"),loaded:!!e.sheet}))')
@@ -265,7 +280,7 @@ async function browserChecks(opts) {
           const r=await evaluate('('+function(){
             const d=document.documentElement,w=d.clientWidth
             const wide=[...document.querySelectorAll('button,select,input')].filter(e=>{
-              if(!e.getClientRects().length)return false
+              if(!e.getClientRects().length||getComputedStyle(e.closest('.dashboard-sidebar')||e).visibility==='hidden')return false
               const r=e.getBoundingClientRect();return r.width>0&&(r.left < -1 || r.right > w+1)
             }).map(e=>e.id||e.textContent.trim().slice(0,40))
             return {client:w,scroll:d.scrollWidth,wide}

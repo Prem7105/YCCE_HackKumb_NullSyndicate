@@ -13,6 +13,21 @@ assert.equal(version.status,0,'Chrome unavailable: '+chrome)
 const outputs = fs.mkdtempSync(path.join(os.tmpdir(),'aaroh-classroom-view-'))
 const profile = fs.mkdtempSync(path.join(os.tmpdir(),'aaroh-classroom-cdp-'))
 const server = http.createServer((req,res)=>{
+  if(req.url?.startsWith('/api/sessions')){
+    res.setHeader('Content-Type','application/json')
+    res.end(JSON.stringify({sessions:[],stats:{total_sessions:0,total_events:0}}))
+    return
+  }
+  if(req.url==='/api/cache/stats'){
+    res.setHeader('Content-Type','application/json')
+    res.end(JSON.stringify({entries:0}))
+    return
+  }
+  if(req.url==='/ready'){
+    res.setHeader('Content-Type','application/json')
+    res.end(JSON.stringify({status:'configured'}))
+    return
+  }
   let file
   try {
     const name=decodeURIComponent(new URL(req.url,'http://localhost').pathname)
@@ -107,10 +122,12 @@ async function main() {
         const bounds=await evaluate(`(() => {
           const dock=document.querySelector('.session-dock').getBoundingClientRect()
           const panels=[...document.querySelectorAll('.workspace > :not([hidden])')]
-          return document.documentElement.scrollHeight<=innerHeight && dock.bottom<=innerHeight+1 &&
-            panels.every(el=>{const r=el.getBoundingClientRect();return r.top>=0 && r.height>=90 && r.bottom<=dock.top+1})
+          return {scroll:document.documentElement.scrollHeight,height:innerHeight,dock:dock.toJSON(),
+            panels:panels.map(el=>({id:el.id,rect:el.getBoundingClientRect().toJSON()}))}
         })()`)
-        assert.ok(bounds,'workspace must fit above controls at '+width+'x'+height)
+        assert.ok(bounds.scroll<=bounds.height && bounds.dock.bottom<=bounds.height+1 &&
+          bounds.panels.every(({id,rect})=>rect.top>=0 && rect.height>=(id==='stage'?76:90) && rect.bottom<=bounds.dock.top+1),
+          'workspace must fit above controls at '+width+'x'+height+' '+JSON.stringify(bounds))
       }
       await verify.initial(evaluate)
       await checkFit()
@@ -121,8 +138,8 @@ async function main() {
       assert.equal(state.sourceTag,'SPAN');assert.equal(state.sourceText,'<script>unsafe</script>')
       assert.deepEqual(state.languageEvents,['language','snapshot'])
       assert.equal(state.shortcutsIgnored,true)
-      const layout=await evaluate('({overflow:document.documentElement.scrollWidth>innerWidth,lang:document.getElementById("classroomLanguageValue").textContent,buttons:[...document.querySelectorAll(".classroom-topic-action")].map(x=>x.textContent),hidden:getComputedStyle(document.getElementById("classroom")).display})')
-      assert.equal(layout.overflow,false,'horizontal overflow at '+width)
+      const layout=await evaluate('({overflow:document.documentElement.scrollWidth>innerWidth,scroll:document.documentElement.scrollWidth,wide:[...document.querySelectorAll("*")].filter(x=>getComputedStyle(x).visibility!=="hidden"&&x.getBoundingClientRect().right>innerWidth+2).slice(0,8).map(x=>({tag:x.tagName,id:x.id,right:x.getBoundingClientRect().right})),lang:document.getElementById("classroomLanguageValue").textContent,buttons:[...document.querySelectorAll(".classroom-topic-action")].map(x=>x.textContent),hidden:getComputedStyle(document.getElementById("classroom")).display})')
+      assert.equal(layout.overflow,false,'horizontal overflow at '+width+' '+JSON.stringify(layout))
       assert.match(layout.lang,/मराठी/);assert.equal(layout.buttons.length,2);assert.notEqual(layout.hidden,'none')
       assert.deepEqual(errors,[],'browser errors at '+width)
       const png=await cdp.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})

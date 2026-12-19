@@ -99,3 +99,19 @@ expectBlock(0,-16000)
 assert.deepEqual(events.filter(e=>e.kind==='first').map(e=>[e.turn,e.offset]),
                  [[2,0],[3,0],[4,17]])
 console.log('PASS: all samples, pre-roll and first events across consecutive interruptions')
+
+// A typed question advances the same output turn without inventing a VAD event.
+global.work=new work.constructor()
+global.currentFrame=0
+events.length=0
+work.port.onmessage({data:{kind:'session.init',session:'typed',previousSession:null}})
+work.port.onmessage({data:{kind:'text.turn',session:'typed',turn:1}})
+work.port.onmessage({data:{kind:'pcm',session:'typed',turn:1,clause:0,audio:new Int16Array(128).fill(old)}})
+expectBlock(0,old)
+work.port.onmessage({data:{kind:'text.turn',session:'typed',turn:2}})
+work.port.onmessage({data:{kind:'pcm',session:'typed',turn:1,clause:0,audio:new Int16Array(128).fill(old)}})
+work.port.onmessage({data:{kind:'pcm',session:'typed',turn:2,clause:0,audio:new Int16Array(128).fill(next)}})
+expectBlock(0,next)
+assert.equal(events.filter(e=>e.kind==='speech_start').length,0)
+assert(events.some(e=>e.kind==='playback.cut'&&e.turn===1))
+console.log('PASS: typed turn cuts old audio and rejects stale PCM without speech events')

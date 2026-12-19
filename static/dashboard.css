@@ -1,0 +1,129 @@
+/* Connected dashboard layout. The existing voice, lesson and classroom controls
+   retain their IDs and handlers. */
+.blush .dashboard-sidebar {
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+  min-width:0;
+  padding:16px 12px;
+  border:1px solid var(--glass-edge);
+  border-radius:22px;
+  background:rgba(255,255,255,.82);
+  box-shadow:var(--glass-inner),var(--shadow-soft);
+  overflow:hidden;
+}
+.blush .sidebar-head{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:34px;padding:0 5px}
+.blush .sidebar-head .brand{font-size:19px}
+.blush .sidebar-head .brand-mark{width:31px;height:25px}
+.blush #sidebarCollapse,.blush #sidebarMobile{display:grid;place-items:center;flex:none;width:32px;height:32px;border:1px solid var(--line);border-radius:10px;background:#fff;color:#475569}
+.blush #sidebarMobile{display:none}
+.blush .side-new{width:100%;min-height:42px;border:1px solid #1d4ed8;border-radius:12px;background:#1457e6;color:#fff;font:700 14px/1.3 var(--font-ui);box-shadow:0 7px 18px rgba(37,99,235,.17)}
+.blush .side-new:hover{background:#1d4ed8}
+.blush .side-nav{display:grid;gap:3px}
+.blush .side-nav button{display:flex;align-items:center;gap:10px;width:100%;min-height:39px;padding:7px 10px;border:0;border-radius:10px;background:transparent;color:var(--blush-ink-2);font:600 13px/1.3 var(--font-ui);text-align:left}
+.blush .side-nav button:hover,.blush .side-nav button[aria-current=page]{background:#e8f1ff;color:#1554d1}
+.blush .side-nav button>span:first-child{display:grid;place-items:center;flex:none;width:21px;font-size:18px;line-height:1}
+.blush .sidebar-recent{min-height:0;overflow:auto;border-top:1px solid var(--line);padding:10px 2px 0}
+.blush .sidebar-recent h2{margin:0 4px 8px;color:var(--blush-ink);font:700 13px/1.3 var(--font-ui)}
+.blush #recentSessions{display:grid;gap:5px;color:var(--blush-ink-2);font-size:12px}
+.blush #recentSessions button{display:block;width:100%;padding:8px;border:1px solid transparent;border-radius:10px;background:transparent;text-align:left;color:var(--blush-ink)}
+.blush #recentSessions button:hover{border-color:#c7ddfb;background:#eef6ff}
+.blush #recentSessions button small{color:var(--blush-ink-2);font-size:11px}
+.blush .sidebar-bottom{margin-top:auto;border-top:1px solid var(--line);padding-top:9px}
+.blush .sidebar-bottom p{display:flex;justify-content:space-between;gap:8px;margin:4px 2px;color:var(--blush-ink-2);font-size:11px}
+.blush .sidebar-bottom output{font-weight:700;color:var(--blush-ink)}
+.blush #profileButton{width:100%;margin-top:8px;padding:9px;border:1px solid var(--line);border-radius:12px;background:#f8fbff;text-align:left;font-size:12px;font-weight:700}
+.blush #profileButton span{display:block;font-size:11px;font-weight:400;color:var(--blush-ink-2)}
+.blush #copySession{min-height:34px;padding:5px 9px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--blush-ink-2);font-size:12px}
+.blush #copySession:disabled{opacity:.6}
+.blush .stage .controls{display:flex;align-items:center;justify-content:flex-end;gap:7px;min-width:0}
+.blush .stage .levels-well{flex:1 1 72px;min-width:52px;max-width:110px;height:38px;margin-right:4px}
+.blush .stage #levels{width:100%;height:33px;background:transparent}
+.blush .stage .lang-field{display:flex;align-items:center;gap:5px;color:var(--blush-ink-2);font-size:12px;white-space:nowrap}
+.blush .stage #lang{min-width:100px;min-height:39px;padding:6px;border:1px solid var(--line-strong);border-radius:10px;background:#fff;font-size:12px}
+.blush .stage .controls>button{min-height:39px;padding:7px 13px;border:1px solid var(--line-strong);border-radius:12px;background:#fff;color:var(--blush-ink);font:700 12px/1.25 var(--font-ui);white-space:nowrap}
+.blush .stage #go{border-color:#1457e6;background:#1457e6;color:#fff}
+.blush .stage #stop{border-color:#f4bbbb;background:#fff4f4;color:#ac2439}
+.blush .stage #mute[aria-pressed=true]{border-color:#2563eb;background:#e8f1ff}
+.blush #transcript{min-width:0}
+.blush .transcript-toolbar{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:4px 0 7px}
+.blush .transcript-toolbar button{padding:4px 7px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--blush-ink-2);font-size:11px}
+.blush .transcript-toolbar button[aria-pressed=true]{border-color:#93baf6;background:#e8f1ff;color:#1554d1;font-weight:700}
+.blush #chatSearch{width:100%;margin:3px 0 7px;padding:7px 10px;border:1px solid var(--line-strong);border-radius:9px;background:#fff;font-size:12px}
+.blush .text-question-form{display:flex;float:none;gap:6px;margin:8px 0 0;width:100%}
+.blush #textQuestion{flex:1;min-width:0;min-height:37px;padding:7px 10px;border:1px solid var(--line-strong);border-radius:10px;background:#fff;font-size:13px}
+.blush #textSend{min-height:37px;padding:7px 12px;border:1px solid #1554d1;border-radius:10px;background:#1554d1;color:#fff;font-size:12px;font-weight:700}
+.blush #textSend:disabled{opacity:.45}
+.blush .lesson-tabs{display:flex;gap:5px;overflow-x:auto;border-bottom:1px solid var(--line);margin:5px 0 8px}
+.blush .lesson-tabs button{flex:none;padding:6px 10px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--blush-ink-2);font-size:12px;font-weight:600}
+.blush .lesson-tabs button[aria-current=page]{border-color:#2563eb;color:#1554d1}
+.blush #saveLesson{min-height:32px;padding:4px 9px;border:1px solid var(--line);border-radius:9px;font-size:11px}
+.blush .workspace-divider{display:none}
+.blush #dashboardView{width:min(760px,calc(100vw - 32px))}
+.blush #dashboardViewBody{max-height:65vh;overflow:auto}
+.blush #dashboardViewBody button{min-height:34px;margin:3px;padding:5px 10px;border:1px solid var(--line-strong);border-radius:9px;background:#fff;font-size:12px}
+.blush #dashboardViewBody input,.blush #dashboardViewBody select{min-height:34px;padding:5px 9px;border:1px solid var(--line-strong);border-radius:9px;background:#fff;font-size:12px}
+.blush #dashboardViewBody .history-row{padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+.blush #dashboardViewBody .history-row small{color:var(--blush-ink-2)}
+.blush #dashboardViewBody .view-summary{white-space:pre-wrap;line-height:1.6}
+
+@media (min-width:1024px){
+  .blush .shell{display:grid;grid-template-columns:206px minmax(0,1fr);grid-template-rows:52px minmax(0,1fr) auto;gap:10px;max-width:none;height:100dvh;padding:10px 14px}
+  .blush .dashboard-sidebar{grid-column:1;grid-row:1/4}
+  .blush .app-header{grid-column:2;grid-row:1;min-width:0;padding:0;flex-wrap:nowrap}
+  .blush .workspace{grid-column:2;grid-row:2;min-width:0;min-height:0;gap:9px;grid-template-columns:minmax(0,var(--conversation-width,48%)) 7px minmax(0,1fr);grid-template-rows:86px minmax(0,1fr) minmax(0,100px);grid-template-areas:none}
+  .blush body[data-voice=offline] .workspace{grid-template-columns:minmax(0,var(--conversation-width,48%)) 7px minmax(0,1fr);grid-template-rows:86px minmax(0,1fr) minmax(0,100px);grid-template-areas:none}
+  .blush .shell .workspace:has(> .classroom-panel:not([hidden])){grid-template-columns:minmax(0,var(--conversation-width,48%)) 7px minmax(0,1fr);grid-template-rows:86px minmax(0,1fr) minmax(0,100px);grid-template-areas:none}
+  .blush .shell .workspace>.stage{grid-column:1/4;grid-row:1;display:grid;grid-template-columns:65px minmax(140px,1fr) auto;gap:12px;min-height:0;overflow:hidden;padding:8px 14px}
+  .blush body[data-voice=offline] .workspace>.stage{grid-template-columns:65px minmax(140px,1fr) auto;min-height:0;padding:8px 14px}
+  .blush .shell .workspace .stage .orb-wrap{width:56px;height:56px;margin:0}
+  .blush body[data-voice=offline] .workspace>.stage .orb-wrap{width:56px;height:56px;margin:0;justify-self:start}
+  .blush .stage .orb-state{display:none}
+  .blush .stage #activity{font-size:15px}
+  .blush .stage #notice{font-size:11px;line-height:1.25}
+  .blush .stage .landing-intro{max-width:460px}
+  .blush .stage .landing-intro h2{font-size:16px}
+  .blush .stage .landing-intro>p:not(.landing-kicker){display:none}
+  .blush body[data-voice=offline] .stage .landing-intro .landing-kicker,.blush body[data-voice=offline] .stage .landing-intro #landingStart,.blush body[data-voice=offline] .stage #notice{display:none}
+  .blush .workspace>#transcript{grid-column:1;grid-row:2;min-height:0;overflow:hidden;padding:10px 12px}
+  .blush .workspace:has(>.classroom-panel[hidden])>#transcript{grid-row:2/4}
+  .blush .workspace>#lesson{grid-column:3;grid-row:2;min-height:0;overflow:auto;padding:12px 17px}
+  .blush .workspace>#practice{grid-column:3;grid-row:3;min-height:0;max-height:none;overflow:auto;padding:9px 13px}
+  .blush .workspace>.classroom-panel:not([hidden]){grid-column:1;grid-row:3;min-height:0;max-height:none;overflow:auto;padding:7px 12px}
+  .blush .workspace>.workspace-divider{grid-column:2;grid-row:2/4;display:block;cursor:col-resize;border-radius:8px;background:#d7e7fa}
+  .blush .workspace>.workspace-divider:hover,.blush .workspace>.workspace-divider:focus{background:#79aff3}
+  .blush .session-dock{grid-column:2;grid-row:3;display:flex;flex-direction:column;align-items:stretch;gap:5px;min-height:106px;padding:8px 12px}
+  .blush .session-dock .hud{display:flex;flex-wrap:wrap;gap:6px}
+  .blush .session-dock .hud>div{display:none}
+  .blush .session-dock .hud :is(#details,#notes,#hudToggle){min-height:30px;padding:4px 11px;font-size:11px}
+  .blush .session-dock #details{margin-left:auto}
+  .blush .session-dock .pipeline-strip{order:2;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));overflow:visible}
+  .blush .session-dock .pipeline-strip span{min-width:0;padding:3px 6px;overflow:hidden;font-size:10px}
+  .blush .session-dock.hud-open .hud>div{display:flex;flex:1 1 85px;padding:5px 8px}
+  .blush .session-dock.hud-open::before{display:none}
+  .blush .sidebar-recent{display:block}
+  .blush .shell.sidebar-collapsed{grid-template-columns:64px minmax(0,1fr)}
+  .blush .shell.sidebar-collapsed .dashboard-sidebar{align-items:center;padding-inline:5px}
+  .blush .shell.sidebar-collapsed .sidebar-head .brand span,.blush .shell.sidebar-collapsed .side-new span,.blush .shell.sidebar-collapsed .side-nav button span:last-child,.blush .shell.sidebar-collapsed .sidebar-recent,.blush .shell.sidebar-collapsed .sidebar-bottom{display:none}
+  .blush .shell.sidebar-collapsed .sidebar-head{flex-direction:column}
+  .blush .shell.sidebar-collapsed .side-new{width:48px;padding:0}
+  .blush .shell.sidebar-collapsed .side-nav button{justify-content:center;width:48px;padding-inline:0}
+  .blush .shell[data-layout=conversation] .workspace>#lesson,.blush .shell[data-layout=conversation] .workspace>#practice,.blush .shell[data-layout=conversation] .workspace>.workspace-divider{display:none}
+  .blush .shell[data-layout=conversation] .workspace>#transcript{grid-column:1/4;grid-row:2/4}
+  .blush .shell[data-layout=lesson] .workspace>#transcript,.blush .shell[data-layout=lesson] .workspace>.classroom-panel,.blush .shell[data-layout=lesson] .workspace>.workspace-divider{display:none}
+  .blush .shell[data-layout=lesson] .workspace>#lesson,.blush .shell[data-layout=lesson] .workspace>#practice{grid-column:1/4}
+}
+@media (max-width:1023px){
+  .blush .dashboard-sidebar{position:fixed;inset:8px auto 8px 8px;z-index:55;width:min(250px,calc(100vw - 48px));visibility:hidden;pointer-events:none;transform:translateX(calc(-100% - 16px));transition:transform 180ms ease,visibility 180ms ease}
+  .blush .shell.sidebar-open .dashboard-sidebar{visibility:visible;pointer-events:auto;transform:translateX(0)}
+  .blush #sidebarMobile{display:grid}
+  .blush .workspace>.workspace-divider{display:none}
+  .blush .stage .controls{flex-wrap:wrap;justify-content:flex-start}
+  .blush .stage .levels-well{display:none}
+  .blush .stage .orb-state{display:none}
+  .blush .stage #go,.blush .stage #mute,.blush .stage #stop{flex:1 1 auto}
+  .blush .session-dock{gap:5px;min-width:0;overflow:hidden}
+  .blush .session-dock .hud{display:flex;gap:5px;flex-wrap:wrap}
+  .blush .session-dock .hud>div{display:none}
+  .blush .session-dock .pipeline-strip{order:2;width:100%;max-width:100%;overflow-x:auto}
+}

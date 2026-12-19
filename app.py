@@ -29,7 +29,7 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketExce
 from contracts import (
     SAMPLE_RATE, SERVER, ContextSelect, Hint, LanguageChange, ModeChange, Ping, PlaybackReceipt,
     RetrievalResult, ReviewedSource, SessionControl,
-    SpeechBoundary, Terms, parse_client, validate_mic,
+    SpeechBoundary, TextQuestion, Terms, parse_client, validate_mic,
 )
 from math_engine import (
     MathError, calculate, current_from_charge, describe_calculation_steps, describe_result, grade_quantity,
@@ -1174,7 +1174,42 @@ class VoiceConnection:
 
     def control_event(self, event):
         state = self.state
-        if isinstance(event, SpeechBoundary):
+        if isinstance(event, TextQuestion):
+            question = event.text.strip()
+            if not question:
+                self.error("empty_question", "Type a STEM question before sending.")
+                return
+            old_turn = state.turn
+            jobs = {job for job in (state.generation, state.tts) if job and not job.done()}
+            recognition_active = state.recognition in {"speaking", "finalizing"}
+            started = perf_counter()
+            if not state.start_turn(event.turn):
+                self.error("stale_turn", "Question turn must advance.")
+                return
+            self.discard_output()
+            if recognition_active:
+                self.invalidate_stt()
+            state.recognition = "idle"
+            if old_turn:
+                self.mark("cancellation.requested", event.turn, cancelled_turn=old_turn)
+                if len(state.tasks) < 32:
+                    state.register_background(self.track_cancellation(jobs, old_turn, started))
+                if state.playback_cut_turn != old_turn:
+                    self.emit("playback.cut", turn=event.turn, cancelled_turn=old_turn, reason="typed_input")
+            state.question = question
+            state.detected = None
+            if state.preference != "auto":
+                state.language = state.preference
+            elif re.search(r"[\u0900-\u097f]", question):
+                state.language = "mr-IN" if re.search(r"\b(?:आता|आहे|मला|सांगा|करा)\b", question) else "hi-IN"
+            else:
+                state.language = "en-IN"
+            state.usage.turns += 1
+            self.mark("text.submitted", event.turn, input_source="text")
+            self.emit("transcript.final", turn=event.turn, text=question, lang=state.language,
+                      input_source="text")
+            state.register(self.respond(event.turn, state.language))
+        elif isinstance(event, SpeechBoundary):
             if event.event == "speech_start":
                 old_turn = state.turn
                 jobs = {job for job in (state.generation, state.tts) if job and not job.done()}
@@ -1552,7 +1587,8 @@ class VoiceConnection:
         detected = event.get("language")
         state.detected = detected[:32] if isinstance(detected, str) else None
         state.language = state.preference if state.preference != "auto" else detected_language(state.detected)
-        self.emit(kind, turn=turn, text=text, lang=state.language, detected=state.detected)
+        self.emit(kind, turn=turn, text=text, lang=state.language, detected=state.detected,
+                  input_source="speech")
         if final:
             if text.strip() and len(state.tasks) < 32:
                 state.question = text.strip()[:1024]

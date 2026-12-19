@@ -21,7 +21,7 @@ function logLine(s,who,text,kind='',replace=null) {
   const head = element('div')
   head.append(element('b',who),element('time',elapsed(s)))
   article.className = kind
-  const speaker = {'You':'student','Aaroh':'tutor','Aaroh (completed)':'tutor'}[who]
+  const speaker = {'You':'student','You (typed)':'student','Aaroh':'tutor','Aaroh (completed)':'tutor'}[who]
   if (speaker) article.dataset.speaker = speaker
   else delete article.dataset.speaker
   article.replaceChildren(head)
@@ -92,6 +92,7 @@ function closeSession(s,message='Ended',recovering=false) {
   }
   HUD.stop()
   HUD.record('session.close')
+  if (typeof Dashboard !== 'undefined') Dashboard.ended()
   el('status').className = ''
   show('status','Offline')
   show('activity',message)
@@ -150,6 +151,7 @@ function ready(s,d) {
   if (track && track.readyState !== 'live') return closeSession(s,'Microphone disconnected')
   if (s.ctx.state !== 'running') return closeSession(s,'Audio suspended. Start again.')
   s.ready = true
+  if (typeof Dashboard !== 'undefined') Dashboard.session(s.id)
   Classroom.begin(s,d.features?.context_v1)
   Notes.session(s.id)
   s.stableTimer = setTimeout(() => { if (current === s && s.ready) { attempts = 0; recovery = null } },10000)
@@ -333,7 +335,7 @@ function receive(s,d) {
     case 'transcript.final':
       if (s.final || typeof d.text !== 'string') break
       s.final = d.kind === 'transcript.final'
-      s.partial = logLine(s,'You',d.text,s.final ? '' : 'partial',s.partial)
+      s.partial = logLine(s,d.input_source === 'text' ? 'You (typed)' : 'You',d.text,s.final ? '' : 'partial',s.partial)
       show('detected',d.detected || 'Unknown')
       if (d.lang) { show('language',d.lang); Notes.lang(d.lang) }
       if (s.final && d.text.trim()) HUD.question(d.text)
@@ -400,6 +402,31 @@ function receive(s,d) {
       HUD.detail(Object.fromEntries(['input_tokens','output_tokens','cost','stt_ms','llm_ms','tts_ms','queueDepth']
         .filter(k => Number.isFinite(d[k])).map(k => [k,d[k]])))
   }
+}
+function submitTypedQuestion(question) {
+  const s = current
+  const text = String(question || '').trim()
+  if (!s?.ready || !s.strict || s.replay || s.speechActive || !text || text.length > 1024 ||
+      s.ws?.readyState !== WebSocket.OPEN) return false
+  const next = s.turn + 1
+  // The worklet owns the output queue. Advance it before the server can send
+  // PCM for the typed turn; old packets and old playback are then discarded.
+  s.node.port.postMessage({kind:'text.turn',session:s.id,turn:next})
+  interrupt(s)
+  s.cancelledTurn = null
+  s.clauses.clear()
+  if (!s.final) s.partial?.remove()
+  Object.assign(s,{turn:next,partial:null,final:false,end:null,pcm:false,invalid:false,busy:true})
+  s.texts.clear()
+  s.reported.clear()
+  clearHint(s,'')
+  Classroom.busy(s)
+  HUD.begin(next)
+  HUD.record('text.submitted',{turn:next,inputSource:'text'})
+  Visuals.reset(s.id,next,true)
+  show('activity','Thinking…')
+  send(s,'text.question',{turn:next,text})
+  return true
 }
 function invalidate(s) {
   Visuals.reset(s.id,s.turn)

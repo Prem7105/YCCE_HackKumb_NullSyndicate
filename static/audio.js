@@ -555,6 +555,14 @@ class Duplex extends AudioWorkletProcessor {
   }
   const packet = d.kind === 'pcm' || (!d.kind && d.audio !== undefined)
   const matches = this.session === null ? d.session === undefined : d.session === this.session
+  if (d.kind === 'text.turn') {
+   if (!matches || this.talking || !Number.isSafeInteger(d.turn) || d.turn <= this.turn) return
+   this.cancelPlayback()
+   this.resetTurnStats()
+   this.clearCapture()
+   this.turn = d.turn
+   return
+  }
   if (['vad.ready','vad.error','vad.score'].includes(d.kind)) {
    if (d.session === this.session) this.neural.receive(d, this.talking, this.detector)
    else if (d.kind === 'vad.score') this.neural.rejectStale()
