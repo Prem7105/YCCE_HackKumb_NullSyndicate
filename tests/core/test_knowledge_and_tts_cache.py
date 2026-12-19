@@ -13,6 +13,8 @@ class LocalStemAndKnowledgeTests(unittest.TestCase):
         res, card = solve_local_stem("If voltage is 12 V and resistance is 4 ohm, find current", "en-IN")
         self.assertIn("3 A", res)
         self.assertEqual(card, "I = V / R = 3 A")
+        answer_hi, _ = solve_local_stem("If voltage is 12 V and resistance is 4 ohm, find current", "hi-IN")
+        self.assertIn("ओम के नियम", answer_hi)
 
         res_hi, _ = solve_local_stem("Convert 5 km to m", "hi-IN")
         self.assertIn("5000 m", res_hi)
@@ -24,6 +26,13 @@ class LocalStemAndKnowledgeTests(unittest.TestCase):
     def test_ambiguous_or_incomplete_falls_back(self):
         self.assertIsNone(solve_local_stem("Explain why voltage drops in a long wire", "en-IN"))
         self.assertIsNone(solve_local_stem("If resistance is 0 ohm and voltage is 5 V", "en-IN"))
+
+    def test_negative_conversion_and_complexity_qualifiers(self):
+        self.assertIn("-5000 m", solve_local_stem("Convert -5 km to m", "en-IN")[0])
+        self.assertIn("O(1)", solve_local_stem("What is the space complexity of binary search?", "en-IN")[0])
+        self.assertIn("O(1)", solve_local_stem("Best-case time complexity of linear search", "en-IN")[0])
+        self.assertIn("O(n)", solve_local_stem("Worst-case time complexity of linear search", "en-IN")[0])
+        self.assertIsNone(solve_local_stem("What is the complexity of binary search?", "en-IN"))
 
     def test_knowledge_cache_strict_matching(self):
         hit = lookup_knowledge("What is Ohm's law?", "hi-IN")
@@ -38,6 +47,9 @@ class LocalStemAndKnowledgeTests(unittest.TestCase):
         self.assertIsNone(lookup_knowledge("What is not Ohm's law?", "en-IN"))
         self.assertIsNone(lookup_knowledge("Explain Ohm's law in detail", "en-IN"))
         self.assertIsNone(lookup_knowledge("What is the capital of France?", "en-IN"))
+        self.assertIsNone(lookup_knowledge("What is conditional probability?", "en-IN"))
+        self.assertIsNone(lookup_knowledge("What is Ohm's law and Kirchhoff's law?", "en-IN"))
+        self.assertEqual(lookup_knowledge("Define eigenvalue", "en-IN")[0].concept, "eigenvalues")
 
 
 class SelectiveTTSCacheTests(unittest.IsolatedAsyncioTestCase):

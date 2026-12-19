@@ -34,7 +34,7 @@ function inspectPage() {
     }
   }
   window.initialIds=Array.from(document.querySelectorAll('[id]'),n=>n.id)
-  check(initialIds.length===129,'initial IDs')
+  check(initialIds.length===136,'initial IDs')
   check(!!document.querySelector('.dashboard-sidebar .brand') && !!el('textQuestionForm') &&
     !!el('workspaceDivider'),'connected dashboard')
   for (const selector of ['.levels-well','#stage .orb','#stage .stage-copy','.lang-field #lang']) {
@@ -202,7 +202,54 @@ async function connected({evaluate,cdp,width,outputs}) {
     await cdp.send('Emulation.setEmulatedMedia',{media:'screen',features:[{name:'forced-colors',value:'active'},{name:'prefers-reduced-motion',value:'reduce'}]})
     await evaluate("el('preview').close();checkLayout()")
   }
+  await run(dashboardControls)
+  await run(typedQuestion)
   await run(capabilities)
+}
+function dashboardControls() {
+  const shell=document.querySelector('.shell')
+  el('sidebarCollapse').click()
+  check(shell.classList.contains('sidebar-collapsed'),'sidebar collapse')
+  el('sidebarCollapse').click()
+  check(!shell.classList.contains('sidebar-collapsed'),'sidebar expand')
+  const layout=el('layoutSelect')
+  layout.value='conversation';layout.dispatchEvent(new Event('change'))
+  check(shell.dataset.layout==='conversation','conversation layout')
+  layout.value='lesson';layout.dispatchEvent(new Event('change'))
+  check(shell.dataset.layout==='lesson','lesson layout')
+  layout.value='split';layout.dispatchEvent(new Event('change'))
+  check(shell.dataset.layout==='split','split layout')
+  document.querySelector('[data-view=analytics]').click()
+  check(el('dashboardView').open && el('dashboardViewBody').textContent.includes('Browser TTFA P50'),'analytics view')
+  document.querySelector('[data-view=live]').click()
+  check(!el('dashboardView').open,'return to live')
+  document.querySelector('[data-view=saved]').click()
+  check(el('dashboardView').open && el('dashboardViewBody').textContent.includes('Save a completed lesson'),'saved view')
+  el('dashboardView').close()
+  HUD.stage('optimizations.configured',{knowledge_cache:true,tts_audio_cache:true,stt_pcm_batch:true})
+  HUD.stage('knowledge.cache.miss',{})
+  HUD.stage('knowledge.cache.hit',{})
+  HUD.stage('tts.cache.hit',{})
+  HUD.stage('stt.end.sent',{pcm_chunks:5,pcm_writes:2})
+  check(el('knowledgeLive').textContent==='Hit' && el('ttsCacheLive').textContent==='Hit' &&
+    el('sttBatchLive').textContent==='3' && el('ttsAvoidedLive').textContent==='1' &&
+    el('cacheRatioLive').textContent==='67% (3)','measured optimization counters')
+  checkLayout()
+}
+function typedQuestion() {
+  const {s,port,sent}=fixtureSession
+  const previous=s.turn, ports=port.length, messages=sent.length
+  check(submitTypedQuestion('Define eigenvalue')===true,'typed question accepted')
+  check(s.turn===previous+1 && port.length===ports+1 &&
+    port.at(-1).kind==='text.turn' && port.at(-1).turn===s.turn,'worklet turn advanced')
+  const packet=JSON.parse(sent[messages])
+  check(packet.event==='text.question' && packet.session===s.id &&
+    packet.turn===s.turn && packet.text==='Define eigenvalue','typed question wire event')
+  receive(s,{kind:'transcript.final',session:s.id,turn:s.turn,text:packet.text,input_source:'text'})
+  check(el('log').lastElementChild.dataset.speaker==='student' &&
+    el('log').lastElementChild.textContent.includes('You (typed)'),'typed transcript source')
+  s.busy=false
+  Classroom.busy(s)
 }
 function learning() {
   const {s}=fixtureSession

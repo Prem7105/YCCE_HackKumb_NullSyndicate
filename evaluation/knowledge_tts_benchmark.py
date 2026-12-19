@@ -137,7 +137,8 @@ async def main():
             "worst_ms": max(pooled_times),
         }
         results[arm] = arm_res
-    out = Path(r"C:\HackKumbh2026\aaroh-codex-context\logs\knowledge-tts-benchmark.json")
+    out = Path("evaluation/private/knowledge-tts-benchmark.json")
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(results, indent=2), encoding="utf-8")
     summary = {arm: {g: {k: v for k, v in gv.items() if k != "trials_ms"} for g, gv in av.items()} for arm, av in results.items()}
     print(json.dumps(summary, indent=2))

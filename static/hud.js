@@ -24,6 +24,7 @@ async function copyText(button,text) {
 const HUD = (() => {
   let log = [], samples = [], visualSkews = [], stats = {}, levels = [], timeouts = 0, interruptions = 0
   let session, turn, end, started, timer
+  let cacheHits = 0, cacheMisses = 0, ttsAvoided = 0, sttCombined = 0, retrievalResolved = false
   const ms = n => Math.round(n)+' ms'
   const canvas = el('levels'), pen = canvas.getContext('2d')
   // One entry per question. A snapshot replaces its earlier copy (including retries).
@@ -63,6 +64,7 @@ const HUD = (() => {
       if (!row || (row.reported && r.completion_status === 'pending')) continue
       if (row.calls.length && !Array.isArray(r.attempts)) continue
       row.route = label(r.route)
+      if (r.turn_id === turn) live('routeLive',r.local_bypass === true ? 'Local' : retrievalResolved ? 'RAG + LLM' : 'LLM')
       row.status = label(r.completion_status)
       row.calls = (Array.isArray(r.attempts) ? r.attempts : []).filter(a => a && typeof a === 'object').map(a => ({
         provider:label(a.provider),model:label(a.model),status:label(a.status),retry:a.retry === true,
@@ -95,6 +97,28 @@ const HUD = (() => {
     if (name === 'tts.started') live('ttsStatus','Sarvam active')
     if (name === 'tts.first_pcm') live('ttsStatus','PCM received')
     if (name === 'retrieval.finished') live('retrievalStatus',label(metrics.status))
+    if (name === 'retrieval.finished' && metrics.status === 'resolved') {
+      retrievalResolved = true
+      if (el('routeLive').textContent === 'LLM') live('routeLive','RAG + LLM')
+    }
+    if (name === 'optimizations.configured') {
+      live('knowledgeLive',metrics.knowledge_cache === true ? 'Ready' : 'Disabled')
+      live('ttsCacheLive',metrics.tts_audio_cache === true ? 'Ready' : 'Disabled')
+      live('sttBatchLive',metrics.stt_pcm_batch === true ? '0' : 'Disabled')
+    }
+    if (name === 'knowledge.cache.hit' || name === 'knowledge.cache.miss' ||
+        name === 'tts.cache.hit' || name === 'tts.cache.miss') {
+      const hit = name.endsWith('.hit')
+      if (hit) cacheHits++; else cacheMisses++
+      live(name.startsWith('knowledge') ? 'knowledgeLive' : 'ttsCacheLive',hit ? 'Hit' : 'Miss')
+      live('cacheRatioLive',Math.round(100*cacheHits/(cacheHits+cacheMisses))+'% ('+(cacheHits+cacheMisses)+')')
+      if (name === 'tts.cache.hit') live('ttsAvoidedLive',String(++ttsAvoided))
+    }
+    if (name === 'stt.end.sent' && Number.isSafeInteger(metrics.pcm_chunks) &&
+        Number.isSafeInteger(metrics.pcm_writes) && metrics.pcm_chunks >= metrics.pcm_writes) {
+      sttCombined += metrics.pcm_chunks-metrics.pcm_writes
+      live('sttBatchLive',String(sttCombined))
+    }
     if (name === 'provider.failed') {
       const service = label(metrics.stage)
       const failure = label(metrics.code)
@@ -199,6 +223,7 @@ const HUD = (() => {
     if (!value || typeof value !== 'object') return
     const counters = {}
     for (const k of ['turns','local_bypass','llm_calls','cancelled_calls','retried_calls']) if (Number.isSafeInteger(value[k]) && value[k]>=0) counters[k]=value[k]
+    if (Number.isSafeInteger(counters.local_bypass)) live('llmAvoidedLive',String(counters.local_bypass))
     const providers = Object.create(null)
     for (const [name,counts] of Object.entries(value.providers || {})) {
       if (!/^[\w.-]{1,40}$/.test(name) || !counts || typeof counts !== 'object') continue
@@ -221,10 +246,13 @@ const HUD = (() => {
     visualSkews = []
     stats = {}
     timeouts = interruptions = turn = 0
+    cacheHits = cacheMisses = ttsAvoided = sttCombined = 0
+    retrievalResolved = false
     end = started = null
     level(null)
     begin(0)
     for (const id of ['sttLive','llmLive','ttsLive','vadLive','softwareCutLive','cutLive']) live(id,'—')
+    for (const id of ['routeLive','knowledgeLive','ttsCacheLive','sttBatchLive','llmAvoidedLive','ttsAvoidedLive','cacheRatioLive']) live(id,'—')
     live('providerLive','Connecting')
     for (const id of ['sttStatus','llmStatus','ttsStatus','contextStatus','retrievalStatus','neuralStatus','echoStatus']) live(id,'Waiting')
     show('cut','—')
@@ -235,6 +263,8 @@ const HUD = (() => {
   function begin(t) {
     if (end && started == null) { interruptions++; record('reply.interrupted') }
     turn = t
+    retrievalResolved = false
+    if (turn) live('routeLive','—')
     for (const id of ['sttLive','llmLive','ttsLive','vadLive','softwareCutLive','cutLive']) live(id,'—')
     if (turn) turns.set(turn,{turn,route:'—',status:'pending',calls:[],reported:false})
     renderUsage()

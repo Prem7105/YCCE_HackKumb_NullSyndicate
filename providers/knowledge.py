@@ -1,6 +1,7 @@
 """Confidence-gated deterministic STEM routing and verified educational knowledge cache."""
 from dataclasses import dataclass
 import re
+from math_engine import MathError, calculate, lesson_calculation
 
 CONTENT_VERSION = "1.0"
 
@@ -25,14 +26,6 @@ _COMPLEXITY = {
                  "नॉन-नेगेटिव्ह एज वेट्ससाठी बायनरी हीपसह डायक्स्ट्रा अल्गोरिदम O((V + E) log V) वेळेत चालतो."),
 }
 
-_UNIT_FACTORS = {
-    ("km", "m"): (1000.0, "m"), ("m", "cm"): (100.0, "cm"), ("cm", "m"): (0.01, "m"),
-    ("kv", "v"): (1000.0, "V"), ("v", "mv"): (1000.0, "mV"), ("mv", "v"): (0.001, "V"),
-    ("a", "ma"): (1000.0, "mA"), ("ma", "a"): (0.001, "A"),
-    ("kohm", "ohm"): (1000.0, "ohm"), ("ohm", "kohm"): (0.001, "kohm"),
-}
-
-
 def _pick_lang(lang: str, en: str, hi: str, mr: str) -> str:
     if lang.startswith("mr"):
         return mr
@@ -48,70 +41,78 @@ def solve_local_stem(question: str, lang: str) -> tuple[str, str] | None:
         return None
     low = text.casefold()
 
-    # 1. Algorithm complexity lookup
-    if any(k in low for k in ("time complexity", "complexity", "big o", "कॉम्प्लेक्सिटी")):
-        for algo, (card, en, hi, mr) in _COMPLEXITY.items():
-            if algo in low:
-                return _pick_lang(lang, en, hi, mr), f"{algo.title()}: {card}"
+    # Only answer a named algorithm and an unambiguous complexity measure.
+    if "complexity" in low or "कॉम्प्लेक्सिटी" in low:
+        measure = "space" if "space" in low else "time" if "time" in low else None
+        case = "best" if "best" in low else "worst" if "worst" in low else None
+        if measure and not ("space" in low and "time" in low):
+            for algo, (worst_time, _, _, _) in _COMPLEXITY.items():
+                if algo not in low:
+                    continue
+                space = {"binary search": "O(1)", "linear search": "O(1)",
+                         "merge sort": "O(n)", "dijkstra": "O(V + E)"}[algo]
+                best = {"binary search": "O(1)", "linear search": "O(1)",
+                        "merge sort": "O(n log n)", "dijkstra": worst_time}[algo]
+                cost = space if measure == "space" else best if case == "best" else worst_time
+                qualifier = (case + "-case " if case else "") + measure
+                sentence = _pick_lang(lang,
+                    f"The {qualifier} complexity of {algo} is {cost}.",
+                    f"{algo} की {qualifier} कॉम्प्लेक्सिटी {cost} है।",
+                    f"{algo} ची {qualifier} कॉम्प्लेक्सिटी {cost} आहे.")
+                return sentence, f"{algo.title()} {qualifier}: {cost}"
 
     # 2. Explicit unit conversion: "convert 5 km to m" or "500 mA in A"
-    conv = re.search(r"\b(\d+(?:\.\d+)?)\s*(km|m|cm|kv|v|mv|a|ma|kohm|ohm)\s+(?:to|in|into|में|मध्ये)\s+(km|m|cm|kv|v|mv|a|ma|kohm|ohm)\b", low)
+    conv = re.search(r"(?<![\w.])([+-]?\d+(?:\.\d+)?)\s*(km|m|cm|kv|v|mv|a|ma|kohm|ohm)\s+(?:to|in|into|में|मध्ये)\s+(km|m|cm|kv|v|mv|a|ma|kohm|ohm)\b", low)
     if conv:
-        val, src, dst = float(conv[1]), conv[2], conv[3]
-        if (src, dst) in _UNIT_FACTORS:
-            factor, unit = _UNIT_FACTORS[(src, dst)]
-            res = round(val * factor, 6)
-            res_s = f"{res:g}"
+        try:
+            verified = calculate({"operation": "convert", "value": float(conv[1]),
+                                  "from_unit": conv[2], "to_unit": conv[3]})
+        except MathError:
+            pass
+        else:
+            res_s = f"{verified['value']:.12g}"
             return (
                 _pick_lang(
                     lang,
-                    f"{conv[1]} {src} equals {res_s} {unit}.",
-                    f"{conv[1]} {src} बराबर {res_s} {unit} होता है।",
-                    f"{conv[1]} {src} म्हणजे {res_s} {unit} होते.",
+                    f"{conv[1]} {conv[2]} equals {res_s} {conv[3]}.",
+                    f"{conv[1]} {conv[2]} बराबर {res_s} {conv[3]} होता है।",
+                    f"{conv[1]} {conv[2]} म्हणजे {res_s} {conv[3]} होते.",
                 ),
-                f"{conv[1]} {src} = {res_s} {unit}",
+                f"{conv[1]} {conv[2]} = {res_s} {conv[3]}",
             )
 
-    # 3. Ohm's law: explicit V and R -> I, or I and R -> V, or V and I -> R
-    v_m = re.search(r"(?:voltage|v)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)\s*(?:v|volt|volts)?\b", low)
-    i_m = re.search(r"(?:current|i)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)\s*(?:a|amp|amps)?\b", low)
-    r_m = re.search(r"(?:resistance|r)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)\s*(?:ohm|ohms|ω)?\b", low)
-    if v_m and r_m and not i_m and float(r_m[1]) > 0:
-        v, r = float(v_m[1]), float(r_m[1])
-        i = round(v / r, 4)
-        return (
-            _pick_lang(
-                lang,
-                f"By Ohm's law, current I = V / R = {v:g} / {r:g} = {i:g} A.",
-                f"ओम के नियम से, करंट I = V / R = {v:g} / {r:g} = {i:g} A होता है।",
-                f"ओहमच्या नियमानुसार, करंट I = V / R = {v:g} / {r:g} = {i:g} A होतो.",
-            ),
-            f"I = V / R = {i:g} A",
-        )
-    if i_m and r_m and not v_m:
-        i, r = float(i_m[1]), float(r_m[1])
-        v = round(i * r, 4)
-        return (
-            _pick_lang(
-                lang,
-                f"By Ohm's law, voltage V = I * R = {i:g} * {r:g} = {v:g} V.",
-                f"ओम के नियम से, वोल्टेज V = I * R = {i:g} * {r:g} = {v:g} V होता है।",
-                f"ओहमच्या नियमानुसार, व्होल्टेज V = I * R = {i:g} * {r:g} = {v:g} V होतो.",
-            ),
-            f"V = I * R = {v:g} V",
-        )
-    if v_m and i_m and not r_m and float(i_m[1]) > 0:
-        v, i = float(v_m[1]), float(i_m[1])
-        r = round(v / i, 4)
-        return (
-            _pick_lang(
-                lang,
-                f"By Ohm's law, resistance R = V / I = {v:g} / {i:g} = {r:g} ohm.",
-                f"ओम के नियम से, रेजिस्टेंस R = V / I = {v:g} / {i:g} = {r:g} ohm होता है।",
-                f"ओहमच्या नियमानुसार, रेझिस्टन्स R = V / I = {v:g} / {i:g} = {r:g} ohm होतो.",
-            ),
-            f"R = V / I = {r:g} ohm",
-        )
+    # 3. Extract explicit named quantities, then use the shared Pint/SymPy engine.
+    patterns = {
+        "V": r"\bvoltage\s*(?:=|is|of)?\s*([+-]?\d+(?:\.\d+)?)\s*(v|volts?)\b",
+        "I": r"\bcurrent\s*(?:=|is|of)?\s*([+-]?\d+(?:\.\d+)?)\s*(a|amps?|amperes?)\b",
+        "R": r"\bresistance\s*(?:=|is|of)?\s*([+-]?\d+(?:\.\d+)?)\s*(ohms?)\b",
+    }
+    givens = {}
+    for name, pattern in patterns.items():
+        found = list(re.finditer(pattern, low))
+        if len(found) > 1:
+            return None
+        if found:
+            givens[name] = {"value": float(found[0][1]), "unit": found[0][2]}
+    if len(givens) == 2:
+        target = ({"V", "I", "R"} - givens.keys()).pop()
+        label = {"V": "voltage", "I": "current", "R": "resistance"}[target]
+        if re.search(r"\b" + label + r"\b", low):
+            try:
+                request = lesson_calculation(text, "electrical circuit", givens, target=target)
+                verified = calculate(request) if request else None
+            except MathError:
+                return None
+            if verified:
+                value = f"{verified['value']:.12g}"
+                unit = {"V": "V", "I": "A", "R": "ohm"}[target]
+                formula = {"V": "I * R", "I": "V / R", "R": "V / I"}[target]
+                card = f"{target} = {formula} = {value} {unit}"
+                return (_pick_lang(lang,
+                    f"By Ohm's law, {label} is {value} {unit}.",
+                    f"ओम के नियम से {label} {value} {unit} है।",
+                    f"ओहमच्या नियमानुसार {label} {value} {unit} आहे."), card)
+
     return None
 
 
@@ -208,10 +209,16 @@ def lookup_knowledge(question: str, lang: str) -> tuple[KnowledgeEntry, str] | N
         return None
     low = text.casefold().strip("?.!। ")
     # Require explicit definitional framing so we don't hijack open-ended questions.
-    if not re.match(r"^(?:what is|define|explain|tell me about)\s+|^.+\s+(?:क्या है|किसे कहते हैं|म्हणजे काय)$", low):
-        return None
+    frame = re.match(r"^(?:what is|define|explain|tell me about)\s+", low)
+    if frame:
+        concept = re.sub(r"^(?:a|an|the)\s+", "", low[frame.end():])
+    else:
+        frame = re.fullmatch(r"(.+?)\s+(?:क्या है|किसे कहते हैं|म्हणजे काय)", low)
+        if not frame:
+            return None
+        concept = frame[1]
     for entry in KNOWLEDGE_BASE:
-        if any(alias in low for alias in entry.aliases):
+        if concept in entry.aliases:
             return entry, _pick_lang(lang, entry.en, entry.hi, entry.mr)
     return None
 

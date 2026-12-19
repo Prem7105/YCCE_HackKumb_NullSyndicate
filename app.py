@@ -1442,6 +1442,9 @@ class VoiceConnection:
             self.ready = True
             self.emit("ready", provider="sarvam", features={"modes": True, "hints": True,
                                                             "context_v1": self.state.memory is not None})
+            self.mark("optimizations.configured", latency_trace=LATENCY_TRACE,
+                      stt_pcm_batch=STT_PCM_BATCH, local_stem_routing=LOCAL_STEM_ROUTING,
+                      knowledge_cache=KNOWLEDGE_CACHE, tts_audio_cache=TTS_AUDIO_CACHE)
         self.mark("stt.connected", epoch=epoch)
         pending = None
         pcm_chunks = pcm_writes = 0
@@ -1988,7 +1991,7 @@ class VoiceConnection:
             )
             cached = _TTS_CACHE.get(cache_key)
             if cached is not None:
-                self.trace("tts.cache.hit", turn, clause=clause.clause)
+                self.mark("tts.cache.hit", turn, clause=clause.clause)
                 if clause.scene is not None:
                     self.emit("visual", turn=clause.turn, clause=clause.clause, scene=clause.scene)
                 if clause.formula:
@@ -1998,7 +2001,7 @@ class VoiceConnection:
                     self.send_audio(clause, chunk)
                 self.finish_clause(clause)
                 return
-            self.trace("tts.cache.miss", turn, clause=clause.clause)
+            self.mark("tts.cache.miss", turn, clause=clause.clause)
         queue = asyncio.Queue(maxsize=2)
         queue.put_nowait(clause)
         queue.put_nowait(None)
@@ -3107,7 +3110,8 @@ class VoiceConnection:
                         turn, lang, config, retry=getattr(self, "retrying_turn", None) == turn,
                     )
                 return
-            if LOCAL_STEM_ROUTING:
+            if LOCAL_STEM_ROUTING and not re.search(
+                    r"\b(?:voltage|current|resistance)\b", normalize(state.question)):
                 solved = solve_local_stem(state.question, lang)
                 if solved is not None:
                     spoken, card = solved
@@ -3115,14 +3119,19 @@ class VoiceConnection:
                     state.ledger_route(turn, "local.stem_routing", local_bypass=True)
                     await self.speak_local(turn, lang, spoken, formula=card, cacheable=True)
                     return
-            if KNOWLEDGE_CACHE:
+            # A cached definition is safe only for an explicit standalone
+            # definition request. Broad explanations and follow-ups need the
+            # contextual tutor, even when a keyword matches a cache entry.
+            if KNOWLEDGE_CACHE and normalize(state.raw_question).startswith("define "):
                 hit = lookup_knowledge(state.question, lang)
                 if hit is not None:
                     entry, spoken = hit
+                    self.mark("knowledge.cache.hit", turn, concept=entry.concept)
                     state.usage.bypass += 1
                     state.ledger_route(turn, f"local.knowledge.{entry.concept}", local_bypass=True)
                     await self.speak_local(turn, lang, spoken, formula=entry.formula, cacheable=True)
                     return
+                self.mark("knowledge.cache.miss", turn)
             structured = not intent.values.get("prose") and needs_structured_reply(state.question)
             reply = self.structured_reply if structured else self.stream_tutor
             await self.run_chat_reply(turn, lang, config, reply)
