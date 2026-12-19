@@ -220,7 +220,7 @@ Current integration checks on Python 3.11 and Node for Windows are recorded in [
 | STEM retrieval Python | 57 run, 56 passed, 1 skipped (optional E5 assets) |
 | Classroom evaluation Python | 110 passed |
 | JavaScript syntax | 45 frontend and test files passed direct checks |
-| Glacier Glass dashboard | Direct Chrome checks passed nine viewport sizes and core navigation controls |
+| Glacier Glass dashboard | Direct Chrome checks passed nine viewport sizes, core navigation, fake-microphone Start/Mute/End and one gated hold-mode reconnect |
 | Classroom UI logic | 57 checks passed |
 | Audio and classroom-audio regressions | Passed, including 1,024 randomized classroom sequences and 1,000 simulated interruptions |
 | Reconnect regression (Chrome) | Earlier release passed 15 scenarios and 30 synthetic stress cycles; current launcher blocked by environment `EPERM` |
