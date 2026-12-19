@@ -1,7 +1,8 @@
 """Focused tests for Exp 2 (local STEM routing), Exp 3 (knowledge cache), and Exp 4 (selective TTS cache)."""
 import asyncio
+import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import app
 from providers.knowledge import lookup_knowledge, solve_local_stem
@@ -50,6 +51,40 @@ class LocalStemAndKnowledgeTests(unittest.TestCase):
         self.assertIsNone(lookup_knowledge("What is conditional probability?", "en-IN"))
         self.assertIsNone(lookup_knowledge("What is Ohm's law and Kirchhoff's law?", "en-IN"))
         self.assertEqual(lookup_knowledge("Define eigenvalue", "en-IN")[0].concept, "eigenvalues")
+
+
+class KnowledgePipelineTests(unittest.IsolatedAsyncioTestCase):
+    async def test_compound_and_conditional_questions_reach_tutor(self):
+        with patch.dict("os.environ", {"AAROH_CONTEXT_V1": "0"}), \
+             patch.object(app, "KNOWLEDGE_CACHE", True), \
+             patch.object(app, "TOKEN_EVAL_MODE", "optimized"):
+            for question in ("Define Ohm's law and Kirchhoff's law",
+                             "Define conditional probability"):
+                voice = app.VoiceConnection(None, {}, None)
+                voice.state.start_turn(1)
+                voice.state.question = question
+                voice.speak_local = AsyncMock()
+                voice.run_chat_reply = AsyncMock()
+                await voice.respond(1, "en-IN")
+                voice.run_chat_reply.assert_awaited_once()
+                voice.speak_local.assert_not_awaited()
+                await voice.state.close()
+
+    async def test_reviewed_retrieval_keeps_its_own_source(self):
+        with patch.dict("os.environ", {"AAROH_CONTEXT_V1": "1", "AAROH_RAG_MODE": "lexical"}), \
+             patch.object(app, "KNOWLEDGE_CACHE", True), \
+             patch.object(app, "TOKEN_EVAL_MODE", "optimized"):
+            voice = app.VoiceConnection(None, {}, None)
+            voice.state.start_turn(1)
+            voice.state.question = "Define Ohm's law"
+            voice.speak_local = AsyncMock()
+            voice.run_chat_reply = AsyncMock()
+            await voice.respond(1, "en-IN")
+            context = json.loads(voice.state.turn_context_json)
+            self.assertEqual(context["retrieval"]["status"], "resolved")
+            voice.run_chat_reply.assert_awaited_once()
+            voice.speak_local.assert_not_awaited()
+            await voice.state.close()
 
 
 class SelectiveTTSCacheTests(unittest.IsolatedAsyncioTestCase):

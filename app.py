@@ -3057,6 +3057,7 @@ class VoiceConnection:
                         intro = localized("example_voltage" if voltage else "example_current", lang)
                         await self.speak_calculation(turn, lang, result, request, intro=intro, topic=state.topic)
                         return
+            retrieval_status = None
             if state.memory is not None and intent.intent == "question":
                 retrieval_status = await self.prepare_context(
                     turn, lang, decision, allow_retrieval=(
@@ -3122,7 +3123,8 @@ class VoiceConnection:
             # A cached definition is safe only for an explicit standalone
             # definition request. Broad explanations and follow-ups need the
             # contextual tutor, even when a keyword matches a cache entry.
-            if KNOWLEDGE_CACHE and normalize(state.raw_question).startswith("define "):
+            if (KNOWLEDGE_CACHE and retrieval_status != "resolved"
+                    and normalize(state.raw_question).startswith("define ")):
                 hit = lookup_knowledge(state.question, lang)
                 if hit is not None:
                     entry, spoken = hit
