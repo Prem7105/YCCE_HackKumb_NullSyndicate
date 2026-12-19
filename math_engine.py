@@ -372,12 +372,22 @@ def lesson_quantities(text):
     correction = re.match(r"(?:now )?(?:change|set|make) ", text, re.IGNORECASE)
     if correction:
         text = text[correction.end():]
+    request = CALCULATION_TARGET.match(text)
+    if request:
+        remainder = text[request.end():].strip()
+        connector = re.match(r"(?:for|with|given|when)\s+", remainder, re.IGNORECASE)
+        if connector:
+            text = remainder[connector.end():]
     parts = re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", text, flags=re.IGNORECASE)
     if len(parts) > 4:
+        if request and connector:
+            raise MathError("State one complete value for each quantity.")
         return {}, False
     matches = [QUANTITY_DECLARATION.fullmatch(part) or OHM_VALUE_DECLARATION.fullmatch(part)
                for part in parts]
     if not all(matches):
+        if request and connector and any(matches):
+            raise MathError("The numerical request has an incomplete or incompatible quantity.")
         return {}, False
     givens = {}
     for match in matches:
@@ -403,8 +413,11 @@ def lesson_quantities(text):
 
 def lesson_calculation(question, topic, givens, *, target=None):
     """Select a formula only for covered named quantities and complete inputs."""
-    match = CALCULATION_TARGET.fullmatch(question.strip().rstrip(".!?"))
-    if target is None and match:
+    question = question.strip().rstrip(".!?")
+    match = CALCULATION_TARGET.match(question)
+    remainder = question[match.end():].strip() if match else ""
+    if (target is None and match and
+            (not remainder or re.match(r"(?:for|with|given|when)\b", remainder, re.IGNORECASE))):
         target = LESSON_QUANTITIES[match["name"].lower()][0]
     if target is None and {"V", "R"} <= givens.keys() and re.search(
             r"\bcurrent value\b", question, re.IGNORECASE):

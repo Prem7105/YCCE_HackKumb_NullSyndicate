@@ -173,6 +173,26 @@ class ResponseConversationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.state.variables["V"]["value"], 12)
         self.assertEqual(len(self.requests), 3)
 
+    async def test_natural_current_request_and_two_corrections_are_verified(self):
+        await self.say("Calculate current for 12 volts and 6 ohms.")
+        self.assertEqual((self.state.calculation["value"], self.state.calculation["unit"]),
+                         (2, "ampere"))
+        await self.say("Change resistance to 3 ohms.")
+        self.assertEqual(self.state.calculation["value"], 4)
+        await self.say("Voltage ko 15 volt kar do.")
+        self.assertEqual(self.state.calculation["value"], 5)
+        await self.say("Voltage आता 30 V ठेवा.")
+        self.assertEqual(self.state.calculation["value"], 10)
+        self.assertEqual(self.state.variables["R"]["value"], 3)
+        self.assertEqual(self.state.variables["V"]["value"], 30)
+        self.assertEqual(self.requests, [])
+
+    async def test_natural_current_request_rejects_incompatible_units(self):
+        spoken = await self.say("Calculate current for 12 volts and 6 seconds.")
+        self.assertIn("Please", spoken[0].text)
+        self.assertIsNone(self.state.calculation)
+        self.assertEqual(self.requests, [])
+
     async def test_e_return_to_derivative_from_integration(self):
         await self.say("Explain derivatives.")
         derivative = self.state.active_context_id
@@ -215,6 +235,8 @@ class TrustedCalculationTests(unittest.TestCase):
         for text in ("Mass is 5 volts", "Time is 0 seconds", "Resistance is -1 ohms"):
             with self.subTest(text=text), self.assertRaises(MathError):
                 lesson_quantities(text)
+        with self.assertRaises(MathError):
+            lesson_quantities("Calculate current for 12 volts and 6 seconds.")
 
 
 class TrustedProgrammingTests(unittest.TestCase):
