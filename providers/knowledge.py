@@ -221,4 +221,3 @@ def lookup_knowledge(question: str, lang: str) -> tuple[KnowledgeEntry, str] | N
         if concept in entry.aliases:
             return entry, _pick_lang(lang, entry.en, entry.hi, entry.mr)
     return None
-

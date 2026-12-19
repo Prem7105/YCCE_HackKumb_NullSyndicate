@@ -60,4 +60,3 @@ class SelectiveTTSCache:
     def clear(self) -> None:
         self._entries.clear()
         self._total_bytes = 0
-

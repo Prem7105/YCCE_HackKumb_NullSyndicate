@@ -172,4 +172,3 @@ class SelectiveTTSCacheTests(unittest.IsolatedAsyncioTestCase):
             await voice.speak_local(3, "en-IN", "Genuine cold response.", formula="V=IR", cacheable=True)
             self.assertFalse(any(m.get("kind") == "pcm" for m in voice.media))
         await voice.state.close()
-
