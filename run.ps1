@@ -45,7 +45,9 @@ try {
             'GROQ_API_KEY', 'OLLAMA_BASE_URL', 'CHAT_FALLBACK_PROVIDER', 'CHAT_FALLBACK_MODEL',
             'TTS_SPEAKER', 'AAROH_CONTEXT_V1', 'AAROH_RAG_MODE',
             'AAROH_INDIC_ADAPTERS', 'TOKEN_EVAL_MODE',
-            'AAROH_ALLOWED_ORIGINS', 'PORT', 'FORWARDED_ALLOW_IPS'
+            'AAROH_ALLOWED_ORIGINS', 'PORT', 'FORWARDED_ALLOW_IPS',
+            'AAROH_LATENCY_TRACE', 'AAROH_STT_PCM_BATCH',
+            'AAROH_LOCAL_STEM_ROUTING', 'AAROH_KNOWLEDGE_CACHE', 'AAROH_TTS_AUDIO_CACHE'
         )
         # Exchange parsed values over a captured pipe. Interpolation is disabled
         # so characters such as dollars and braces are preserved in credentials.

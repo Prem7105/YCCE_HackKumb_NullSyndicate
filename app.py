@@ -40,6 +40,8 @@ from router import (
     programming_language, topic_navigation,
 )
 from session import Session
+from providers.knowledge import CONTENT_VERSION, lookup_knowledge, solve_local_stem
+from providers.tts_cache import SelectiveTTSCache
 import stem_scope
 from visual_state import (
     ALGORITHM_CODE, ALGORITHM_COMPLEXITY, SceneError, SearchCursor, build_scene, describe_scene, validate_scene,
@@ -170,6 +172,13 @@ STT = (
     "&language_code=auto&mode=codemix&stream_type=fast&endpointing=manual"
     "&encoding=linear16&sample_rate=16000"
 )
+STT_BATCH_BYTES = 3200  # 100 ms at 16 kHz PCM16; only combine already queued frames
+LATENCY_TRACE = os.getenv("AAROH_LATENCY_TRACE") == "1"
+STT_PCM_BATCH = os.getenv("AAROH_STT_PCM_BATCH") == "1"
+LOCAL_STEM_ROUTING = os.getenv("AAROH_LOCAL_STEM_ROUTING") == "1"
+KNOWLEDGE_CACHE = os.getenv("AAROH_KNOWLEDGE_CACHE") == "1"
+TTS_AUDIO_CACHE = os.getenv("AAROH_TTS_AUDIO_CACHE") == "1"
+_TTS_CACHE = SelectiveTTSCache(max_entries=64)
 FINAL_TIMEOUT = 3
 CONFIG_TIMEOUT = 3
 INPUT_QUEUE = 256
@@ -891,6 +900,10 @@ class VoiceConnection:
         self.last_partial = 0.0
         self.online_since = None
 
+    def trace(self, name, turn, **metrics):
+        if LATENCY_TRACE and self.state.current(turn):
+            self.mark(name, turn, **metrics)
+
     def emit(self, kind, *, turn=None, **payload):
         context_event = kind == "snapshot" or kind == "error" and payload.get("code", "").startswith("context_")
         if self.state.memory is not None and context_event:
@@ -1430,10 +1443,15 @@ class VoiceConnection:
             self.emit("ready", provider="sarvam", features={"modes": True, "hints": True,
                                                             "context_v1": self.state.memory is not None})
         self.mark("stt.connected", epoch=epoch)
+        pending = None
+        pcm_chunks = pcm_writes = 0
         while True:
             try:
                 async with asyncio.timeout(15):
-                    entry_epoch, turn, command, value = await inputs.get()
+                    if pending is None:
+                        pending = await inputs.get()
+                    entry_epoch, turn, command, value = pending
+                    pending = None
             except TimeoutError:
                 async with asyncio.timeout(2):
                     await provider.ping()
@@ -1458,12 +1476,34 @@ class VoiceConnection:
                     boundary["turn"] = turn
                     boundary["ended"] = False
                     boundary["utterance"] = None
+                    pcm_chunks = pcm_writes = 0
                     await provider.send_start()
                 elif boundary["turn"] == turn and command == "pcm" and not boundary["ended"]:
+                    pcm_chunks += 1
+                    if STT_PCM_BATCH:
+                        chunks = [value]
+                        total = len(value)
+                        while total < STT_BATCH_BYTES:
+                            try:
+                                entry = inputs.get_nowait()
+                            except asyncio.QueueEmpty:
+                                break
+                            if (entry[:3] != (epoch, turn, "pcm")
+                                    or total + len(entry[3]) > STT_BATCH_BYTES):
+                                pending = entry
+                                break
+                            self.input_bytes -= len(entry[3])
+                            chunks.append(entry[3])
+                            total += len(entry[3])
+                            pcm_chunks += 1
+                        value = chunks[0] if len(chunks) == 1 else b"".join(chunks)
+                    pcm_writes += 1
                     await provider.send_pcm(value)
                 elif boundary["turn"] == turn and command == "end":
                     boundary["ended"] = True
+                    self.trace("stt.end.dequeued", turn, pcm_chunks=pcm_chunks, pcm_writes=pcm_writes)
                     await provider.send_end()
+                    self.trace("stt.end.sent", turn, pcm_chunks=pcm_chunks, pcm_writes=pcm_writes)
 
     async def recognition_output(self, provider, epoch, started, boundary):
         contextual_vocabulary = self.supports_vocabulary_context(provider)
@@ -1748,7 +1788,7 @@ class VoiceConnection:
             usage.record(config[0], reported_counts)
             self.state.finish_attempt(turn, attempt, status, None)
 
-    async def speak_clause(self, provider, clause):
+    async def speak_clause(self, provider, clause, *, cache_key=None):
         if not self.state.current(clause.turn):
             raise asyncio.CancelledError
         if clause.scene is not None:
@@ -1757,11 +1797,14 @@ class VoiceConnection:
             self.emit("card", turn=clause.turn, clause=clause.clause, text=clause.formula[:180])
         started = perf_counter()
         self.mark("tts.started", clause.turn, clause=clause.clause, provider="sarvam")
+        captured = [] if cache_key is not None else None
         try:
             async with asyncio.timeout(10), aclosing(provider.stream_audio(clause.text)) as stream:
                 async for audio in stream:
                     first = not clause.samples
                     self.send_audio(clause, audio)
+                    if captured is not None and audio:
+                        captured.append(audio)
                     if first:
                         self.mark("tts.first_pcm", clause.turn, clause=clause.clause,
                                   elapsed_ms=round((perf_counter() - started) * 1000, 3))
@@ -1773,8 +1816,10 @@ class VoiceConnection:
             raise ProviderFailure("tts_empty_response", stage="tts")
         provider_seen("tts.sarvam")
         self.finish_clause(clause)
+        if cache_key is not None and captured and self.state.current(clause.turn):
+            _TTS_CACHE.put(cache_key, captured)
 
-    async def speech_worker(self, queue, lang, pace):
+    async def speech_worker(self, queue, lang, pace, *, cache_key=None):
         try:
             speech = speech_factory(self.headers)
         except Exception as exc:
@@ -1786,7 +1831,7 @@ class VoiceConnection:
             except Exception as exc:
                 raise provider_failure(exc, 'tts.connect') from None
             while (clause := await queue.get()) is not None:
-                await self.speak_clause(speech, clause)
+                await self.speak_clause(speech, clause, cache_key=cache_key)
         except asyncio.CancelledError:
             try:
                 async with asyncio.timeout(1):
@@ -1928,14 +1973,36 @@ class VoiceConnection:
             self.finish_llm_attempt(turn, attempt, provider, status)
             usage.record(provider.name, provider.get_usage())
 
-    async def speak_local(self, turn, lang, text, **details):
+    async def speak_local(self, turn, lang, text, *, cacheable=False, **details):
         if not self.state.current(turn):
             return
-        clause = self.state.new_clause(turn, spoken_text(text), **details)
+        spoken = spoken_text(text)
+        pace = 0.8 if self.state.slow else 1.0
+        clause = self.state.new_clause(turn, spoken, **details)
+        cache_key = None
+        if TTS_AUDIO_CACHE and cacheable:
+            cache_key = SelectiveTTSCache.make_key(
+                spoken, language=lang, provider="sarvam", model="bulbul:v4-flash",
+                speaker=os.getenv("TTS_SPEAKER", "simran_en_customer"),
+                pace=pace, content_version=CONTENT_VERSION,
+            )
+            cached = _TTS_CACHE.get(cache_key)
+            if cached is not None:
+                self.trace("tts.cache.hit", turn, clause=clause.clause)
+                if clause.scene is not None:
+                    self.emit("visual", turn=clause.turn, clause=clause.clause, scene=clause.scene)
+                if clause.formula:
+                    self.emit("card", turn=clause.turn, clause=clause.clause, text=clause.formula[:180])
+                self.mark("tts.started", clause.turn, clause=clause.clause, provider="cache")
+                for chunk in cached:
+                    self.send_audio(clause, chunk)
+                self.finish_clause(clause)
+                return
+            self.trace("tts.cache.miss", turn, clause=clause.clause)
         queue = asyncio.Queue(maxsize=2)
         queue.put_nowait(clause)
         queue.put_nowait(None)
-        worker = self.state.register(self.speech_worker(queue, lang, 0.8 if self.state.slow else 1.0), tts=True)
+        worker = self.state.register(self.speech_worker(queue, lang, pace, cache_key=cache_key), tts=True)
         await worker
 
     async def math_work(self, operation, *args):
@@ -3040,6 +3107,22 @@ class VoiceConnection:
                         turn, lang, config, retry=getattr(self, "retrying_turn", None) == turn,
                     )
                 return
+            if LOCAL_STEM_ROUTING:
+                solved = solve_local_stem(state.question, lang)
+                if solved is not None:
+                    spoken, card = solved
+                    state.usage.bypass += 1
+                    state.ledger_route(turn, "local.stem_routing", local_bypass=True)
+                    await self.speak_local(turn, lang, spoken, formula=card, cacheable=True)
+                    return
+            if KNOWLEDGE_CACHE:
+                hit = lookup_knowledge(state.question, lang)
+                if hit is not None:
+                    entry, spoken = hit
+                    state.usage.bypass += 1
+                    state.ledger_route(turn, f"local.knowledge.{entry.concept}", local_bypass=True)
+                    await self.speak_local(turn, lang, spoken, formula=entry.formula, cacheable=True)
+                    return
             structured = not intent.values.get("prose") and needs_structured_reply(state.question)
             reply = self.structured_reply if structured else self.stream_tutor
             await self.run_chat_reply(turn, lang, config, reply)
