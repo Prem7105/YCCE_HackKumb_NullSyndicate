@@ -273,9 +273,14 @@ const Visuals = (() => {
   function draw(d) {
     if (!el('visual').checked) return false
     const s = d.scene || {}, box = document.createDocumentFragment()
-    let caption = ''
+    let caption = '', diagram
     try {
-      if (s.type === 'array') caption = array(s,box)
+      if (d.kind === 'card' && typeof d.text === 'string' && /^\s*@|@(?:flow|graph|map)\[/i.test(d.text)) {
+        if (d.clause < 1 || typeof LessonDiagrams === 'undefined') return drop(d)
+        diagram = LessonDiagrams.parse(d.text)
+        box.append(LessonDiagrams.render(diagram))
+        caption = diagram.caption
+      } else if (s.type === 'array') caption = array(s,box)
       else if (s.type === 'code') {
         box.append(code(s))
         caption = s.title || 'Code'
@@ -300,13 +305,13 @@ const Visuals = (() => {
           }
         }
       }
-    } catch { return drop(d) }
+    } catch { return drop({...d,reason:'invalid_scene'}) }
     active.drawn = true
     active.caption = String(s.caption || caption).slice(0,2048)
     el('paused').hidden = true
     const total = s.total_steps ?? s.total
-    show('step',Number.isInteger(s.step) ? 'STEP '+s.step+(Number.isInteger(total) && total >= s.step ? ' OF '+total : '') : 'LESSON')
-    show('title',String(s.title || 'Key idea').slice(0,160))
+    show('step',diagram?.label || (Number.isInteger(s.step) ? 'STEP '+s.step+(Number.isInteger(total) && total >= s.step ? ' OF '+total : '') : 'LESSON'))
+    show('title',String(diagram?.title || s.title || 'Key idea').slice(0,160))
     el('lesson').scrollTop = 0
     el('card').replaceChildren(box)
     el('card').dataset.scene = 'true'

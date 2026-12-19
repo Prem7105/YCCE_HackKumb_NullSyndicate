@@ -46,8 +46,8 @@ function inspectPage() {
 async function initial(evaluate) {
   await evaluate('('+inspectPage+')()')
   const assets=await evaluate('Array.from(document.querySelectorAll("link[rel=stylesheet],script[src]"),n=>n.getAttribute("href")||n.getAttribute("src"))')
-  assert.deepEqual(assets,['design-tokens.css','styles.css','design-visuals.css','design-learning.css',
-    'design-session.css','design-classroom.css','dashboard.css','hud.js','visuals.js','notes.js','classroom-ui/classroom.js','main.js','dashboard.js','aurora.js'])
+  assert.deepEqual(assets,['design-tokens.css','styles.css','design-visuals.css','lesson-diagrams.css','design-learning.css',
+    'design-session.css','design-classroom.css','dashboard.css','hud.js','lesson-diagrams.js','visuals.js','notes.js','classroom-ui/classroom.js','main.js','dashboard.js','aurora.js'])
 }
 
 function switchTopics() {

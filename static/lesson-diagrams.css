@@ -1,0 +1,61 @@
+/* The host can live inside any lesson slot. Only the scrollport can overflow. */
+aaroh-diagram {
+  display:block; min-width:0; max-width:100%; color:var(--blush-ink,#183652); overflow-wrap:anywhere;
+  font:500 15px/1.5 var(--font-ui,"Segoe UI","Nirmala UI",sans-serif);
+}
+aaroh-diagram * { box-sizing:border-box }
+aaroh-diagram [hidden] { display:none }
+aaroh-diagram :focus-visible { outline:3px solid #a54104; outline-offset:3px }
+aaroh-diagram button {
+  font:600 14px/1.4 var(--font-ui,"Segoe UI","Nirmala UI",sans-serif); cursor:pointer;
+  min-height:36px; padding:6px 11px; color:#153e65; background:var(--blush-white,white); border:1px solid #bdd3e9;
+  border-radius:10px; letter-spacing:normal; white-space:normal;
+}
+aaroh-diagram button:hover:enabled { border-color:var(--blush-pink-strong,#2464cc); box-shadow:0 0 0 2px #bedaff }
+aaroh-diagram button:disabled { opacity:.6; cursor:default }
+aaroh-diagram .ld-bar { display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; margin-bottom:12px }
+aaroh-diagram .ld-scale { min-width:44px; text-align:center; font-size:14px; font-variant-numeric:tabular-nums }
+aaroh-diagram .ld-zoom { font-size:20px; line-height:1; width:36px; padding:0 }
+aaroh-diagram .ld-scroll {
+  max-width:100%; overflow:auto; border-radius:20px; border:1px solid #cadff1;
+  background:radial-gradient(#c9deef .9px,transparent 1px) center / 18px 18px,#f2f9ff;
+  max-height:max(340px,65vh); scrollbar-color:#84abc9 #edf7ff;
+}
+aaroh-diagram .ld-frame { position:relative; margin:auto; overflow:clip }
+aaroh-diagram .ld-plane { position:absolute; inset:0 auto auto 0; transform-origin:top left }
+aaroh-diagram .ld-plane svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+aaroh-diagram .ld-line { stroke:var(--ld-wire,#48719b); stroke-width:2.3; stroke-linejoin:round }
+aaroh-diagram .ld-line.ld-on { stroke:#0049bc; stroke-width:3.5 }
+aaroh-diagram .ld-line.ld-soft { opacity:.4 }
+aaroh-diagram .ld-plane .ld-node, aaroh-diagram .ld-tag {
+  position:absolute; transform:translate(-50%,-50%); text-align:center;
+}
+aaroh-diagram .ld-plane .ld-node {
+  overflow-wrap:anywhere; min-height:52px; padding:10px 9px; border:1.6px solid #7caddb;
+  border-radius:14px; box-shadow:0 3px 0 #d9e9f6; font-size:16px; color:#123558;
+}
+aaroh-diagram .ld-node:is([data-role=root],[data-role=start]) {
+  background:#1955ad; border-color:#1955ad; color:white; border-radius:28px;
+}
+aaroh-diagram .ld-node[data-role=end] { border-radius:28px; background:#d7f7eb; color:#075340; border-color:#4ca78c }
+aaroh-diagram .ld-node[data-role=decision] { background:#fff3d6; border-color:#c98a23; color:#633909 }
+aaroh-diagram .ld-node[data-role=decision]::before {
+  content:""; display:inline-block; width:10px; height:10px; background:#b66a0b; transform:rotate(45deg); margin-right:9px;
+}
+aaroh-diagram .ld-node:is([data-role=branch],[data-role=vertex]) {
+  color:var(--ld-color); background:color-mix(in srgb,var(--ld-color) 7%,white);
+  border-color:var(--ld-color); border-radius:26px;
+}
+aaroh-diagram .ld-node[data-role=vertex] { border-radius:12px 24px; border-left-width:5px }
+aaroh-diagram .ld-node.ld-folded::after { content:" +" }
+aaroh-diagram .ld-plane .ld-node[aria-pressed=true] { background:#1248a0; color:white; border-color:#fff; box-shadow:0 0 0 3px #1955ad }
+aaroh-diagram .ld-plane .ld-node.ld-soft, aaroh-diagram .ld-tag.ld-soft { background:#edf3f8; color:#506174; border-color:#a7b8c8; box-shadow:none }
+aaroh-diagram .ld-tag { padding:2px 8px; color:#184b77; background:#fff; border:1px solid #adcde9; border-radius:12px; font-size:14px; font-weight:650; white-space:nowrap }
+aaroh-diagram .ld-tag.ld-on { background:#1248a0; color:white }
+aaroh-diagram .ld-focus, aaroh-diagram .ld-key { margin:14px 0 8px; color:#405672 }
+aaroh-diagram .ld-details { margin-top:12px; padding-top:12px; border-top:1px solid #dce8f5 }
+aaroh-diagram .ld-summary { cursor:pointer; color:#154f9a; font-weight:650 }
+aaroh-diagram .ld-list { padding-left:22px }
+@media (prefers-reduced-motion:reduce) {
+  aaroh-diagram *, aaroh-diagram .ld-scroll { transition:none; animation:none; scroll-behavior:auto }
+}

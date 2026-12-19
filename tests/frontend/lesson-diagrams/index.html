@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aaroh · Diagram lab</title>
+<link rel="stylesheet" href="../../../static/lesson-diagrams.css">
+<link rel="stylesheet" href="demo.css">
+<header>
+  <strong><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 18v-4m6 10V8m6 20V4m6 18V10m5 8v-4"/></svg>Aaroh</strong>
+  <span>Diagram lab</span>
+  <small>Offline simulator</small>
+</header>
+<main>
+  <aside>
+    <label for="examples">Lesson example</label>
+    <select id="examples"></select>
+    <div class="speech">
+      <h2>Simulated response</h2>
+      <p id="spoken"></p>
+    </div>
+    <h2>Simulated playback</h2>
+    <div class="actions">
+      <button id="start">▶ Start</button>
+      <button id="complete">Complete</button>
+      <button id="cut">Interrupt</button>
+      <button id="reset">Reset session</button>
+    </div>
+    <label class="toggle"><input id="visual" type="checkbox" checked> Show lesson visuals</label>
+    <details id="editor">
+      <summary>Custom diagram</summary>
+      <label for="input">Card suffix after the pipe</label>
+      <textarea id="input" rows="4" spellcheck="false" maxlength="512"></textarea>
+      <div class="actions"><button id="render">Render</button><button id="invalid">Try invalid input</button></div>
+      <p>Render queues a simulated response. Press Start to display it.</p>
+    </details>
+  </aside>
+  <section id="lesson" aria-label="Lesson">
+    <div class="head"><b id="kind"></b><span id="status" role="status"></span><button id="expand">Full view</button></div>
+    <h1 id="title"></h1>
+    <div id="card"></div>
+  </section>
+</main>
+<script src="../../../static/lesson-diagrams.js"></script>
+<script src="adapter.js"></script>
+<script src="demo.js"></script>
+</html>

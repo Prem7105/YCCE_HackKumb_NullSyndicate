@@ -1881,15 +1881,27 @@ class VoiceConnection:
             "Use Devanagari for Hindi or Marathi. Speak quantities naturally. Avoid greetings, filler, markdown and derivation traces. "
             "Never use rhymes, poetry or mnemonics unless asked. Do not speak numbered list markers. "
             "Clarify missing assumptions. After the spoken text, optionally append | and a plain-text formula or concept. "
+            "For helpful or requested diagrams replace the optional card with one suffix (≤180 characters). "
+            "Processes/algorithms |@flow[Title;Start>Test?>Yes:Act;Test?>No:End], categories |@map[Title;Root>A;Root>B], "
+            "cycles/dependencies |@graph[Title;A>B>C>A]. Use 3-8 short nodes in reply language, connected, exact shared "
+            "names, only links explained aloud. Keep syntax after |. Skip simple facts, arithmetic, formula, code and array scenes. "
             "In revision mode, prioritize topics the learner struggled with and ask one short check."
         )
         history = state.full_history() if TOKEN_EVAL_MODE == "baseline" else state.history()
         represented = {message["content"] for message in history if message["role"] == "user"}
         pending = [request for request in state.user_requests
                    if request != state.question and request[:512] not in represented]
-        if pending:
+        if stem_scope.V2:
+            reference = {}
+            if pending:
+                reference["unanswered"] = pending[-2:]
+            if state.turn_context_json is None or state.mode == "revision":
+                reference["lesson"] = json.dumps(state.context(), ensure_ascii=False, separators=(',', ':'))[:1400]
+            if reference:
+                history.insert(0, {"role": "user", "content": json.dumps(reference, ensure_ascii=False)})
+        elif pending:
             instruction += f" Earlier learner requests without delivered replies: {json.dumps(pending[-2:], ensure_ascii=False)}."
-        if state.turn_context_json is None or state.mode == "revision":
+        if not stem_scope.V2 and (state.turn_context_json is None or state.mode == "revision"):
             instruction += f" Confirmed lesson state: {json.dumps(state.context(), ensure_ascii=False, separators=(',', ':'))[:1400]}"
         messages = [{"role": "system", "content": instruction}, *history,
                     {"role": "user", "content": state.question}]
@@ -1909,16 +1921,16 @@ class VoiceConnection:
         queue = asyncio.Queue(maxsize=4)
         buffer = card = ""
         card_started = False
-        first_clause = None
+        first_clause = last_clause = None
 
         async def publish(text):
-            nonlocal first_clause
+            nonlocal first_clause, last_clause
             text = spoken_text(text)
             if not text:
                 return
             if not state.current(turn):
                 raise asyncio.CancelledError
-            clause = state.new_clause(turn, text)
+            clause = last_clause = state.new_clause(turn, text)
             if first_clause is None:
                 first_clause = clause
                 self.mark("llm.first_clause", turn, provider=provider.name)
@@ -1937,17 +1949,25 @@ class VoiceConnection:
                         if "llm.first_token" not in state.turn_times and delta.strip():
                             self.mark("llm.first_token", turn, provider=provider.name)
                         if card_started:
-                            card = (card + delta)[:180]
+                            card = (card + delta[:181])[:181]
                             continue
                         text, separator, anchor = delta.partition("|")
                         buffer += text
+                        # Also quarantine a bare diagram marker if the model forgot the pipe.
+                        marker = re.search(r"@(?:flow|graph|map)(?=\s|\[|$)", buffer, re.I)
+                        if marker:
+                            anchor = buffer[marker.start():] + separator + anchor
+                            buffer, separator = buffer[:marker.start()], "|"
                         card_started = bool(separator)
                         if card_started:
-                            card = anchor[:180]
+                            card = anchor[:181]  # one overflow sentinel, never clip diagram edges
                         while buffer:
                             clause, buffer = extract_clause(buffer)
                             if clause is None:
-                                if card_started or len(buffer) > 360:
+                                # Preserve a split opener across the long-clause flush.
+                                partial = len(buffer) > 360 and re.search(
+                                    r"@(?:f|fl|flo|g|gr|gra|grap|m|ma)?$", buffer, re.I)
+                                if card_started or (len(buffer) > 360 and not partial):
                                     await publish(buffer)
                                     buffer = ""
                                 break
@@ -1959,8 +1979,15 @@ class VoiceConnection:
                 if first_clause is None:
                     raise ProviderFailure("empty_answer")
                 provider_seen(f"chat.{provider.name}")
-                if card.strip():
-                    self.emit("card", turn=turn, clause=first_clause.clause, text=card.strip())
+                anchor = card.strip()
+                if anchor.startswith("@") or re.search(r"@(?:flow|graph|map)\[", anchor, re.I):
+                    if (len(card) <= 180 and anchor.isprintable()
+                            and re.fullmatch(r"@(flow|graph|map)\[[^\[\]|]+\]", anchor)):
+                        self.emit("card", turn=turn, clause=last_clause.clause, text=anchor)
+                    else:
+                        LOG.debug("diagram.drop: invalid_envelope")
+                elif card[:180].strip():
+                    self.emit("card", turn=turn, clause=first_clause.clause, text=card[:180].strip())
                 await queue.put(None)
         except asyncio.CancelledError:
             usage.cancelled += 1
@@ -2223,7 +2250,7 @@ class VoiceConnection:
             "Otherwise use {\"kind\":\"explanation\",\"text\":\"one short localized answer or clarification\"}. "
             f"Reply only in {REPLY_LANGUAGES.get(lang, lang)} and keep English STEM vocabulary. "
         )
-        if state.turn_context_json is None:
+        if not stem_scope.V2 and state.turn_context_json is None:
             recent = [request for request in state.user_requests if request != state.question][-2:]
             instruction += f" Earlier learner requests: {json.dumps(recent, ensure_ascii=False)}."
             instruction += f" Confirmed state: {json.dumps(state.context(), ensure_ascii=False, separators=(',', ':'))[:1000]}."
@@ -2241,6 +2268,13 @@ class VoiceConnection:
             raise
         self.mark("llm.started", turn, provider=provider.name, route=route)
         history = state.full_history() if TOKEN_EVAL_MODE == "baseline" else []
+        if stem_scope.V2:
+            instruction = stem_scope.JSON_RULE + instruction
+            if route == "structured" and state.turn_context_json is None:
+                recent = [q for q in state.user_requests if q != state.question][-2:]
+                lesson = json.dumps(state.context(), ensure_ascii=False, separators=(',', ':'))[:1000]
+                history.append({"role": "user", "content": json.dumps(
+                    {"earlier": recent, "lesson": lesson}, ensure_ascii=False)})
         if state.turn_context_json is not None:
             reference = json.loads(state.turn_context_json)
             for key in ("retrieval", "sources", "query", "recent", "learning_ref"):
@@ -2555,7 +2589,13 @@ class VoiceConnection:
         learning = mode in {"viva", "teach_back"}
         requested_navigation = topic_navigation(state.question)
         routing_mode = "tutor" if learning and requested_navigation else mode
-        decision = self.resolve_context(state.question, memory, language=lang, mode=routing_mode)
+        # Keep the visual request when switching back to a previous thread.
+        previous_visual = mode == "tutor" and intent.intent == "followup" and re.fullmatch(
+            stem_scope.PREVIOUS_VISUAL,
+            normalize(state.question).rstrip("."),
+        )
+        decision = self.resolve_context("go back" if previous_visual else state.question,
+                                        memory, language=lang, mode=routing_mode)
         decision = {**decision, "domain_hint": (memory.active() or {}).get("domain")}
         named_example = self.explicit_example_thread(state.question)
         if named_example is not None:
@@ -2625,6 +2665,8 @@ class VoiceConnection:
                 state.select_lesson(decision.get("thread_id"))
             except ValueError:
                 return None, Intent("clarify", values={"reason": "context"})
+            if previous_visual and reason == "return_previous":
+                return {**decision, "query": state.question}, intent
             if decision.get("code_line") is not None and navigation:
                 return decision, Intent("code_explain", values={"line": decision["code_line"]})
             query = decision.get("query") or state.question
@@ -2921,12 +2963,12 @@ class VoiceConnection:
             intent = Intent(visual[0], 0.98, visual[1]) if visual else classify(
                 state.question, variables, mode=state.mode,
             )
+            intent, local_scope_reply = stem_scope.screen(state, intent)
             classification_ms = (perf_counter() - classification_started) * 1000
-            if not stem_scope.allowed(state, intent):
+            if local_scope_reply is not None:
                 state.ledger_route(turn, "scope.stem", local_bypass=True)
                 usage.bypass += 1
-                await self.speak_local(turn, lang, stem_scope.REDIRECT.get(lang, stem_scope.REDIRECT["en-IN"]),
-                                       transient=True)
+                await self.speak_local(turn, lang, local_scope_reply, transient=True)
                 return
             context_started = perf_counter()
             decision, intent = self.resolve_lesson(lang, intent)
