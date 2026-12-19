@@ -1,6 +1,6 @@
 # ED-02 requirement traceability
 
-This document describes the release candidate based on `integration/demo-release`. A passing synthetic test verifies code paths under its stated fixture conditions. Physical speech and acoustic targets require measurements on the exact released commit.
+This document describes the published `main` candidate with the dashboard and optional latency-routing integration. A passing synthetic test verifies code paths under its stated fixture conditions. Physical speech and acoustic targets require measurements on the exact released commit.
 
 | Requirement | Implementation and technical basis | UI location | Test and evidence | Remaining limitation |
 |---|---|---|---|---|

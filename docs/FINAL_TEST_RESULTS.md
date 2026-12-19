@@ -1,5 +1,39 @@
 # Release candidate results
 
+## Current main validation
+
+The dashboard and latency-routing integration was checked with Python 3.11 and Node on Windows. The default classroom switches were explicitly disabled for the complete core suite, while all five optional latency switches were enabled.
+
+| Check | Current result |
+| --- | --- |
+| Core Python | 272 passed |
+| Speech Python | 70 passed |
+| Evaluation Python | 85 passed |
+| Frontend Python | 2 passed |
+| STEM retrieval Python | 56 passed, 1 skipped for optional E5 assets |
+| Classroom evaluation Python | 110 passed |
+| Classroom UI logic | 57 checks passed |
+| AudioWorklet and classroom audio regressions | Passed, including 1,024 randomized classroom sequences |
+| Python compilation, JavaScript syntax, dependency and token export checks | Passed |
+
+With context memory, lexical retrieval, Indic adapters and the five latency switches enabled, the dedicated context, classroom context, mathematical, provider, response-quality and cache groups passed. The complete core suite had four errors and two failures in legacy tests whose fixture assumptions also fail with the five latency switches disabled. The current browser test launcher cannot spawn Chrome or Node child processes in this restricted environment (`EPERM`). Direct Chrome DevTools checks opened the live dashboard, exercised the history, notes, analytics, saved lessons, settings and layout controls, and found no horizontal overflow at nine viewports from 360×800 to 1920×1080. A direct 1366×768 screenshot was captured. Physical audio and the Node reconnect launcher remain unverified on this exact candidate.
+
+One bounded live-provider application turn used prerecorded synthetic speech. Sarvam returned the final transcript “Explain Kirchhoff Current Law in Hindi.”, Gemini generated the response, Sarvam delivered four spoken clauses and the client received first PCM 1,074.18 ms after speech end. The server recorded first PCM at 1,073.35 ms. This is one live-provider observation using synthetic input. The paced speech sent 75 PCM chunks in 75 STT writes, so batching correctly added no wait. `/ready` reached 200 after the provider stages succeeded.
+
+Two consecutive typed “Define eigenvalue” turns in one live-provider WebSocket session used zero LLM calls. The first TTS cache miss produced first client PCM in 551.6 ms. The second turn hit the TTS cache and produced first client PCM in 12.88 ms. These are server-delivery measurements from one pair. Browser rendering and acoustic output were not measured.
+
+The reproducible synthetic `evaluation.latency_pipeline_benchmark` uses identical questions in both arms with mocked 40 ms chat and 28 ms speech. Six trials were recorded per question and arm. Values are first PCM milliseconds from the application pipeline.
+
+| Question | Baseline P50 / P95 / maximum | Optimized P50 / P95 / maximum | Provider calls in six trials |
+| --- | --- | --- | --- |
+| Define eigenvalue | 79.203 / 100.470 / 106.544 | 0.908 / 34.288 / 45.378 | LLM 6 → 0, TTS 6 → 1 |
+| Convert -5 km to m | 89.075 / 95.305 / 95.835 | 1.518 / 35.676 / 46.925 | LLM 6 → 0, TTS 6 → 1 |
+| Explain semiconductor conductivity | 67.138 / 76.902 / 77.257 | 81.654 / 93.482 / 97.164 | LLM 6 → 6, TTS 6 → 6 |
+
+These measurements exclude STT, browser rendering and acoustic output.
+
+## Earlier release evidence
+
 The counts below were checked after merging the Glacier Glass interface and demo README into `release/aaroh-final`. The test environment used Python 3.11 and Node on Windows.
 
 | Check | Result |

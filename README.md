@@ -209,21 +209,25 @@ More detail: [docs/DEMO_START.md](docs/DEMO_START.md) · [docs/DEMO_RECOVERY.md]
 
 ## Test results
 
-Results for the merged release candidate, as published in [docs/FINAL_TEST_RESULTS.md](docs/FINAL_TEST_RESULTS.md) (Python 3.11 and Node on Windows):
+Current integration checks on Python 3.11 and Node for Windows are recorded in [docs/FINAL_TEST_RESULTS.md](docs/FINAL_TEST_RESULTS.md). The complete core suite used the safe context defaults with all five optional latency switches enabled.
 
 | Check | Result |
 |---|---|
-| Core Python | 246 passed |
+| Core Python | 272 passed |
 | Speech Python | 70 passed |
 | Evaluation Python | 85 passed |
 | Frontend Python | 2 passed |
 | STEM retrieval Python | 57 run, 56 passed, 1 skipped (optional E5 assets) |
 | Classroom evaluation Python | 110 passed |
-| JavaScript syntax | 57 files passed |
-| Glacier Glass design smoke | 59 passed, 2 manual checks unverified |
+| JavaScript syntax | 45 frontend and test files passed direct checks |
+| Glacier Glass dashboard | Direct Chrome checks passed nine viewport sizes and core navigation controls |
 | Classroom UI logic | 57 checks passed |
 | Audio and classroom-audio regressions | Passed, including 1,024 randomized classroom sequences and 1,000 simulated interruptions |
-| Reconnect regression (Chrome) | 15 scenarios passed; 30 of 30 synthetic stress cycles recovered |
+| Reconnect regression (Chrome) | Earlier release passed 15 scenarios and 30 synthetic stress cycles; current launcher blocked by environment `EPERM` |
+
+The current Python groups total 595 passed and one skipped optional E5 case. The full core suite under the demo context flags reports four legacy fixture errors and two failures with the latency switches both enabled and disabled. Dedicated context and integration groups pass. Current physical microphone and acoustic metrics remain pending.
+
+Five optional switches enable latency tracing, STT PCM batching, narrow local STEM routing, approved knowledge reuse and selective TTS audio reuse. They are disabled in `env.example`. The live dashboard shows their measured route, cache events, STT write reduction, avoided calls and token ledger. One live-provider typed cold/warm cache pair and a separate reproducible synthetic benchmark are documented in [docs/FINAL_TEST_RESULTS.md](docs/FINAL_TEST_RESULTS.md).
 
 ## Measurements: physical vs synthetic
 
